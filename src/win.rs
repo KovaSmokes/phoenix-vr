@@ -137,6 +137,18 @@ mod imp {
     }
     pub fn alert(text: &str) { let t = wide(text); unsafe { MessageBoxW(None, PCWSTR(t.as_ptr()), w!("Phoenix VR"), MB_OK | MB_ICONINFORMATION); } }
     /// False when another copy is already open; that copy is brought forward.
+    /// Asks Windows for a hotkey that works in every app. False when another app has it.
+    pub fn hot(id: i32, mods: u32, key: u32) -> bool { unsafe { RegisterHotKey(None, id, HOT_KEY_MODIFIERS(mods) | MOD_NOREPEAT, key).is_ok() } }
+    pub fn unhot(id: i32) { unsafe { let _ = UnregisterHotKey(None, id); } }
+    /// Waits a moment for a hotkey to be pressed. Windows only tells the thread that asked for it.
+    pub fn hot_wait(ms: u32) -> Option<i32> {
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, ms, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { if m.message == WM_HOTKEY { return Some(m.wParam.0 as i32); } }
+            None
+        }
+    }
     /// Opens a web page in the person's browser.
     pub fn open(u: &str) {
         #[cfg(feature = "spot-mock")] { let _ = std::fs::write(crate::log::dir().join("open.txt"), u); }
@@ -217,6 +229,13 @@ mod other {
     pub fn foreground_pid() -> u32 { 1 }
     pub fn app_name(_: u32) -> Option<String> { Some("Blender".into()) }
     pub fn start_with_windows(_: bool) {}
+    // A pretend Windows for tests. Another app has Ctrl + Shift + S.
+    static HOT: std::sync::Mutex<Vec<(i32, u32, u32)>> = std::sync::Mutex::new(Vec::new());
+    static HIT: std::sync::Mutex<Option<i32>> = std::sync::Mutex::new(None);
+    pub fn hot(id: i32, m: u32, k: u32) -> bool { let mut h = HOT.lock().unwrap(); if (m, k) == (6, 83) || h.iter().any(|x| (x.1, x.2) == (m, k)) { return false; } h.push((id, m, k)); true }
+    pub fn unhot(id: i32) { HOT.lock().unwrap().retain(|x| x.0 != id); }
+    pub fn hot_wait(ms: u32) -> Option<i32> { std::thread::sleep(std::time::Duration::from_millis(ms.min(30) as u64)); HIT.lock().unwrap().take() }
+    pub fn press(t: &str) { if let Ok((m, k)) = crate::keys::read(t) { *HIT.lock().unwrap() = HOT.lock().unwrap().iter().find(|x| (x.1, x.2) == (m, k)).map(|x| x.0); } }
 }
 #[cfg(all(not(windows), not(feature = "quest")))]
 pub use other::*;

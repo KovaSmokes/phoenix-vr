@@ -41,6 +41,8 @@ impl Shared {
                         n.normalize();
                         let mut c = self.settings.lock().unwrap();
                         n.heart.address = c.heart.address.clone(); n.heart.name = c.heart.name.clone();
+                        // Hotkeys only change once Windows has accepted them.
+                        n.keys = c.keys.clone(); for x in &mut n.says { x.keys = c.says.iter().find(|y| y.id == x.id).map(|y| y.keys.clone()).unwrap_or_default(); }
                         let (start, wx, set) = (n.start_windows != c.start_windows, n.weather != c.weather, n.status.active != c.status.active);
                         if start { crate::win::start_with_windows(n.start_windows); }
                         *c = n;
@@ -66,6 +68,12 @@ impl Shared {
             // Opening the tab again and again should not ask GitHub every time.
             "update_tab" => { let skip = { let u = &self.live.lock().unwrap().update; u.phase == "latest" && u.at.map(|t| t.elapsed() < Duration::from_secs(60)).unwrap_or(false) }; if !skip { crate::update::check(self, false); } }
             "update_check" => crate::update::check(self, false),
+            #[cfg(not(feature = "quest"))]
+            "key_wait" => { let on = v["on"] == true; crate::keys::wait(on); if on { self.live.lock().unwrap().keys.msg.clear(); } }
+            #[cfg(not(feature = "quest"))]
+            "key_set" => { crate::keys::ask(s("id"), s("keys")); crate::keys::wait(false); }
+            #[cfg(not(any(windows, feature = "quest")))]
+            "test_key" => crate::win::press(&s("keys")),
             "mic" => self.toggle_mic(),
             "town" => {
                 let (sh, q) = (self.clone(), s("name"));
@@ -95,6 +103,18 @@ impl Shared {
             #[cfg(not(windows))]
             "test_hr" => self.live.lock().unwrap().hr.push(v["bpm"].as_u64().unwrap_or(0) as u16, Instant::now(), crate::win::day()),
             _ => {}
+        }
+    }
+    /// What each hotkey does.
+    #[cfg(not(feature = "quest"))]
+    pub fn press(&self, id: &str) {
+        match id {
+            "afk" => { let mut l = self.live.lock().unwrap(); if l.away { l.away = false; } else if !l.auto_at.map(|t| t.elapsed() < Duration::from_millis(1500)).unwrap_or(false) { l.away = true; } }
+            "mic" => self.toggle_mic(),
+            "next" => { let n = messages(&self.settings.lock().unwrap()).len().max(1); let mut l = self.live.lock().unwrap(); l.cur = (l.cur % n + 1) % n; l.icon = l.icon.wrapping_add(1); l.cur_at = Some(Instant::now()); }
+            "send" => { { let mut s = self.settings.lock().unwrap(); s.sending = !s.sending; } self.save_soon(); *self.refresh_ui.lock().unwrap() = true; }
+            "play" | "skip" => { let spot = { let l = self.live.lock().unwrap(); !l.spot.title.is_empty() && (l.media.title.is_empty() || (l.spot.playing && !l.media.playing)) }; self.command(&json!({"cmd": if spot { "spot" } else { "media" }, "do": if id == "play" { "play" } else { "next" }}).to_string()); }
+            _ => { let t = id.strip_prefix("say:").and_then(|i| self.settings.lock().unwrap().says.iter().find(|x| x.id == i).map(|x| x.text.clone())).unwrap_or_default(); if !t.trim().is_empty() { self.command(&json!({"cmd": "say", "text": t}).to_string()); } }
         }
     }
     fn toggle_mic(&self) {
@@ -135,6 +155,7 @@ impl Ticker {
         let quiet = if vr { if o.b("a_vr") { l.vr_idle.unwrap_or(0).min(l.idle) } else { 0 } } else { l.idle };
         let auto = o.b("a_on") && quiet as f64 >= o.n("a_sec").max(10.0);
         let away = l.away || auto;
+        if auto && !l.away { l.auto_at = Some(now); }
         if !away { l.away_since = None; } else if l.away_since.is_none() { l.away_since = Some(now - Duration::from_secs(if l.away { 0 } else { quiet.min(self.start.elapsed().as_secs()) })); }
         let clip = if s.features.iter().any(|f| f.id == "sound" && f.on) { crate::win::soundpad().unwrap_or_default() } else { String::new() };
         if clip != l.sound_was { if !clip.is_empty() { l.sound = Some((clip.clone(), now)); } l.sound_was = clip; } else if !clip.is_empty() { if let Some(x) = &mut l.sound { x.1 = now; } }
@@ -169,6 +190,7 @@ impl Ticker {
             "tiktok": l.tik.state(now), "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": crate::update::NOW, "update": l.update.state(),
         });
         let mut o = o_json;
+        #[cfg(not(feature = "quest"))] { o["keys"] = l.keys.state(); }
         #[cfg(feature = "quest")] { o["access"] = json!(crate::quest::access()); }
         if first { o["news"] = json!(crate::update::NEWS); o["schema"] = serde_json::from_str(crate::opts::SCHEMA).unwrap_or_default(); o["settings"] = serde_json::to_value(&s).unwrap_or_default(); }
         o

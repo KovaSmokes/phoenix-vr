@@ -1,5 +1,5 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-mod compose; mod engine; mod gpu; mod lines; mod opts; mod radar; mod live; mod log; mod osc; mod settings; mod song; mod spotify; mod stats; mod tiktok; mod update; mod web; mod win;
+mod compose; mod engine; mod gpu; #[cfg(not(feature = "quest"))] mod keys; mod lines; mod opts; mod radar; mod live; mod log; mod osc; mod settings; mod song; mod spotify; mod stats; mod tiktok; mod update; mod web; mod win;
 #[cfg(windows)] mod hr;
 #[cfg(windows)] mod media;
 #[cfg(windows)] mod vr;
@@ -9,7 +9,7 @@ use engine::{Shared, Ticker};
 fn start() -> Shared {
     let sh = Shared::new(settings::Settings::load());
     { let mut l = sh.live.lock().unwrap(); l.hr.days = engine::load_hearts(); l.hr.today = win::day(); }
-    #[cfg(not(feature = "quest"))] { let a = sh.clone(); std::thread::spawn(move || stats::run(a)); let a = sh.clone(); std::thread::spawn(move || radar::run(a)); let a = sh.clone(); std::thread::spawn(move || tiktok::run(a)); }
+    #[cfg(not(feature = "quest"))] { let a = sh.clone(); std::thread::spawn(move || stats::run(a)); let a = sh.clone(); std::thread::spawn(move || radar::run(a)); let a = sh.clone(); std::thread::spawn(move || tiktok::run(a)); let a = sh.clone(); std::thread::spawn(move || keys::run(a)); }
     #[cfg(feature = "quest")] quest::begin(&sh);
     update::begin(&sh);
     let a = sh.clone(); std::thread::spawn(move || engine::weather_loop(a));

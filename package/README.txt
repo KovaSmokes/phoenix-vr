@@ -1,4 +1,4 @@
-Phoenix VR 1.1.1
+Phoenix VR 1.1.2
 Your VRChat chatbox, live. Free.
 
 START
@@ -24,6 +24,10 @@ TIKTOK LIVE
 Shows your viewers, gifts and new followers while you are live. It needs the
 free TikFinity desktop app, made by someone else, open on the same PC. Open it,
 connect your TikTok username, then turn on TikTok in Phoenix VR.
+
+HOTKEYS
+Set your own keys under Options, Hotkeys. They work while you are in VRChat.
+The AFK hotkey is also in the sidebar, under Away.
 
 UPDATING
 Open the Updates tab. If there is a new version, Phoenix VR downloads it, replaces

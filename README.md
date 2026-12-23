@@ -77,6 +77,7 @@ Press **Go AFK**, or let it notice when you stop moving. Your away message shows
 - TikTok live: your viewers, gifts and new followers, read from the free [TikFinity](https://tikfinity.zerody.one/) desktop app
 - Weather, time zones, network speed and Soundpad
 - Status sets that take turns, and a box to say something right away
+- Hotkeys for AFK, mic, music and your own messages, which work while you are in VRChat
 - Reorder everything, start with SteamVR, close to tray
 
 Voicemod is planned for a later version.

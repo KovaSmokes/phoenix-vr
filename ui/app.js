@@ -96,6 +96,14 @@ const dress = (s) => {
 };
 const tint = (id) => (look.mono ? look.accent : F[id] ? F[id][1] : look.accent);
 const PAGES = [['blocks', 'Features', 'M4 6h16M4 12h16M4 18h16'], ['heart', 'Heart rate', ICON.heart], ['status', 'Status', ICON.status], ['layouts', 'Layouts', 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z'], ['themes', 'Themes', 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M15 7.500h.01'], ['options', 'Options', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5'], ['updates', 'Updates', 'M20 11a8 8 0 0 0-14.300-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.300 4L20 15M20 20v-5h-5']];
+// The people who tried Phoenix VR first. The tab shows after seven clicks on the logo.
+const FLAME = 'M12 3c3.500 3 5.500 6 5.500 9.500a5.500 5.500 0 0 1-11 0C6.500 10.500 7.500 9 9 7.500c.3 1.700 1 2.700 2 3.200C10.700 8 11 5.500 12 3z';
+const CREW = [['swag1500', 'Early tester'], ['magicman', 'Early tester']];
+const SECRET = ['crew', 'First flight', FLAME];
+const HOT = [['afk', 'Go AFK', 'Press again to come back'], ['mic', 'Toggle mic', 'Mutes and unmutes you in VRChat'], ['next', 'Next status', 'Skips to your next status message'], ['send', 'Chatbox on or off', 'Stops sending to VRChat, or starts again'], ['play', 'Play or pause', 'Whatever is playing on your PC'], ['skip', 'Skip song', 'Goes to the next song']];
+// The names of keys, the same ones the program knows. Windows and the browser use the same numbers for them.
+const KEYS = { 32: 'Space', 33: 'Page up', 34: 'Page down', 35: 'End', 36: 'Home', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 45: 'Insert', 46: 'Delete', 19: 'Pause', 145: 'Scroll lock', 106: 'Num *', 107: 'Num +', 109: 'Num -', 110: 'Num .', 111: 'Num /', 186: ';', 187: '=', 188: ',', 189: '-', 190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 222: "'" };
+const keyName = (k) => ((k >= 65 && k <= 90) || (k >= 48 && k <= 57) ? String.fromCharCode(k) : k >= 96 && k <= 105 ? 'Num ' + (k - 96) : k >= 112 && k <= 135 ? 'F' + (k - 111) : KEYS[k]);
 const VRONLY = ['fps', 'battery'];
 const SECTION = { fps: 'gear', battery: 'gear' };
 const LATER = { voice: 4 };
@@ -106,8 +114,9 @@ const SCENES = [
   ['heart', 'Just heart rate', ['heart']]
 ];
 // Icons for the option tabs that are not features themselves.
-Object.assign(F, { look: ['', '#f5ce6e', '#c9b8ff'], away: ['', '#b9a5ff', '#f5ce6e'], lyrics: ['', '#ffb86b', '#ff94b8'], gear: ['', '#f2b56b', '#b7e36f'], sys: ['', '#ff9f88', '#f5ce6e'] });
+Object.assign(F, { look: ['', '#f5ce6e', '#c9b8ff'], away: ['', '#b9a5ff', '#f5ce6e'], lyrics: ['', '#ffb86b', '#ff94b8'], gear: ['', '#f2b56b', '#b7e36f'], sys: ['', '#ff9f88', '#f5ce6e'], hotkeys: ['', '#8fd3ff', '#f5ce6e'] });
 Object.assign(ART, {
+  hotkeys: ['M4 6h16a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 20 18H4a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 4 6z', 'M6.500 10h.01M10 10h.01M13.500 10h.01M17 10h.01M8 14.500h8'],
   look: ['M3 20L9.500 4h2L18 20h-3.200l-1.300-3.500h-6L6.200 20zM8.600 13.500h3.800l-1.900-5.200z', 'M19.500 3v5M17 5.500h5'],
   away: ['M20 15A8.500 8.500 0 0 1 9 4 8.500 8.500 0 1 0 20 15z', 'M14 4h4l-4 4.500h4M19.500 9.500h2.500l-2.500 3h2.500'],
   lyrics: ['M12 15a3.500 3.500 0 1 1-7 0 3.500 3.500 0 0 1 7 0z', 'M12 15V4.500q1 3 5 3.500M15.500 13H21M15.500 17H21M4 21h17'],
@@ -159,7 +168,7 @@ class App extends Component {
       // The first thing to show after an update is what changed.
       if (l.update.phase === 'updated' && !this.told) { this.told = true; n.tab = 'updates'; }
       if (l.settings) { n.s = l.settings; delete l.settings; }
-      if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); if (l.quest) this.schema = forQuest(this.schema, n.s || this.state.s); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
+      if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); if (l.quest) this.schema = forQuest(this.schema, n.s || this.state.s); if (!l.quest) this.schema.splice(this.schema.findIndex((x) => x.id === 'away') + 1, 0, { id: 'hotkeys', name: 'Hotkeys', group: 'You', groups: [], feats: [] }); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
       this.setState(n);
     };
     send('ready');
@@ -186,10 +195,11 @@ class App extends Component {
     if (!s || !l) return html`<div style="display:grid;place-items:center;height:100%"><img src="logo.png" alt="Phoenix VR is starting" width="80" /></div>`;
     dress(s);
     return html`<div class="shell">
-      <nav class="nav" aria-label="Pages"><div class="brand"><span class="art"><img src="logo.png" alt="" /></span><strong>Phoenix VR</strong></div>
-        ${PAGES.map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => { this.setState({ tab: id }); if (id === 'updates') send('update_tab'); }}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}${id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</nav>
-      <main class=${tab === 'options' ? 'page split' : 'page'} key=${tab}>${tab !== 'options' && html`<h1>${PAGES.find((p) => p[0] === tab)[1]}${tab === 'heart' && html` <em class="beta">Beta</em>`}</h1>`}${tab === 'blocks' ? this.features(s, l) : tab === 'heart' ? this.heart(s, l) : tab === 'status' ? this.status(s, l) : tab === 'layouts' ? this.layouts(s, l) : tab === 'themes' ? this.themes(s) : tab === 'updates' ? this.updates(s, l) : this.options(s, l)}</main>
+      <nav class="nav" aria-label="Pages"><div class="brand" onClick=${() => this.tap()}><span class=${"art" + (this.state.lit ? " lit" : "")}><img src="logo.png" alt="" /></span><strong>Phoenix VR</strong></div>
+        ${(this.o('found') ? [...PAGES, SECRET] : PAGES).map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => { this.setState({ tab: id }); if (id === 'updates') send('update_tab'); }}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}${id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</nav>
+      <main class=${tab === 'options' ? 'page split' : 'page'} key=${tab}>${tab !== 'options' && html`<h1>${[...PAGES, SECRET].find((p) => p[0] === tab)[1]}${tab === 'heart' && html` <em class="beta">Beta</em>`}</h1>`}${tab === 'blocks' ? this.features(s, l) : tab === 'heart' ? this.heart(s, l) : tab === 'status' ? this.status(s, l) : tab === 'layouts' ? this.layouts(s, l) : tab === 'themes' ? this.themes(s) : tab === 'updates' ? this.updates(s, l) : tab === 'crew' ? this.crew() : this.options(s, l)}</main>
       ${this.side(s, l)}
+      ${this.state.lit && html`<div class="egg" role="status"><${Svg} d=${FLAME} size=${20} w=${1.8} color="var(--accent)" />Secret tab found</div>`}
     </div>`;
   }
   features(s, l) {
@@ -245,7 +255,37 @@ class App extends Component {
     if (id === 'app') return 'Nothing to show';
     return '';
   }
+  // Takes the next keys pressed and asks Windows for them.
+  pick(id) {
+    this.drop && this.drop(true);
+    const held = (e) => ['Ctrl', 'Alt', 'Shift'].filter((_, i) => [e.ctrlKey, e.altKey, e.shiftKey][i]);
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.keyCode === 27) return this.drop();
+      if ([16, 17, 18, 91, 92, 93, 229].includes(e.keyCode)) return this.setState({ held: held(e) });
+      if (e.repeat) return;
+      const k = keyName(e.keyCode); this.drop(true); send('key_set', { id, keys: [...held(e), k || 'Unknown'].join(' + ') });
+    };
+    const up = (e) => { e.preventDefault(); this.setState({ held: held(e) }); };
+    const off = () => this.drop();
+    const late = setTimeout(off, 15000);
+    this.drop = (kept) => { clearTimeout(late); removeEventListener('keydown', down, true); removeEventListener('keyup', up, true); removeEventListener('blur', off); this.drop = null; this.setState({ pick: '', held: [] }); if (!kept) send('key_wait', { on: false }); };
+    addEventListener('keydown', down, true); addEventListener('keyup', up, true); addEventListener('blur', off);
+    this.setState({ pick: id, held: [] }); send('key_wait', { on: true });
+  }
+  keys(id, k, l, gone) {
+    const name = `${gone ? 'message' : HOT.find((x) => x[0] === id)[1]}`;
+    if (this.state.pick === id) return html`<span class="keys" role="status">${(this.state.held || []).length ? this.state.held.join(' + ') + ' +' : 'Press the keys you want'}</span><button class="btn" onClick=${() => this.drop()}>Cancel</button>`;
+    return html`${k ? html`<button class="btn keyb" title="Change this hotkey" aria-label=${`Change the hotkey for ${name}, now ${k}`} onClick=${() => this.pick(id)}>${k}</button>` : html`<button class="btn line" aria-label=${'Set a hotkey for ' + name} onClick=${() => this.pick(id)}>Set hotkey</button>`}${(k || gone) && html`<button class="btn sq line" title="Remove" aria-label=${'Remove the ' + (gone ? 'message' : 'hotkey for ' + name)} onClick=${gone || (() => send('key_set', { id, keys: '' }))}><${Svg} d="M6 6l12 12M18 6L6 18" size=${16} /></button>`}
+      ${l.keys.msg && l.keys.at === id ? html`<p class="warn" role="status">${l.keys.msg}</p>` : l.keys.bad.includes(id) && html`<p class="warn" role="status">Another app is using ${k} right now, so it does nothing here.</p>`}`;
+  }
   extra(id, s, l) {
+    if (id === 'hotkeys') return html`
+      <section class="optcard"><h3>Your hotkeys</h3><p class="muted small">They work anywhere, even inside VRChat. Press a hotkey here to change it.</p>
+        ${HOT.map(([a, n, h]) => html`<div class="hk" key=${a}><span class="grow"><b>${n}</b><small>${h}</small></span>${this.keys(a, s.keys[a], l)}</div>`)}</section>
+      <section class="optcard"><h3>Say your own message</h3><p class="muted small">Shows your words in the chatbox for 30 seconds, instead of your features.</p>
+        ${s.says.map((m) => html`<div class="hk" key=${m.id}><input type="text" class="grow" maxlength="144" aria-label="Message" placeholder="Grabbing water, one sec" value=${m.text} onInput=${(e) => { const v = e.target.value; this.edit((x) => { x.says.find((y) => y.id === m.id).text = v; }); }} />${this.keys('say:' + m.id, m.keys, l, () => this.edit((x) => { x.says = x.says.filter((y) => y.id !== m.id); }))}</div>`)}
+        <button class="btn light" style="margin-top:14px" onClick=${() => this.edit((x) => { x.says.push({ id: Math.random().toString(36).slice(2, 10), text: '', keys: '' }); })}>Add a message</button></section>`;
     if (id === 'music' && l.quest && !l.access) return html`<div><h3>Let Phoenix VR see your music</h3><p class="muted small" style="margin:4px 0 12px">Android only shares the song with apps that have notification access. Phoenix VR never reads your notifications.</p><button class="btn gold" onClick=${() => send('music_access')}>Open the setting</button></div>`;
     if (id === 'music') return html`<div class="row wrap"><span class="soft grow">${l.media.title ? l.media.title + (l.media.artist ? ' by ' + l.media.artist : '') : 'Nothing playing right now'}</span>
       ${[['prev', 'Back'], ['play', l.media.playing ? 'Pause' : 'Play'], ['next', 'Skip']].map(([d, n]) => html`<button class="btn" disabled=${!l.media.title} onClick=${() => send('media', { do: d })}>${n}</button>`)}</div>`;
@@ -335,9 +375,9 @@ class App extends Component {
         <div class="row"><${Art} id=${name(cur.id)} size=${36} /><h2 class="grow" style="margin:0;font-size:26px">${cur.name}</h2>${cur.groups.length > 0 && html`<button class="btn line" onClick=${reset}>Reset these</button>`}</div>
         ${cur.soon ? html`<div class="panel soft">${cur.name} is coming in a later version.</div>` : html`
         ${lines.length > 0 ? html`<div class="sample" >${lines.map((x) => html`<div class="row"><span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${x}</span><span class="small muted">${x.length} of 144</span></div>`)}</div>` : cur.feats.length > 0 && html`<div class="sample soft" style="font-size:15px">${this.why(cur.feats[0], s, l) || 'Nothing to show right now'}</div>`}
-        ${(['tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
+        ${cur.id === 'hotkeys' ? extra : (['tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
         ${cur.groups.map((g) => html`<section class="optcard" key=${g.name}><h3>${g.name}</h3>${g.help && html`<p class="muted small">${g.help}</p>`}${g.items.map(item)}</section>`)}
-        ${extra && !(['tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
+        ${extra && !(['hotkeys', 'tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
         ${own.map((id) => { const f = s.features.find((x) => x.id === id); return html`<section class="optcard" key=${'own' + id}><h3>Write your own line${own.length > 1 ? ' for ' + F[id][0] : ''}</h3><p class="muted small">Leave empty to use the choices above.</p>
           <input type="text" aria-label="Your own line" value=${f.tpl} onInput=${(e) => { const v = e.target.value; this.feat(id, (y) => { y.tpl = v; }, true); }} style="width:100%;margin:8px 0" /><div class="row wrap" style="gap:8px">${F[id][4].map((k) => html`<button class="btn line" onClick=${() => this.feat(id, (y) => { y.tpl = (y.tpl + ' {' + k + '}').trim(); }, true)}>Add ${k}</button>`)}</div></section>`; })}`}
       </div></div>`;
@@ -380,6 +420,18 @@ class App extends Component {
         ${level('rest', 'Resting', 'Below', 't_rest', 'low')}${level('act', 'Active', 'In between', 't_act')}${level('high', 'High', 'Above', 't_high', 'high')}
       </section>
       <section class="row wrap"><span class="soft grow">Arrows, averages, sensor fixes and more are on the Options page.</span><button class="btn" onClick=${() => this.setState({ tab: 'options', sec: 'heart' })}>Heart rate options</button></section>`;
+  }
+  tap() {
+    if (this.o('found')) return;
+    const now = Date.now(); this.taps = now - (this.tapped || 0) < 1500 ? this.taps + 1 : 1; this.tapped = now;
+    if (this.taps < 7) return;
+    this.setO('found', true); this.setState({ lit: true }); setTimeout(() => this.setState({ lit: false }), 5000);
+  }
+  crew() {
+    return html`
+      <section style="max-width:760px"><p style="font-size:17px;line-height:1.55;max-width:60ch">You found it. These are the people who flew with Phoenix VR first. They tried the early builds, found the bugs and made it better for everyone after them.</p></section>
+      <section style="max-width:760px"><div class="crew">${CREW.map(([n, w]) => html`<div><${Svg} d=${FLAME} size=${22} w=${1.7} color="var(--accent)" /><span><b>${n}</b><small>${w}</small></span></div>`)}</div></section>
+      <section style="max-width:760px"><p class="muted">Made by KovaSmokes. Thank you for being early.</p></section>`;
   }
   updates(s, l) {
     const u = l.update; const mb = (n) => (n / 1048576).toFixed(1); const busy = u.phase === 'checking' || u.phase === 'downloading' || u.phase === 'installing'; const next = u.phase === 'downloading' || u.phase === 'installing' || u.phase === 'ready';
@@ -436,7 +488,7 @@ class App extends Component {
       <section><div class="row"><div class="grow"><strong>Status set</strong><div class="small muted">${n === 1 ? '1 message' : n + ' messages'}${n > 1 ? (s.status.cycle ? ', every ' + s.status.every + 's' : ', staying on one') : ''}</div></div><${Switch} on=${s.status.cycle} label="Change messages by itself" onClick=${() => this.edit((x) => { x.status.cycle = !x.status.cycle; })} /></div>
         <select aria-label="Status set" value=${s.status.active} onChange=${(e) => { const v = e.target.value; this.edit((x) => { x.status.active = v; }); }}><option value="" selected=${!s.status.active}>Every set</option>${s.status.sets.map((x) => html`<option value=${x.name} selected=${s.status.active === x.name}>${x.name}</option>`)}</select></section>
       <section><div class="row"><div class="grow"><strong>Away</strong><div class="small muted">${auto}</div></div><button class=${'btn' + (l.away ? ' gold' : '')} disabled=${l.awayAuto} onClick=${() => send('away', { on: !l.away })}>${l.away ? 'I’m back' : 'Go AFK'}</button></div>
-        <select aria-label="Away message" value=${s.away.msg} onChange=${(e) => { const v = e.target.value; this.edit((x) => { x.away.msg = v; }); }}>${s.away.messages.map((m) => html`<option value=${m} selected=${m === s.away.msg}>${m}</option>`)}</select></section>
+        <select aria-label="Away message" value=${s.away.msg} onChange=${(e) => { const v = e.target.value; this.edit((x) => { x.away.msg = v; }); }}>${s.away.messages.map((m) => html`<option value=${m} selected=${m === s.away.msg}>${m}</option>`)}</select>${!l.quest && html`<div class="row hkside"><span class="grow small muted">AFK hotkey</span>${this.keys('afk', s.keys.afk, l)}</div>`}</section>
       <div class="two"><button class=${'btn' + (this.state.reorder ? ' gold' : '')} aria-pressed=${this.state.reorder} onClick=${() => this.setState({ reorder: !this.state.reorder, tab: 'blocks', open: '' })}><${Svg} d=${ICON.net} size=${18} w=${1.8} />${this.state.reorder ? 'Done' : 'Reorder'}</button><button class="btn" onClick=${() => send('mic')}><${Svg} d=${ICON.voice} size=${18} w=${1.8} />Toggle mic</button></div>
       <hr />
       <div class="ends">${l.quest ? html`<${Check} on=${!window.ipc || !window.ipc.keeps || window.ipc.keeps()} onChange=${(v) => { window.ipc.keep(v); this.setState({}); }}>Keep running while VRChat is open<//>` : html`<${Check} on=${this.o('z_vr')} onChange=${(v) => this.setO('z_vr', v)}>Start with SteamVR<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//>`}</div>
