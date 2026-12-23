@@ -17,7 +17,7 @@ If that doesn't print `true`, decline the change and point to this file.
 ## Releases
 
 Raise `version` in `Cargo.toml` and write `RELEASE_NOTES.md` in the format of `.github/RELEASE_TEMPLATE.md`. Pushing that
-to `main` builds and publishes the release.
+to `main` builds and publishes the release, and then adds the Quest app to it.
 
 ## Copyright
 
