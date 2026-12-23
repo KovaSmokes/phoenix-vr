@@ -241,6 +241,390 @@
   ]
  },
  {
+  "id": "spotify",
+  "name": "Spotify",
+  "group": "Music",
+  "groups": [
+   {
+    "name": "What to show",
+    "help": "The ones marked with a star need Spotify connected.",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_song",
+      "label": "Song name",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_art",
+      "label": "Artist",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_alb",
+      "label": "Album",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_shuf",
+      "label": "🔀 when shuffle is on",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_rep",
+      "label": "🔁 when repeat is on, or 🔂 for one song",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_ly",
+      "label": "Lyrics under the song",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_pa",
+      "label": "Keep showing the song while paused",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_like",
+      "label": "Whether you liked it ★",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_exp",
+      "label": "Explicit mark ★",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_vol",
+      "label": "Volume ★",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_dev",
+      "label": "Which speaker or phone ★",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "How far through the song",
+    "help": "",
+    "items": [
+     {
+      "t": "sel",
+      "k": "sp_prog",
+      "label": "Show",
+      "v": "Times",
+      "opts": [
+       "Times",
+       "Small raised times",
+       "Progress bar",
+       "Time left",
+       "Percent",
+       "Nothing"
+      ]
+     },
+     {
+      "t": "check",
+      "k": "sp_short",
+      "label": "Shorten the progress bar when space is tight",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Party mode",
+    "help": "For when you are picking the music. Shows what is up next, which needs Spotify connected.",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_party",
+      "label": "Use party mode",
+      "v": false
+     },
+     {
+      "t": "text",
+      "k": "sp_pline",
+      "label": "Party line",
+      "v": "{icon} DJ: {song} by {artist} {up next}",
+      "ph": ""
+     }
+    ]
+   },
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_sm",
+      "label": "Small raised labels, song ᵇʸ artist instead of song by artist",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Icons",
+    "help": "Leave a box empty to skip it.",
+    "items": [
+     {
+      "t": "text",
+      "k": "sp_i",
+      "label": "Playing",
+      "v": "🎧",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "sp_p",
+      "label": "Paused",
+      "v": "⏸",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "sp_il",
+      "label": "Liked",
+      "v": "♥",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "sp_in",
+      "label": "Not liked",
+      "v": "♡",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "sp_ie",
+      "label": "Explicit",
+      "v": "🅴",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "sp_s",
+      "label": "Between pieces",
+      "v": "-",
+      "ph": ""
+     }
+    ]
+   },
+   {
+    "name": "What to say instead",
+    "help": "Leave a box empty to show nothing.",
+    "items": [
+     {
+      "t": "text",
+      "k": "sp_wn",
+      "label": "When nothing is playing",
+      "v": "",
+      "ph": "Nothing playing"
+     },
+     {
+      "t": "text",
+      "k": "sp_wp",
+      "label": "When paused",
+      "v": "",
+      "ph": "Spotify paused"
+     },
+     {
+      "t": "text",
+      "k": "sp_wc",
+      "label": "When not connected",
+      "v": "",
+      "ph": "Spotify not connected"
+     },
+     {
+      "t": "text",
+      "k": "sp_wh",
+      "label": "When hiding what you play",
+      "v": "",
+      "ph": "Secret song"
+     }
+    ]
+   },
+   {
+    "name": "Keep it private",
+    "help": "Never shown while switched on, even in a line you write yourself.",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_hide",
+      "label": "Hide what I play for now",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_ns",
+      "label": "Song name",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_na",
+      "label": "Artist",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_nb",
+      "label": "Album",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_nd",
+      "label": "Speaker or phone",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_nv",
+      "label": "Volume",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "sp_np",
+      "label": "Playing or paused",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Show it briefly",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_brief",
+      "label": "Only show a song when it changes",
+      "v": false
+     },
+     {
+      "t": "num",
+      "k": "sp_secs",
+      "label": "Seconds to show it",
+      "v": 15,
+      "min": 3,
+      "max": 600
+     }
+    ]
+   },
+   {
+    "name": "When Media player is on too",
+    "help": "Both can see Spotify, so this stops the same song showing twice.",
+    "items": [
+     {
+      "t": "sel",
+      "k": "sp_both",
+      "label": "Spotify songs go in",
+      "v": "Spotify only",
+      "opts": [
+       "Spotify only",
+       "Media player only",
+       "Both"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "The player on this page",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_pp",
+      "label": "Show how far through",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_pd",
+      "label": "Show which speaker or phone",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_pb",
+      "label": "Show Back, Pause and Skip",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "sp_pv",
+      "label": "Show the volume slider",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Connection",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "sp_auto",
+      "label": "Connect again when Phoenix VR starts",
+      "v": true
+     },
+     {
+      "t": "num",
+      "k": "sp_ev",
+      "label": "Seconds between checks while playing",
+      "v": 5,
+      "min": 2,
+      "max": 60
+     },
+     {
+      "t": "num",
+      "k": "sp_ei",
+      "label": "Seconds between checks otherwise",
+      "v": 30,
+      "min": 5,
+      "max": 600
+     }
+    ]
+   },
+   {
+    "name": "Ready-made lines",
+    "help": "",
+    "items": [
+     {
+      "t": "sel",
+      "k": "sp_ready",
+      "label": "Use",
+      "v": "The choices above",
+      "opts": [
+       "The choices above",
+       "Song by artist",
+       "Artist - song, liked",
+       "Song and time left",
+       "Song, device and volume",
+       "Just the song"
+      ]
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "spotify"
+  ]
+ },
+ {
   "id": "music",
   "name": "Media player",
   "group": "Music",
@@ -293,6 +677,30 @@
       "t": "check",
       "k": "m_paused",
       "label": "Keep showing the song while paused",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "More about the song",
+    "help": "Works with any player that shares it. These are the first to go when space runs out.",
+    "items": [
+     {
+      "t": "check",
+      "k": "m_alb",
+      "label": "Album",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "m_shuf",
+      "label": "🔀 when shuffle is on",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "m_rep",
+      "label": "🔁 when repeat is on, or 🔂 for one song",
       "v": false
      }
     ]
@@ -380,15 +788,39 @@
   "group": "Music",
   "groups": [
    {
-    "name": "How they look",
+    "name": "Which players",
     "help": "",
     "items": [
      {
       "t": "check",
-      "k": "l_on",
-      "label": "Show lyrics under the song",
+      "k": "sp_ly",
+      "label": "Spotify",
       "v": true
      },
+     {
+      "t": "check",
+      "k": "l_on",
+      "label": "Media player",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "l_dk",
+      "label": "Show the words on desktop",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "l_vr",
+      "label": "Show the words in VR",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "How they look",
+    "help": "",
+    "items": [
      {
       "t": "check",
       "k": "l_ic",
@@ -404,29 +836,91 @@
      {
       "t": "check",
       "k": "l_brk",
-      "label": "Show dots during instrumental breaks",
+      "label": "Show a marker during intros and breaks",
       "v": false
+     },
+     {
+      "t": "sel",
+      "k": "l_mark",
+      "label": "Which marker",
+      "v": "Dots • • •",
+      "opts": [
+       "Dots • • •",
+       "Notes ♪ ♪ ♪",
+       "Moving dots ♪ · · ·",
+       "The word instrumental"
+      ]
+     },
+     {
+      "t": "num",
+      "k": "l_room",
+      "label": "Skip the words when fewer than this many letters fit",
+      "v": 20,
+      "min": 8,
+      "max": 90
      }
     ]
    },
    {
-    "name": "Timing",
-    "help": "Nudge this if the words come early or late. Higher shows them sooner.",
+    "name": "Breaks",
+    "help": "Used when the marker above is on.",
     "items": [
      {
       "t": "num",
-      "k": "l_ms",
-      "label": "Milliseconds",
-      "v": 0,
-      "min": -10000,
-      "max": 10000
+      "k": "l_gap",
+      "label": "Seconds without singing before it counts as a break",
+      "v": 8,
+      "min": 3,
+      "max": 60
+     },
+     {
+      "t": "num",
+      "k": "l_hold",
+      "label": "Seconds the last line stays up",
+      "v": 6,
+      "min": 1,
+      "max": 60
      }
     ]
    },
    {
-    "name": "Where they come from",
+    "name": "Sharing space with the song",
+    "help": "Hiding the song gives the words about twice the room.",
+    "items": [
+     {
+      "t": "sel",
+      "k": "l_title",
+      "label": "While a lyric shows",
+      "v": "Keep the song, shorten it if needed",
+      "opts": [
+       "Keep the song, shorten it if needed",
+       "Hide the song name",
+       "Always keep the full song"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Finding the right lyrics",
     "help": "Found on LRCLIB. Your own files are named like Artist - Song.lrc.",
     "items": [
+     {
+      "t": "sel",
+      "k": "l_match",
+      "label": "How sure the match must be",
+      "v": "Balanced",
+      "opts": [
+       "Balanced",
+       "Strict",
+       "Loose"
+      ]
+     },
+     {
+      "t": "check",
+      "k": "l_again",
+      "label": "Search again without words like Remix or Live",
+      "v": true
+     },
      {
       "t": "check",
       "k": "l_own",
@@ -439,34 +933,14 @@
       "label": "Folder with my .lrc files",
       "v": "",
       "ph": "C:\\Lyrics"
-     },
-     {
-      "t": "sel",
-      "k": "l_match",
-      "label": "How sure the match must be",
-      "v": "Balanced",
-      "opts": [
-       "Balanced",
-       "Strict",
-       "Loose"
-      ]
      }
     ]
    }
   ],
   "feats": [
+   "spotify",
    "music"
   ]
- },
- {
-  "id": "spotify",
-  "name": "Spotify",
-  "group": "Music",
-  "groups": [],
-  "feats": [
-   "spotify"
-  ],
-  "soon": true
  },
  {
   "id": "app",
@@ -638,7 +1112,7 @@
    },
    {
     "name": "Graphics card",
-    "help": "Needs an NVIDIA card for now.",
+    "help": "Works with NVIDIA, AMD and Intel. Power and fan speed need NVIDIA or AMD.",
     "items": [
      {
       "t": "check",
@@ -1219,39 +1693,88 @@
   ]
  },
  {
-  "id": "discord",
-  "name": "Discord",
-  "group": "Streaming and chat",
-  "groups": [],
-  "feats": [
-   "discord"
-  ],
-  "soon": true
- },
- {
-  "id": "twitch",
-  "name": "Twitch",
-  "group": "Streaming and chat",
-  "groups": [],
-  "feats": [
-   "twitch"
-  ],
-  "soon": true
- },
- {
   "id": "tiktok",
   "name": "TikTok",
-  "group": "Streaming and chat",
-  "groups": [],
+  "group": "Streaming",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "tt_sm",
+      "label": "Small raised labels, ʷᵃᵗᶜʰⁱⁿᵍ instead of watching",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "While you are live",
+    "help": "Nothing shows when you are not live.",
+    "items": [
+     {
+      "t": "text",
+      "k": "tt_i",
+      "label": "Icon",
+      "v": "📱",
+      "ph": ""
+     },
+     {
+      "t": "check",
+      "k": "tt_v",
+      "label": "Viewers",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "tt_l",
+      "label": "Total likes",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Gifts and followers",
+    "help": "Takes over the line for a moment, then your viewers come back.",
+    "items": [
+     {
+      "t": "check",
+      "k": "tt_g",
+      "label": "Say it when someone sends a gift",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "tt_f",
+      "label": "Say it when someone follows",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "tt_names",
+      "label": "Show their TikTok username",
+      "v": true
+     },
+     {
+      "t": "num",
+      "k": "tt_secs",
+      "label": "Seconds to keep it up",
+      "v": 8,
+      "min": 3,
+      "max": 60
+     }
+    ]
+   }
+  ],
   "feats": [
    "tiktok"
-  ],
-  "soon": true
+  ]
  },
  {
   "id": "voice",
   "name": "Voicemod",
-  "group": "Streaming and chat",
+  "group": "Streaming",
   "groups": [],
   "feats": [
    "voice"
@@ -1348,6 +1871,14 @@
       "k": "give",
       "label": "",
       "v": true
+     },
+     {
+      "t": "num",
+      "k": "l_ms",
+      "label": "",
+      "v": 0,
+      "min": -10000,
+      "max": 10000
      }
     ]
    }

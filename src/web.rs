@@ -2,8 +2,13 @@ use crate::live::{parse_lrc, Wx};
 use crate::settings::Weather;
 use serde_json::Value;
 use std::time::Duration;
+pub fn builder() -> ureq::AgentBuilder {
+    let b = ureq::AgentBuilder::new();
+    #[cfg(feature = "quest")] let b = b.resolver(crate::quest::find);
+    b
+}
 fn get(url: &str, q: &[(&str, &str)]) -> Result<Value, String> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(12)).user_agent(concat!("PhoenixVR/", env!("CARGO_PKG_VERSION"))).build();
+    let agent = builder().timeout(Duration::from_secs(12)).user_agent(concat!("PhoenixVR/", env!("CARGO_PKG_VERSION"))).build();
     let mut r = agent.get(url);
     for (k, v) in q { r = r.query(k, v); }
     r.call().map_err(|e| match e { ureq::Error::Status(c, _) => format!("status {c}"), e => format!("no connection ({:?})", e.kind()) })?.into_json().map_err(|e| e.to_string())
@@ -57,18 +62,46 @@ pub fn own_lyrics(dir: &str, title: &str, artist: &str) -> Option<Vec<(f64, Stri
     let v = parse_lrc(&String::from_utf8_lossy(&std::fs::read(f).ok()?));
     if v.is_empty() { None } else { Some(v) }
 }
-pub fn lyrics(title: &str, artist: &str, dur: f64, within: f64) -> Result<Vec<(f64, String)>, String> {
-    let t = clean(title);
-    let (t, a) = match t.split_once(" - ") { Some((x, y)) => (y.trim().to_string(), x.trim().to_string()), None => (t, artist.trim_end_matches(" - Topic").to_string()) };
-    let v = get("https://lrclib.net/api/search", &[("track_name", &t), ("artist_name", &a)])?;
-    let best = v.as_array().and_then(|l| l.iter().filter(|r| r["syncedLyrics"].as_str().map(|s| !s.is_empty()).unwrap_or(false)).min_by(|x, y| {
-        let d = |r: &Value| if dur > 1.0 { (r["duration"].as_f64().unwrap_or(9999.0) - dur).abs() } else { 0.0 };
-        d(x).total_cmp(&d(y))
-    }).cloned());
-    match best {
-        Some(r) if dur <= 1.0 || (r["duration"].as_f64().unwrap_or(9999.0) - dur).abs() < within => Ok(parse_lrc(r["syncedLyrics"].as_str().unwrap_or(""))),
-        _ => Ok(vec![]),
+/// Words that mark another version of a song, like "Remastered 2011" or "Live at Home".
+fn version(t: &str) -> bool { let t = t.to_lowercase(); ["remaster", "remix", "live", "version", "edit", "mono", "stereo", "acoustic", "demo", "bonus", "deluxe", "instrumental", "sped up", "slowed", "mix"].iter().any(|w| t.contains(w)) }
+/// What to search for: the song as it is named, then without the version in its name.
+fn names(title: &str, artist: &str, exact: bool) -> [(String, String); 2] {
+    let artist = artist.trim_end_matches(" - Topic").trim();
+    // Drops only the bracketed bits that say nothing about which version it is.
+    let mut t = String::new();
+    let mut rest = title;
+    while let Some(i) = rest.find(['(', '[']) {
+        t.push_str(&rest[..i]);
+        let Some(j) = rest[i..].find([')', ']']) else { break };
+        let bit = &rest[i..i + j + 1]; if version(bit) { t.push_str(bit); }
+        rest = &rest[i + j + 1..];
+        if !rest.contains(['(', '[']) { break; }
     }
+    if !rest.contains(['(', '[']) { t.push_str(rest); }
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let t = if t.is_empty() { title.to_string() } else { t };
+    let squash = |x: &str| x.to_lowercase().replace(' ', "");
+    let (t, a) = match t.split_once(" - ") {
+        Some((x, y)) if !version(y) && (!exact || (!artist.is_empty() && squash(x).contains(&squash(artist)))) => (y.trim().to_string(), x.trim().to_string()),
+        _ => (t, artist.to_string()),
+    };
+    let plain = clean(&t);
+    let plain = match plain.rsplit_once(" - ") { Some((x, y)) if version(y) => x.trim().to_string(), _ => plain };
+    let first = a.split(", ").next().unwrap_or("").to_string();
+    [(t, a), (plain, first)]
+}
+pub fn lyrics(title: &str, artist: &str, dur: f64, within: f64, again: bool, exact: bool) -> Result<Vec<(f64, String)>, String> {
+    let n = names(title, artist, exact);
+    for (i, (t, a)) in n.iter().enumerate() {
+        if i == 1 && (!again || n[0] == n[1]) { break; }
+        // The plain name can belong to several versions, so its length has to be close.
+        let within = if i == 1 { within.min(5.0) } else { within };
+        let v = get("https://lrclib.net/api/search", &[("track_name", t), ("artist_name", a)])?;
+        let off = |r: &Value| if dur > 1.0 { (r["duration"].as_f64().unwrap_or(9999.0) - dur).abs() } else { 0.0 };
+        let best = v.as_array().and_then(|l| l.iter().filter(|r| r["syncedLyrics"].as_str().map(|s| !s.is_empty()).unwrap_or(false)).min_by(|x, y| off(x).total_cmp(&off(y))));
+        if let Some(r) = best.filter(|r| off(r) < within) { return Ok(parse_lrc(r["syncedLyrics"].as_str().unwrap_or(""))); }
+    }
+    Ok(vec![])
 }
 #[cfg(test)]
 mod tests {
@@ -78,5 +111,9 @@ mod tests {
         assert_eq!(pick_towns(&v, "mi").len(), 1); assert_eq!(pick_towns(&v, "").len(), 2); assert_eq!(pick_towns(&v, "us").len(), 2); assert!(pick_towns(&serde_json::json!({}), "").is_empty());
         let w = read_weather(&serde_json::json!({"current":{"temperature_2m":-2.2,"weather_code":0,"is_day":0}})).unwrap(); assert_eq!((w.icon, w.sky), ("🌙", "clear")); assert!(read_weather(&serde_json::json!({})).is_err());
         assert_eq!(clean("Song (Official Video) [4K]"), "Song"); assert_eq!(clean("(Intro)"), "(Intro)");
+        let n = |t: &str, a: &str, e: bool| { let [x, y] = names(t, a, e); (x.0, x.1, y.0, y.1) }; let s = |a: &str, b: &str, c: &str, d: &str| (a.to_string(), b.to_string(), c.to_string(), d.to_string());
+        assert_eq!(n("Night Drive - Remastered 2011", "Someone, Friend", true), s("Night Drive - Remastered 2011", "Someone, Friend", "Night Drive", "Someone"));
+        assert_eq!(n("Someone - Night Drive (Official Video)", "SomeoneVEVO", false), s("Night Drive", "Someone", "Night Drive", "Someone"));
+        assert_eq!(n("Night Drive (Big Remix) [Audio]", "Someone", true), s("Night Drive (Big Remix)", "Someone", "Night Drive", "Someone")); assert_eq!(n("One - Two", "Someone", true).0, "One - Two"); assert_eq!(n("(Intro)", "Someone", true).0, "(Intro)"); assert_eq!(n("Odd (name", "X", true).0, "Odd");
     }
 }

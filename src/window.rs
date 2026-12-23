@@ -62,7 +62,7 @@ pub fn run(sh: Shared) {
     let p = el.create_proxy();
     TrayIconEvent::set_event_handler(Some(move |e| { if let TrayIconEvent::Click { button: tray_icon::MouseButton::Left, button_state: tray_icon::MouseButtonState::Up, .. } = e { let _ = p.send_event(Ev::Show); } }));
     let (p, s2) = (el.create_proxy(), sh.clone());
-    std::thread::spawn(move || { let mut t = Ticker::new(); loop { let v = t.tick(&s2); if p.send_event(Ev::State(v.to_string())).is_err() { return; } std::thread::sleep(Duration::from_millis(400)); } });
+    std::thread::spawn(move || { let mut t = Ticker::new(); loop { let v = t.tick(&s2); if crate::update::LEAVE.load(std::sync::atomic::Ordering::SeqCst) { let _ = p.send_event(Ev::Quit); return; } if p.send_event(Ev::State(v.to_string())).is_err() { return; } std::thread::sleep(Duration::from_millis(400)); } });
     let bye = move |sh: &Shared| {
         { let l = sh.live.lock().unwrap(); if l.hr.count > 0 { crate::engine::save_hearts(&l.hr.days); } }
         let s = sh.settings.lock().unwrap(); s.save();

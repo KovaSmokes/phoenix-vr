@@ -1,14 +1,28 @@
 [package]
 name = "phoenix-vr"
-version = "1.0.0"
+version = "1.1.1"
 edition = "2021"
 [[bin]]
 name = "PhoenixVR"
 path = "src/main.rs"
+[features]
+# Compares two ways of reading the graphics card in the log. Only for test builds.
+gpu-check = []
+# Lets a test answer in Spotify's place.
+spot-mock = []
+# Lets a test answer in GitHub's place.
+update-mock = []
+# The version that runs on a Quest headset.
+quest = []
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.37", default-features = false, features = ["system", "network"] }
+base64 = "0.22"
+flate2 = "1"
+rand = "0.9"
+sha2 = "0.10"
+tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 ureq = { version = "2.12", features = ["json"] }
 [target.'cfg(windows)'.dependencies]
 tao = "0.34"
@@ -19,7 +33,8 @@ libloading = "0.8"
 windows = { version = "0.61", features = [
  "Foundation","Foundation_Collections","Storage_Streams","Media_Control","Media",
  "Devices_Bluetooth","Devices_Bluetooth_Advertisement","Devices_Bluetooth_GenericAttributeProfile","Devices_Enumeration","Devices_Radios",
- "Win32_Foundation","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_System_Threading","Win32_System_Registry","Win32_System_Com","Win32_System_Time","Win32_System_SystemInformation","Win32_Storage_FileSystem"] }
+ "Win32_Foundation","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_System_Threading","Win32_System_Registry","Win32_System_Com","Win32_System_Time","Win32_System_SystemInformation","Win32_Storage_FileSystem",
+ "Win32_Security_Cryptography","Win32_UI_Shell","Win32_UI_Shell_Common","Win32_Graphics_Dxgi","Win32_Graphics_Dxgi_Common","Win32_System_Performance","Wdk_Graphics_Direct3D"] }
 [build-dependencies]
 winresource = "0.1"
 [profile.release]

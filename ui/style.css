@@ -93,3 +93,6 @@ table{width:100%;border-collapse:collapse;text-align:left}th{font-weight:400;col
 @media(max-width:960px){.side{width:290px;padding:18px 16px 14px}.page{padding:22px 16px 28px 8px}.page.split{padding:0}.optbody{padding-right:14px}.name{flex-basis:auto;flex-grow:1}.now{display:none}.open{padding-left:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(prefers-reduced-motion:reduce){input::before{transition:none!important}}
+
+.devs{grid-template-columns:repeat(auto-fill,minmax(158px,1fr))}.dev{min-height:52px;flex-direction:row;justify-content:flex-start;gap:12px;padding:8px 14px;text-align:left}
+.hs{font-size:16px}.hs .btn,.hs .nav button,.hs select,.hs input[type=text],.hs input[type=number],.hs .optnav button{min-height:50px}.hs .link{min-height:50px}

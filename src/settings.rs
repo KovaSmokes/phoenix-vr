@@ -43,23 +43,26 @@ fn one() -> u32 { 1 }
 pub struct Settings {
     #[serde(default = "one")] pub version: u32, pub opts: serde_json::Map<String, serde_json::Value>, pub apps: Vec<AppRule>, pub layout: Layout, pub my_layouts: Vec<Layout>, pub status_icons: Vec<String>, pub theme: Theme, pub my_themes: Vec<Theme>, pub mono_icons: bool,
     pub sending: bool, pub sep: String, pub scene: String, pub features: Vec<Feature>, pub heart: Heart, pub status: Status, pub away: Away, pub weather: Weather,
-    pub time24: bool, pub private_apps: Vec<String>, pub close_to_tray: bool, pub start_windows: bool, pub force_vr: bool, pub osc_host: String, pub osc_port: u16,
+    pub time24: bool, pub private_apps: Vec<String>, pub close_to_tray: bool, pub start_windows: bool, pub force_vr: bool, pub auto_update: bool, /// Not a secret. The sign-in itself is kept apart from the settings.
+    pub spotify_id: String, pub osc_host: String, pub osc_port: u16,
 }
 pub fn default_features() -> Vec<Feature> {
     let f = |id: &str, on: bool, vr: bool, desk: bool, tpl: &str| Feature { id: id.into(), on, vr, desk, hidden: false, tpl: tpl.into(), flags: vec![] };
+    // A headset has no PC to read, so those features are left out there.
+    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, "")]; }
     vec![
         f("status", true, true, true, ""), f("heart", true, true, true, ""), f("app", true, true, true, ""), f("music", true, true, true, ""),
         f("spotify", false, true, true, ""), f("pc", true, true, true, ""), f("time", true, true, false, ""), f("weather", false, true, true, ""),
         f("world", false, true, true, ""), f("fps", false, true, true, ""), f("battery", false, true, true, ""), f("net", false, false, true, ""),
-        f("discord", false, true, true, ""), f("twitch", false, true, true, ""), f("tiktok", false, true, true, ""), f("sound", false, true, true, ""), f("voice", false, true, true, ""),
+        f("tiktok", false, true, true, ""), f("sound", false, true, true, ""), f("voice", false, true, true, ""),
     ]
 }
 /// Features that work in this build. The rest are shown as coming later.
-pub const READY: [&str; 12] = ["status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound"];
+pub const READY: [&str; 14] = ["status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound", "tiktok", "spotify"];
 impl Default for Settings {
     fn default() -> Self {
         Settings { version: 2, opts: Default::default(), apps: vec![], layout: Layout { id: "plain".into(), name: "Plain".into(), ..Default::default() }, my_layouts: vec![], status_icons: vec!["💬".into()], theme: Theme::default(), my_themes: vec![], mono_icons: false, sending: true, sep: "\n".into(), scene: "hang".into(), features: default_features(), heart: Heart::default(), status: Status::default(), away: Away::default(), weather: Weather::default(),
-            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, osc_host: "127.0.0.1".into(), osc_port: 9000 }
+            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000 }
     }
 }
 impl Settings {

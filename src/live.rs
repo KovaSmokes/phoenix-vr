@@ -54,7 +54,8 @@ pub fn parse_hr(d: &[u8]) -> Option<u16> {
     if bpm == 0 { None } else { Some(bpm) }
 }
 #[derive(Default, Clone)]
-pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f64, pub dur: f64, pub at: Option<Instant>, pub changed: Option<Instant>, pub lyrics: Vec<(f64, String)>, pub lyric_note: String }
+pub struct Media { pub title: String, pub artist: String, pub album: String, pub shuffle: bool, /// 0 off, 1 this song, 2 the whole list.
+    pub repeat: u8, pub playing: bool, pub pos: f64, pub dur: f64, pub at: Option<Instant>, pub changed: Option<Instant>, pub lyrics: Vec<(f64, String)>, pub lyric_note: String }
 impl Media {
     pub fn position(&self, now: Instant) -> f64 { self.pos + if self.playing { self.at.map(|a| now.duration_since(a).as_secs_f64()).unwrap_or(0.0) } else { 0.0 } }
     /// Seconds into the current line, and how long it lasts.
@@ -63,6 +64,12 @@ impl Media {
         let i = self.lyrics.iter().rposition(|l| l.0 <= p).unwrap_or(0);
         let a = self.lyrics.get(i).map(|l| l.0).unwrap_or(0.0);
         ((p - a).max(0.0), (self.lyrics.get(i + 1).map(|l| l.0).unwrap_or(a + 6.0) - a).clamp(0.5, 12.0))
+    }
+    /// Seconds since the current line began, and until the next one, for finding breaks.
+    pub fn gap(&self, now: Instant, nudge: f64) -> (f64, f64) {
+        let p = self.position(now) + 0.3 + nudge;
+        let Some(i) = self.lyrics.iter().rposition(|l| l.0 <= p) else { return (p.max(0.0), self.lyrics.first().map(|l| l.0).unwrap_or(0.0)) };
+        (p - self.lyrics[i].0, self.lyrics.get(i + 1).map(|l| l.0).unwrap_or(self.dur.max(self.lyrics[i].0)) - self.lyrics[i].0)
     }
     /// The line being sung; empty during a break, nothing before the first one.
     pub fn line(&self, now: Instant, nudge: f64) -> Option<String> {
@@ -75,9 +82,10 @@ pub struct Stats { pub cpu_name: String, pub cpu: Option<f32>, pub gpu_name: Str
 #[derive(Default, Clone)]
 pub struct Wx { pub temp: Option<f64>, pub feels: Option<f64>, pub sky: &'static str, pub icon: &'static str, pub wind: Option<f64>, pub humidity: Option<f64>, pub err: String }
 #[derive(Default)]
-pub struct Live {
-    pub hr: Hr, pub media: Media, pub stats: Stats, pub wx: Wx, pub app: String, pub title: String, pub seen_apps: Vec<String>, pub vr: bool, pub vrchat: bool, pub other: bool, pub idle: u64,
-    pub away: bool, pub away_since: Option<Instant>, pub tick: u64, pub radar: crate::radar::Radar, pub gear: Vec<(char, String, u8)>, pub fps: Option<(u32, u32, u32)>, pub vr_idle: Option<u64>, pub sound: Option<(String, Instant)>, pub sound_was: String, pub say: Option<(String, Instant)>, pub cur: usize, pub icon: usize, pub cur_at: Option<Instant>, pub towns: Vec<serde_json::Value>, pub town_msg: String,
+pub struct Live { pub update: crate::update::Update,
+    pub hr: Hr, pub media: Media, /// Spotify's song, and the two places it can come from.
+    pub spot: Media, pub spot_win: Option<Media>, pub spot_api: Option<Media>, pub sp: crate::spotify::Info, pub stats: Stats, pub wx: Wx, pub app: String, pub title: String, pub seen_apps: Vec<String>, pub vr: bool, pub vrchat: bool, pub other: bool, pub idle: u64,
+    pub away: bool, pub away_since: Option<Instant>, pub tick: u64, pub radar: crate::radar::Radar, pub tik: crate::tiktok::Tik, pub gear: Vec<(char, String, u8)>, pub fps: Option<(u32, u32, u32)>, pub vr_idle: Option<u64>, pub sound: Option<(String, Instant)>, pub sound_was: String, pub say: Option<(String, Instant)>, pub cur: usize, pub icon: usize, pub cur_at: Option<Instant>, pub towns: Vec<serde_json::Value>, pub town_msg: String,
 }
 pub fn parse_lrc(t: &str) -> Vec<(f64, String)> {
     let mut v = vec![];

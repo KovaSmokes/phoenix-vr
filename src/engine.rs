@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 #[cfg(windows)]
 use crate::hr::Cmd;
 pub struct Inner {
-    pub settings: Mutex<Settings>, pub live: Mutex<Live>, pub media: Mutex<Option<Sender<String>>>, pub osc: Osc,
+    pub settings: Mutex<Settings>, pub live: Mutex<Live>, pub media: Mutex<Option<Sender<String>>>, pub ask: Mutex<Option<Sender<crate::spotify::Ask>>>, pub osc: Osc,
     #[cfg(windows)] pub hr: Mutex<Option<Sender<Cmd>>>,
     pub dirty: Mutex<Option<Instant>>, pub refresh_ui: Mutex<bool>, pub poke: Mutex<u32>,
 }
@@ -20,9 +20,10 @@ impl std::ops::Deref for Shared { type Target = Inner; fn deref(&self) -> &Inner
 const SAY: Duration = Duration::from_secs(30);
 impl Shared {
     pub fn new(settings: Settings) -> Shared {
-        Shared(Arc::new(Inner { settings: Mutex::new(settings), live: Mutex::new(Live::default()), media: Mutex::new(None), osc: Osc::new(), #[cfg(windows)] hr: Mutex::new(None), dirty: Mutex::new(None), refresh_ui: Mutex::new(true), poke: Mutex::new(0) }))
+        Shared(Arc::new(Inner { settings: Mutex::new(settings), live: Mutex::new(Live::default()), media: Mutex::new(None), ask: Mutex::new(None), osc: Osc::new(), #[cfg(windows)] hr: Mutex::new(None), dirty: Mutex::new(None), refresh_ui: Mutex::new(true), poke: Mutex::new(0) }))
     }
-    pub fn wants_lyrics(&self) -> bool { let s = self.settings.lock().unwrap(); let l = Opts(&s.opts).b("l_on"); s.features.iter().any(|f| f.id == "music" && f.on && (l || f.tpl.contains("{lyric}"))) }
+    pub fn wants_lyrics(&self, w: crate::song::Which) -> bool { let (id, k) = if w == crate::song::Which::Main { ("music", "l_on") } else { ("spotify", "sp_ly") }; let s = self.settings.lock().unwrap(); let l = Opts(&s.opts).b(k); s.features.iter().any(|f| f.id == id && f.on && (l || f.tpl.contains("{lyric}"))) }
+    fn ask(&self, a: crate::spotify::Ask) { if let Some(t) = self.ask.lock().unwrap().as_ref() { let _ = t.send(a); } }
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn remember_heart(&self, a: &str, n: &str) { { let mut s = self.settings.lock().unwrap(); s.heart.address = a.into(); s.heart.name = n.into(); s.save(); } *self.refresh_ui.lock().unwrap() = true; }
     pub fn save_soon(&self) { *self.dirty.lock().unwrap() = Some(Instant::now()); }
@@ -31,6 +32,7 @@ impl Shared {
     pub fn command(&self, text: &str) {
         let Ok(v) = serde_json::from_str::<Value>(text) else { return };
         let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        #[cfg(feature = "quest")] if crate::quest::command(self, &v) { return; }
         match v["cmd"].as_str().unwrap_or("") {
             "ready" => *self.refresh_ui.lock().unwrap() = true,
             "settings" => {
@@ -54,6 +56,16 @@ impl Shared {
             "away" => self.live.lock().unwrap().away = v["on"].as_bool().unwrap_or(false),
             "show" => { let mut l = self.live.lock().unwrap(); l.cur = v["i"].as_u64().unwrap_or(0) as usize; l.cur_at = Some(Instant::now()); }
             "media" => { if let Some(t) = self.media.lock().unwrap().as_ref() { let _ = t.send(s("do")); } }
+            "tikfinity" => crate::win::open("https://tikfinity.zerody.one/"),
+            "spot_page" => crate::win::open("https://developer.spotify.com/dashboard"),
+            "spot_connect" => { let id = self.settings.lock().unwrap().spotify_id.trim().to_string(); self.ask(crate::spotify::Ask::Connect(id)); }
+            "spot_off" => self.ask(crate::spotify::Ask::Disconnect),
+            "spot_volume" => self.ask(crate::spotify::Ask::Volume(v["to"].as_u64().unwrap_or(0) as u32)),
+            // Windows can press the buttons for the Spotify app on this PC. Anything else goes through Spotify.
+            "spot" => { let here = self.live.lock().unwrap().spot_win.is_some(); if here { if let Some(t) = self.media.lock().unwrap().as_ref() { let _ = t.send(format!("spot {}", s("do"))); } } else { self.ask(crate::spotify::Ask::Do(s("do"))); } }
+            // Opening the tab again and again should not ask GitHub every time.
+            "update_tab" => { let skip = { let u = &self.live.lock().unwrap().update; u.phase == "latest" && u.at.map(|t| t.elapsed() < Duration::from_secs(60)).unwrap_or(false) }; if !skip { crate::update::check(self, false); } }
+            "update_check" => crate::update::check(self, false),
             "mic" => self.toggle_mic(),
             "town" => {
                 let (sh, q) = (self.clone(), s("name"));
@@ -74,7 +86,12 @@ impl Shared {
             #[cfg(windows)]
             "forget" => { self.hr_cmd(Cmd::Forget); self.remember_heart("", ""); }
             #[cfg(windows)]
+            "browse_lyrics" => { let sh = self.clone(); std::thread::spawn(move || if let Some(d) = crate::win::pick_folder() { { let mut s = sh.settings.lock().unwrap(); s.opts.insert("l_dir".into(), d.into()); s.opts.insert("l_own".into(), true.into()); } sh.save_soon(); *sh.refresh_ui.lock().unwrap() = true; }); }
+            #[cfg(windows)]
             "logs" => { let _ = std::process::Command::new("explorer").arg(crate::log::dir()).spawn(); }
+            #[cfg(not(windows))]
+            "test_song" => { let m = |v: &Value| if v.is_null() { None } else { Some(crate::live::Media { title: v["title"].as_str().unwrap_or("").into(), artist: v["artist"].as_str().unwrap_or("").into(), album: v["album"].as_str().unwrap_or("").into(), playing: v["playing"].as_bool().unwrap_or(true), pos: v["pos"].as_f64().unwrap_or(0.0), dur: v["dur"].as_f64().unwrap_or(0.0), shuffle: v["shuffle"].as_bool().unwrap_or(false), repeat: v["repeat"].as_u64().unwrap_or(0) as u8, at: Some(Instant::now()), ..Default::default() }) };
+                if !v["main"].is_boolean() { crate::song::update(self, crate::song::Which::Main, m(&v["main"])); } if !v["spot"].is_boolean() { let g = m(&v["spot"]); self.live.lock().unwrap().spot_win = g; crate::song::spot(self); } }
             #[cfg(not(windows))]
             "test_hr" => self.live.lock().unwrap().hr.push(v["bpm"].as_u64().unwrap_or(0) as u16, Instant::now(), crate::win::day()),
             _ => {}
@@ -86,6 +103,11 @@ impl Shared {
         std::thread::spawn(move || { for v in [0, 1, 0] { sh.osc.send(&h, p, "/input/Voice", &[Arg::Int(v)]); std::thread::sleep(Duration::from_millis(80)); } });
     }
 }
+/// The app in front and its title. Phoenix VR counts too, under its own name.
+fn in_front(pid: u32, me: u32, name: impl Fn(u32) -> Option<String>, title: impl Fn() -> String) -> Option<(String, String)> {
+    if pid == me { return if cfg!(feature = "quest") { None } else { Some(("Phoenix VR".into(), String::new())) }; }
+    name(pid).map(|n| (n, title()))
+}
 pub struct Ticker { sent: String, sent_at: Option<Instant>, was_vr: bool, start: Instant, saved: Instant }
 impl Ticker {
     pub fn new() -> Ticker { Ticker { sent: String::new(), sent_at: None, was_vr: false, start: Instant::now(), saved: Instant::now() } }
@@ -94,12 +116,9 @@ impl Ticker {
         let now = Instant::now();
         let s = sh.settings.lock().unwrap().clone();
         let mut l = sh.live.lock().unwrap();
-        let pid = crate::win::foreground_pid();
-        if pid != std::process::id() {
-            if let Some(a) = crate::win::app_name(pid) {
-                l.app = a.clone(); l.title = crate::win::foreground_title();
-                if !l.seen_apps.contains(&a) { l.seen_apps.insert(0, a); l.seen_apps.truncate(40); }
-            }
+        if let Some((a, t)) = in_front(crate::win::foreground_pid(), std::process::id(), crate::win::app_name, crate::win::foreground_title) {
+            l.app = a.clone(); l.title = t;
+            if !l.seen_apps.contains(&a) { l.seen_apps.insert(0, a); l.seen_apps.truncate(40); }
         }
         l.idle = crate::win::idle_secs();
         l.tick = self.start.elapsed().as_secs();
@@ -142,14 +161,16 @@ impl Ticker {
         found.sort_by(|a, b| b.hr.cmp(&a.hr).then(b.signal.cmp(&a.signal)));
         found.truncate(20);
         let o_json = json!({
-            "vr": vr, "vrchat": l.vrchat, "other": l.other, "away": away, "awayAuto": auto && !l.away, "say": l.say.as_ref().map(|x| x.0.clone()), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
+            "quest": cfg!(feature = "quest"), "vr": vr, "vrchat": l.vrchat, "other": l.other, "away": away, "awayAuto": auto && !l.away, "say": l.say.as_ref().map(|x| x.0.clone()), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
             "parts": b.parts.iter().map(|(i, t)| json!({"id": i, "text": t, "n": crate::compose::len(t)})).collect::<Vec<_>>(), "count": crate::compose::len(&b.text), "dropped": b.dropped, "notes": notes,
             "hr": { "state": h.state, "msg": h.msg, "found": found, "battery": h.battery, "bpm": if fresh { h.bpm(now, o.b("h_smooth"), o.n("h_fix")) } else { None }, "min": h.min, "max": h.max, "avg": h.avg(), "graph": h.graph(now) },
             "media": { "title": l.media.title, "artist": l.media.artist, "playing": l.media.playing, "lyrics": l.media.lyric_note, "has": !l.media.lyrics.is_empty() },
-            "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": env!("CARGO_PKG_VERSION"),
+            "spot": { "title": l.spot.title, "artist": l.spot.artist, "album": l.spot.album, "playing": l.spot.playing, "pos": l.spot.position(now).min(l.spot.dur.max(0.0)), "dur": l.spot.dur, "lyrics": l.spot.lyric_note, "has": !l.spot.lyrics.is_empty(), "state": l.sp.state, "msg": l.sp.msg, "volume": l.sp.volume, "device": l.sp.device, "liked": if l.sp.title == l.spot.title { l.sp.liked } else { None }, "back": crate::spotify::RETURN },
+            "tiktok": l.tik.state(now), "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": crate::update::NOW, "update": l.update.state(),
         });
         let mut o = o_json;
-        if first { o["schema"] = serde_json::from_str(crate::opts::SCHEMA).unwrap_or_default(); o["settings"] = serde_json::to_value(&s).unwrap_or_default(); }
+        #[cfg(feature = "quest")] { o["access"] = json!(crate::quest::access()); }
+        if first { o["news"] = json!(crate::update::NEWS); o["schema"] = serde_json::from_str(crate::opts::SCHEMA).unwrap_or_default(); o["settings"] = serde_json::to_value(&s).unwrap_or_default(); }
         o
     }
 }
@@ -173,10 +194,15 @@ pub fn weather_loop(sh: Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(feature = "quest"))]
+    #[test] fn front() {
+        let n = |p: u32| if p == 5 { Some("Windows Explorer".to_string()) } else { None }; let t = || "Documents".to_string();
+        assert_eq!(in_front(7, 7, n, t), Some(("Phoenix VR".into(), String::new()))); assert_eq!(in_front(5, 7, n, t), Some(("Windows Explorer".into(), "Documents".into()))); assert_eq!(in_front(0, 7, n, t), None);
+    }
     #[test] fn old_settings() {
         let mut s: Settings = serde_json::from_str(r#"{"features":[{"id":"time","on":true,"tpl":"{time} {zone}"},{"id":"junk"},{"id":"twitch","on":true},{"id":"weather","tpl":"{temp} {sky} {humidity}"},{"id":"app","tpl":"using {app}"},{"id":"music","tpl":"♪ {song} by {artist}","flags":["change"]}],"private_apps":["Discord"],"away":{"auto_min":0},"extra":1}"#).unwrap(); s.normalize();
         let o = crate::opts::Opts(&s.opts);
-        assert_eq!(s.features.len(), 17); assert_eq!(s.features[0].id, "time"); assert!(!s.features[1].on); assert!(o.b("t_z") && o.b("x_hum") && o.b("m_brief") && !o.b("l_on") && !o.b("a_on"));
+        assert_eq!(s.features.len(), 15); assert_eq!(s.features[0].id, "time"); assert!(!s.features[1].on); assert!(o.b("t_z") && o.b("x_hum") && o.b("m_brief") && !o.b("l_on") && !o.b("a_on"));
         assert_eq!(s.features.iter().find(|f| f.id == "app").unwrap().tpl, "using {app}"); assert!(s.features.iter().filter(|f| f.id != "app").all(|f| f.tpl.is_empty())); assert!(s.apps[0].private);
         let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap(); assert_eq!(again.version, 2);
     }

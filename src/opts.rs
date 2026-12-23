@@ -6,7 +6,7 @@ fn defaults() -> &'static Map<String, Value> {
     D.get_or_init(|| {
         let v: Value = serde_json::from_str(SCHEMA).expect("options.json");
         let mut m = Map::new();
-        for s in v.as_array().unwrap() { for g in s["groups"].as_array().unwrap() { for i in g["items"].as_array().unwrap() { assert!(m.insert(i["k"].as_str().unwrap().into(), i["v"].clone()).is_none(), "twice: {}", i["k"]); } } }
+        for s in v.as_array().unwrap() { for g in s["groups"].as_array().unwrap() { for i in g["items"].as_array().unwrap() { let old = m.insert(i["k"].as_str().unwrap().into(), i["v"].clone()); assert!(old.is_none() || old.as_ref() == Some(&i["v"]), "two defaults: {}", i["k"]); } } }
         m
     })
 }

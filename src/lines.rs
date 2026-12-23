@@ -1,6 +1,6 @@
 //! Builds the line each feature puts in the chatbox, from the choices on the Options page.
 use crate::compose::{clip, len, Built, Vals, LIMIT};
-use crate::live::Live;
+use crate::live::{Live, Media};
 use crate::opts::{small, Opts};
 use crate::settings::{Feature, Layout, Settings};
 use std::time::{Duration, Instant};
@@ -22,10 +22,9 @@ pub fn away(c: &Ctx, secs: u64) -> String {
     let o = Opts(&c.s.opts);
     join(vec![full(o.s("a_icon")), Some(c.s.away.msg.clone()), some(o.b("a_time") && secs > 0, || format!("{} {}", o.lab("a_sm", "for"), hms(&o, secs)))], " ").unwrap_or_default()
 }
-fn clean_title(o: &Opts, l: &Live, level: u8) -> (String, String) {
-    let m = &l.media;
+fn clean_title(o: &Opts, m: &Media, level: u8, tidy: bool) -> (String, String) {
     let (mut t, mut a) = (m.title.clone(), m.artist.trim_end_matches(" - Topic").to_string());
-    if o.b("m_tidy") {
+    if tidy {
         t = crate::web::clean(&t);
         if let Some((x, y)) = t.clone().split_once(" - ") { let (x, y) = (x.trim(), y.trim()); if a.is_empty() || x.to_lowercase().contains(&a.to_lowercase()) || a.to_lowercase().replace(' ', "").contains(&x.to_lowercase().replace(' ', "")) { a = x.into(); t = y.into(); } }
     }
@@ -38,18 +37,28 @@ fn clean_title(o: &Opts, l: &Live, level: u8) -> (String, String) {
     (t, if level >= 3 { String::new() } else { a })
 }
 fn mmss(x: f64) -> String { format!("{}:{:02}", (x / 60.0) as u32, (x % 60.0) as u32) }
+/// Whether the words may show for this player, here and now.
+fn sung(c: &Ctx, o: &Opts, id: &str) -> bool { o.b(if c.vr { "l_vr" } else { "l_dk" }) && if id == "spotify" { o.b("sp_ly") } else { o.b("l_on") } }
+fn track<'a>(c: &Ctx<'a>, id: &str) -> &'a Media { if id == "spotify" { &c.l.spot } else { &c.l.media } }
+fn marker(c: &Ctx, o: &Opts) -> String {
+    match o.s("l_mark") { "Notes ♪ ♪ ♪" => "♪ ♪ ♪".into(), "Moving dots ♪ · · ·" => format!("♪{}", " ·".repeat((c.l.tick / 2 % 3) as usize + 1)), "The word instrumental" => format!("{}instrumental", if o.b("l_ic") { "♪ " } else { "" }), _ => format!("{}• • •", if o.b("l_ic") { "♪ " } else { "" }) }
+}
 /// The words being sung, in at most `room` characters. A long line is shown in parts, one after the other.
-fn lyric(o: &Opts, l: &Live, now: Instant, room: usize) -> Option<String> {
-    let m = &l.media;
+fn lyric(c: &Ctx, o: &Opts, id: &str, room: usize) -> Option<String> {
+    let (m, now) = (track(c, id), c.now);
     if !m.playing || m.lyrics.is_empty() { return None; }
-    let t = m.line(now, o.n("l_ms") / 1000.0)?;
-    let t = if t.is_empty() { if !o.b("l_brk") { return None; } "• • •".to_string() } else { t };
+    if id == "spotify" && (o.b("sp_hide") || o.b("sp_ns")) { return None; }
+    let nudge = o.n("l_ms") / 1000.0; let (brk, (since, gap)) = (o.b("l_brk"), m.gap(now, nudge));
+    let line = m.line(now, nudge);
+    // An intro, an empty line, or a long wait after the last words.
+    if match &line { None => gap >= o.n("l_gap"), Some(t) if t.is_empty() => true, _ => gap >= o.n("l_gap") && since >= o.n("l_hold") } && (brk || line.as_deref().unwrap_or("").is_empty()) { return if brk { Some(marker(c, o)) } else { None }; }
+    let t = line?;
     let t = if o.b("l_back") { let mut out = String::new(); let mut inside = String::new(); let mut d = 0; for c in t.chars() { if c == '(' { d += 1; } else if c == ')' && d > 0 { d -= 1; if d == 0 { out.push_str(&small(&inside)); inside.clear(); } } else if d > 0 { inside.push(c); } else { out.push(c); } } out.push_str(&inside); out } else { t };
     let icon = if o.b("l_ic") { "♪ " } else { "" };
     let room = room.min(90).saturating_sub(len(icon));
     if room < 8 { return None; }
     if len(&t) <= room { return Some(format!("{icon}{t}")); }
-    let (into, lasts) = m.within(now, o.n("l_ms") / 1000.0);
+    let (into, lasts) = m.within(now, nudge);
     // Each part needs to stay up long enough for VRChat to show it.
     let most = ((lasts / 1.8) as usize).max(1);
     let mut parts: Vec<String> = vec![String::new()];
@@ -67,10 +76,62 @@ fn music(c: &Ctx, o: &Opts) -> Option<String> {
     let m = &c.l.media;
     if m.title.is_empty() || !(m.playing || o.b("m_paused")) { return None; }
     if o.b("m_brief") && !m.changed.map(|t| c.now.duration_since(t).as_secs_f64() < o.n("m_secs")).unwrap_or(false) { return None; }
-    let (t, a) = clean_title(o, c.l, c.song);
-    let prog = if m.dur <= 1.0 || c.song > 0 { None } else { let p = m.position(c.now).clamp(0.0, m.dur); match o.s("m_prog") { "Times" => Some(o.lab("m_sm", &format!("{}/{}", mmss(p), mmss(m.dur)))), "Progress bar" => { let n = (p / m.dur * 8.0).round() as usize; Some("▓".repeat(n) + &"░".repeat(8 - n)) } _ => None } };
-    join(vec![full(o.s(if m.playing { "m_play" } else { "m_pause" })), if c.song > 0 { None } else { full(o.s("m_words")).map(|w| o.lab("m_sm", &w)) }, Some(t), if a.is_empty() { None } else { join(vec![full(o.s("m_by")).map(|w| o.lab("m_sm", &w)), Some(a)], " ") }, prog], " ")
+    if yields(c, o) { return None; }
+    let (t, a) = clean_title(o, m, c.song, o.b("m_tidy"));
+    let prog = if m.dur <= 1.0 || c.song > 0 { None } else { let p = m.position(c.now).clamp(0.0, m.dur); match o.s("m_prog") { "Times" => Some(o.lab("m_sm", &format!("{}/{}", mmss(p), mmss(m.dur)))), "Progress bar" => Some(bar(p / m.dur, BAR)), _ => None } };
+    // The album and the shuffle and repeat marks are the first to go when space runs out.
+    let album = some(c.song == 0 && o.b("m_alb") && !m.album.is_empty() && !m.album.eq_ignore_ascii_case(&m.title), || format!("{} {}", o.lab("m_sm", "on"), clip(&m.album, 28)));
+    let marks = some(c.song == 0, || format!("{}{}", if o.b("m_shuf") && m.shuffle { "🔀" } else { "" }, if o.b("m_rep") { match m.repeat { 1 => "🔂", 2 => "🔁", _ => "" } } else { "" }));
+    join(vec![full(o.s(if m.playing { "m_play" } else { "m_pause" })), if c.song > 0 { None } else { full(o.s("m_words")).map(|w| o.lab("m_sm", &w)) }, Some(t), if a.is_empty() { None } else { join(vec![full(o.s("m_by")).map(|w| o.lab("m_sm", &w)), Some(a)], " ") }, album, prog, marks], " ")
 }
+/// Media player waits while the Spotify feature shows a song, so there is only ever one.
+fn yields(c: &Ctx, o: &Opts) -> bool { o.s("sp_both") == "Spotify only" && c.l.spot.playing && c.s.features.iter().any(|f| f.id == "spotify" && f.on && if c.vr { f.vr } else { f.desk }) }
+const BAR: usize = 8;
+fn bar(k: f64, n: usize) -> String { let on = (k.clamp(0.0, 1.0) * n as f64).round() as usize; "▓".repeat(on) + &"░".repeat(n - on) }
+/// Every piece a Spotify line can hold. Pieces marked private are left out here, so no line can show them.
+fn pieces(c: &Ctx, o: &Opts) -> Vals {
+    let (m, i) = (&c.l.spot, &c.l.sp);
+    let known = i.state == "on" && i.title == m.title;
+    let (t, a) = clean_title(o, m, c.song.min(2), false);
+    let mut v = Vals::new();
+    let mut p = |k: &str, on: bool, x: String| { if on && !x.is_empty() { v.insert(k.into(), x); } };
+    let pos = m.position(c.now).clamp(0.0, m.dur.max(0.0)); let timed = m.dur > 1.0;
+    let state = !o.b("sp_np");
+    p("icon", true, o.s(if m.playing || !state { "sp_i" } else { "sp_p" }).into());
+    p("song", !o.b("sp_ns"), t); p("artist", !o.b("sp_na"), a); p("album", !o.b("sp_nb") && !m.album.eq_ignore_ascii_case(&m.title), clip(&m.album, 28));
+    p("time", timed, format!("{}/{}", mmss(pos), mmss(m.dur))); p("time left", timed, format!("-{}", mmss((m.dur - pos).max(0.0)))); p("percent", timed, format!("{}%", n0(pos / m.dur.max(1.0) * 100.0)));
+    p("progress bar", timed, bar(pos / m.dur.max(1.0), if c.song > 0 && o.b("sp_short") { 4 } else { BAR }));
+    p("shuffle", m.shuffle, "🔀".into()); p("repeat", m.repeat > 0, if m.repeat == 1 { "🔂" } else { "🔁" }.into());
+    p("liked", known && i.liked.is_some(), o.s(if i.liked == Some(true) { "sp_il" } else { "sp_in" }).into()); p("explicit", known && i.explicit, o.s("sp_ie").into());
+    p("volume", known && !o.b("sp_nv"), i.volume.map(|x| format!("{x}% {}", o.lab("sp_sm", "vol"))).unwrap_or_default()); p("device", known && !o.b("sp_nd"), clip(&i.device, 24));
+    p("up next", known && !o.b("sp_ns") && c.song < 2, if i.next.is_empty() { String::new() } else { format!("{} {}", o.lab("sp_sm", "next"), i.next.iter().map(|x| clip(x, 20)).collect::<Vec<_>>().join(" / ")) });
+    v
+}
+/// The Spotify line without its lyrics.
+fn spotify(c: &Ctx, o: &Opts, tpl: &str) -> Option<String> {
+    let m = &c.l.spot;
+    if o.s("sp_both") == "Media player only" { return None; }
+    if m.title.is_empty() { return full(if c.l.sp.state != "on" && !o.s("sp_wc").is_empty() { o.s("sp_wc") } else { o.s("sp_wn") }); }
+    if o.b("sp_hide") { return if m.playing { full(o.s("sp_wh")) } else { None }; }
+    if !m.playing { if o.b("sp_np") { return None; } if !o.b("sp_pa") { return full(o.s("sp_wp")); } }
+    if o.b("sp_brief") && !m.changed.map(|t| c.now.duration_since(t).as_secs_f64() < o.n("sp_secs")).unwrap_or(false) { return None; }
+    let mut v = pieces(c, o);
+    if tpl.contains("{lyric}") { if let Some(t) = lyric(c, o, "spotify", 90) { v.insert("lyric".into(), t); } }
+    let line = if !tpl.trim().is_empty() { tpl } else if o.b("sp_party") && !o.s("sp_pline").is_empty() { o.s("sp_pline") } else { match o.s("sp_ready") { "Song by artist" => "{icon} {song} by {artist}", "Artist - song, liked" => "{icon} {artist} - {song} {liked}", "Song and time left" => "{icon} {song} {time left}", "Song, device and volume" => "{icon} {song} on {device} {volume}", "Just the song" => "{icon} {song}", _ => "" } };
+    // An icon by itself says nothing.
+    if !line.is_empty() { let mut w = v.clone(); w.remove("icon"); return crate::compose::fill(&line.replace("{icon}", ""), &w).and_then(|_| crate::compose::fill(line, &v)); }
+    let all = c.song == 0; let get = |k: &str, on: bool| if on { v.get(k).cloned() } else { None };
+    let song = get("song", o.b("sp_song")); let artist = get("artist", o.b("sp_art") && c.song < 3);
+    let artist = artist.map(|a| if song.is_some() { format!("{} {a}", o.lab("sp_sm", "by")) } else { a });
+    let prog = match o.s("sp_prog") { "Times" => get("time", all), "Small raised times" => get("time", all).map(|t| small(&t)), "Progress bar" => get("progress bar", all || (c.song == 1 && o.b("sp_short"))), "Time left" => get("time left", all), "Percent" => get("percent", all), _ => None };
+    let marks = format!("{}{}", get("shuffle", all && o.b("sp_shuf")).unwrap_or_default(), get("repeat", all && o.b("sp_rep")).unwrap_or_default());
+    let head = join(vec![song, artist, get("liked", all && o.b("sp_like")), get("explicit", all && o.b("sp_exp")), prog, full(&marks)], " ");
+    let sep = if o.s("sp_s").is_empty() { " ".to_string() } else { format!(" {} ", o.s("sp_s")) };
+    let body = join(vec![head, get("album", all && o.b("sp_alb")), get("volume", all && o.b("sp_vol")), get("device", all && o.b("sp_dev")).map(|d| format!("{} {d}", o.lab("sp_sm", "on")))], &sep)?;
+    join(vec![get("icon", true), Some(body)], " ")
+}
+/// The song line of Media player or Spotify, without lyrics.
+fn song_line(id: &str, c: &Ctx, o: &Opts) -> Option<String> { if id == "spotify" { spotify(c, o, "") } else { music(c, o) } }
 pub fn heart(c: &Ctx) -> Option<String> {
     let (o, h, r) = (Opts(&c.s.opts), &c.s.heart, &c.l.hr);
     let fresh = r.fresh(c.now, o.n("h_gone"));
@@ -125,6 +186,23 @@ fn net(c: &Ctx, o: &Opts) -> Option<String> {
     let i = |k: &str, v: Option<String>| if o.b(k) { v } else { None };
     join(vec![i("n_dn", t.down.map(|x| if o.b("n_ic") { format!("↓ {}{}", n1(x), o.lab("n_sm", "mbps")) } else { sp("down", x) })), i("n_up", t.up.map(|x| if o.b("n_ic") { format!("↑ {}{}", n1(x), o.lab("n_sm", "mbps")) } else { sp("up", x) })), i("n_use", t.down.filter(|_| t.best > 0.0).map(|x| format!("{} {}{}", o.lab("n_sm", "used"), n0(x / t.best * 100.0), o.lab("n_sm", "%")))), i("n_max", some(t.best > 0.0, || sp("best", t.best))), i("n_tot", some(t.total > 0.0, || format!("{} {}{}", o.lab("n_sm", "total"), n1(t.total), o.lab("n_sm", "gb"))))], " ¦ ")
 }
+fn tiktok(c: &Ctx, o: &Opts) -> Option<String> {
+    use crate::tiktok::{short, Event};
+    let t = &c.l.tik;
+    if !t.live(c.now) { return None; }
+    if let Some((e, at)) = &t.event {
+        if c.now.duration_since(*at).as_secs_f64() < o.n("tt_secs") {
+            let named = |w: &str| o.b("tt_names") && !w.is_empty();
+            match e {
+                Event::Follow(w) if o.b("tt_f") => return Some(if named(w) { format!("💗 {w} {}", o.lab("tt_sm", "followed")) } else { format!("💗 {}", o.lab("tt_sm", "new follower")) }),
+                Event::Gift { who, what, count } if o.b("tt_g") => { let what = if *count > 1 { format!("{what} x{count}") } else { what.clone() }; return Some(if named(who) { format!("🎁 {what} {} {who}", o.lab("tt_sm", "from")) } else { format!("🎁 {what}") }); }
+                _ => {}
+            }
+        }
+    }
+    let says = join(vec![if o.b("tt_v") { t.viewers.map(|n| format!("{} {}", short(n), o.lab("tt_sm", "watching"))) } else { None }, if o.b("tt_l") && !c.short { t.likes.map(|n| format!("{} {}", short(n), o.lab("tt_sm", "likes"))) } else { None }], " ¦ ")?;
+    join(vec![if matches!(c.tight, 3..=5) { None } else { full(o.s("tt_i")) }, Some(says)], " ")
+}
 fn clock(c: &Ctx, o: &Opts) -> (String, String) {
     let _ = c;
     let (h, m, z) = crate::win::clock_in(o.s("t_zone"));
@@ -150,17 +228,19 @@ fn fps(c: &Ctx, o: &Opts) -> Option<String> {
 }
 fn battery(c: &Ctx, o: &Opts) -> Option<String> {
     let low = o.n("g_low");
-    join(c.l.gear.iter().filter(|g| o.b(match g.0 { 'h' => "g_hmd", 'c' => "g_con", _ => "g_trk" }) && (!o.b("g_lowonly") || (g.2 as f64) < low)).map(|g| Some(format!("{}{} {}{}", if (g.2 as f64) < low { "🪫" } else { "" }, o.lab("g_sm", &g.1), g.2, o.lab("g_sm", "%")))).collect(), " ")
+    #[cfg(feature = "quest")] let front = "🔋 "; #[cfg(not(feature = "quest"))] let front = "";
+    join(c.l.gear.iter().filter(|g| o.b(match g.0 { 'h' => "g_hmd", 'c' => "g_con", _ => "g_trk" }) && (!o.b("g_lowonly") || (g.2 as f64) < low)).map(|g| Some(format!("{}{} {}{}", if (g.2 as f64) < low { "🪫" } else { "" }, o.lab("g_sm", &g.1), g.2, o.lab("g_sm", "%")))).collect(), " ").map(|t| format!("{}{t}", if t.starts_with("🪫") { "" } else { front }))
 }
 /// The feature's line, or nothing when it has nothing to say.
 pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
     let o = Opts(&c.s.opts);
+    if f.id == "spotify" && !f.tpl.trim().is_empty() { return spotify(c, &o, &f.tpl).map(|t| caps(&o, t)); }
     if !f.tpl.trim().is_empty() && f.id != "heart" && f.id != "status" { return crate::compose::fill(&f.tpl, &values(&f.id, c)).map(|t| caps(&o, t)); }
     let t = match f.id.as_str() {
         "status" => { let m = messages(c.s); if m.is_empty() { None } else { join(vec![if o.b("s_ic") && !c.s.status_icons.is_empty() { Some(c.s.status_icons[c.l.icon % c.s.status_icons.len()].clone()) } else { None }, Some(m[c.l.cur % m.len()].clone())], " ") } }
         "heart" => heart(c), "app" => app(c, &o),
-        "music" => { let m = music(c, &o); let y = if o.b("l_on") && c.song < 9 { lyric(&o, c.l, c.now, 90) } else { None }; join(vec![m, y], &c.s.sep) }
-        "pc" => pc(c, &o), "net" => net(c, &o), "weather" => weather(c, &o), "world" => radar(c, &o), "fps" => fps(c, &o), "battery" => battery(c, &o),
+        "music" | "spotify" => { let m = song_line(&f.id, c, &o); let y = if m.is_some() && sung(c, &o, &f.id) { lyric(c, &o, &f.id, 90) } else { None }; join(vec![m, y], &c.s.sep) }
+        "pc" => pc(c, &o), "net" => net(c, &o), "weather" => weather(c, &o), "world" => radar(c, &o), "fps" => fps(c, &o), "battery" => battery(c, &o), "tiktok" => tiktok(c, &o),
         "time" => { let (t, z) = clock(c, &o); join(vec![full(o.s("t_lab")).map(|w| o.lab("t_sm", &w)), Some(t), some(o.b("t_z") && matches!(c.tight, 0 | 4), || o.lab("t_sm", &z))], " ") }
         "sound" => c.l.sound.as_ref().filter(|x| c.now.duration_since(x.1) < Duration::from_secs_f64(o.n("k_secs"))).and_then(|x| join(vec![full(o.s("k_icon")), full(o.s("k_words")).map(|w| o.lab("k_sm", &w)), Some(clip(&x.0, 40))], " ")),
         _ => None,
@@ -210,12 +290,19 @@ pub fn alone(s: &Settings, id: &str, text: String) -> Built {
 pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
     let o = Opts(&s.opts);
     let shown: Vec<&Feature> = s.features.iter().filter(|f| crate::settings::READY.contains(&f.id.as_str()) && f.on && !f.hidden && (if vr { f.vr || f.id == "fps" || f.id == "battery" } else { f.desk && f.id != "fps" && f.id != "battery" })).collect();
-    let mine = shown.iter().any(|f| f.id == "music" && f.tpl.trim().is_empty());
-    let sings = mine && o.b("l_on") && l.media.playing && !l.media.lyrics.is_empty();
+    let ctx = Ctx { s, l, now, vr, short: false, song: 0, tight: 0 };
+    // The song the lyrics belong to. Only one of the two players gets to show its words.
+    let has = |id: &str| shown.iter().any(|f| f.id == id);
+    let lead = if has("spotify") && (!has("music") || l.spot.playing) && spotify(&ctx, &o, "").is_some() { "spotify" } else { "music" };
+    let mine = shown.iter().any(|f| f.id == lead && f.tpl.trim().is_empty());
+    let song = track(&ctx, lead);
+    let sings = mine && sung(&ctx, &o, lead) && song.playing && !song.lyrics.is_empty() && song_line(lead, &ctx, &o).is_some() && !(lead == "spotify" && (o.b("sp_hide") || o.b("sp_ns")));
+    let (hide, whole) = (o.s("l_title") == "Hide the song name", o.s("l_title") == "Always keep the full song");
+    let room = o.n("l_room").max(8.0) as usize;
     // The lyric is added afterwards, so ask for the song line alone.
     let gather = |(short, song, tight): (bool, u8, u8)| -> Vec<(String, String)> {
         let c = Ctx { s, l, now, vr, short, song, tight };
-        shown.iter().filter_map(|f| { let t = if f.id == "music" && mine { music(&c, &o).map(|t| caps(&o, t)) } else { line(f, &c) }; t.map(|t| (f.id.clone(), t)) }).collect()
+        shown.iter().filter_map(|f| { let t = if (f.id == "music" || f.id == "spotify") && f.tpl.trim().is_empty() { song_line(&f.id, &c, &o).map(|t| caps(&o, t)) } else { line(f, &c) }; t.map(|t| (f.id.clone(), t)) }).collect()
     };
     let psep = format!(" {} ", o.s("p_sep"));
     let draw = |v: &[(String, String)], y: &Layout| {
@@ -230,7 +317,7 @@ pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
     let spare = |v: &[(String, String)]| if v.iter().any(|x| x.0 == "status") { spare } else { 0 } + v.iter().filter(|x| x.0 == "pc").map(|x| digits(&x.1)).sum::<usize>();
     let with_lyric = |v: &[(String, String)], t: String| -> Vec<(String, String)> {
         let mut v = v.to_vec();
-        match v.iter_mut().find(|x| x.0 == "music") { Some(x) => x.1 = format!("{}{}{t}", x.1, s.sep), None => { let i = shown.iter().take_while(|f| f.id != "music").filter(|f| v.iter().any(|x| x.0 == f.id)).count(); v.insert(i, ("music".into(), t)); } }
+        match v.iter_mut().find(|x| x.0 == lead) { Some(x) => x.1 = format!("{}{}{t}", x.1, s.sep), None => { let i = shown.iter().take_while(|f| f.id != lead).filter(|f| v.iter().any(|x| x.0 == f.id)).count(); v.insert(i, (lead.into(), t)); } }
         v
     };
     // The first five keep lines as people know them. The rest save a few letters where it shows least.
@@ -241,20 +328,21 @@ pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
     // Layout, letters kept for the lyric, and how many of the steps it may use. "On desktop" is only cut
     // to keep a feature, or to keep a layout's top and bottom while lyrics show.
     let mut tries: Vec<(&Layout, usize, usize)> = vec![];
-    if sings { for (i, y) in layouts.iter().enumerate() { tries.extend([(y, 34, 5), (y, 20, 5)]); if i == 0 { tries.push((&snug, 20, 10)); } tries.push((y, 20, if i == 1 && last == 2 { 13 } else { 10 })); } }
-    if sings { tries.push((&layouts[last], 20, 13)); }
+    if sings { for (i, y) in layouts.iter().enumerate() { tries.extend([(y, room.max(34), 5), (y, room, 5)]); if i == 0 { tries.push((&snug, room, 10)); } tries.push((y, room, if i == 1 && last == 2 { 13 } else { 10 })); } }
+    if sings { tries.push((&layouts[last], room, 13)); }
     for (i, y) in layouts.iter().enumerate() { if i == 0 { tries.extend([(y, 0, 5), (&snug, 0, 10)]); } tries.push((y, 0, if i == last { 13 } else { 10 })); }
     for (y, want, most) in tries {
         for step in &steps[..most] {
+            if whole && want > 0 && step.1 > 0 { continue; }
             // Step 4 for the song: its lyric takes the title's place, or without lyrics the title is cut to 20 letters.
             let mut v = gather((step.0, step.1.min(3), step.2));
-            let title = if step.1 == 4 { v.iter().position(|x| x.0 == "music").map(|i| v.remove(i).1) } else { None };
+            let title = if step.1 == 4 || (hide && want > 0) { v.iter().position(|x| x.0 == lead).map(|i| v.remove(i).1) } else { None };
             {
                 if want == 0 { let v = match &title { Some(t) => with_lyric(&v, clip(t, 20)), None => v.clone() }; let r = draw(&v, y); if fits(&r.1, spare(&v)) { return Built { text: r.1, parts: r.0, dropped: vec![] }; } continue; }
                 let probe = draw(&with_lyric(&v, "x".into()), y).1;
                 let used = len(&probe) - 1 + spare(&v);
                 if used + want > LIMIT || !fits(&probe, 0) { continue; }
-                let v = match lyric(&o, l, now, LIMIT - used) { Some(t) => with_lyric(&v, caps(&o, t)), None => match title { Some(t) => with_lyric(&v, clip(&t, LIMIT - used)), None => v.clone() } };
+                let v = match lyric(&ctx, &o, lead, LIMIT - used) { Some(t) => with_lyric(&v, caps(&o, t)), None => match title { Some(t) => with_lyric(&v, clip(&t, LIMIT - used)), None => v.clone() } };
                 let r = draw(&v, y);
                 return Built { text: r.1, parts: r.0, dropped: vec![] };
             }
@@ -277,7 +365,7 @@ pub fn values(id: &str, c: &Ctx) -> Vals {
     let mut p = |k: &str, x: Option<String>| { if let Some(x) = x { v.insert(k.into(), x); } };
     match id {
         "app" => { let r = c.s.apps.iter().find(|a| a.name == l.app); p("app", match r { Some(a) if a.private => full(o.s("w_priv")), Some(a) if !a.alias.is_empty() => Some(a.alias.clone()), _ => full(&l.app) }); p("mode", full(o.s(if c.vr { "w_vr" } else { "w_dk" }))); }
-        "music" => if music(c, &o).is_some() { let (t, a) = clean_title(&o, l, c.song); p("song", Some(t)); p("artist", Some(a)); p("time", some(l.media.dur > 1.0, || format!("{}/{}", mmss(l.media.position(c.now).min(l.media.dur)), mmss(l.media.dur)))); p("lyric", lyric(&o, l, c.now, 90)); },
+        "music" => if music(c, &o).is_some() { let (t, a) = clean_title(&o, &l.media, c.song, o.b("m_tidy")); p("song", Some(t)); p("artist", Some(a)); p("album", full(&l.media.album)); p("time", some(l.media.dur > 1.0, || format!("{}/{}", mmss(l.media.position(c.now).min(l.media.dur)), mmss(l.media.dur)))); p("lyric", lyric(c, &o, "music", 90)); },
         "pc" => { let t = &l.stats; p("cpu", t.cpu.map(|x| format!("{} {}%", t.cpu_name, n0(x as f64)))); p("gpu", t.gpu.map(|x| format!("{} {x}%", t.gpu_name))); p("gpu temp", t.gpu_temp.map(|x| deg(x as f64, o.s("p_unit")))); p("vram", t.vram.map(|x| format!("VRAM {x:.1} GB"))); p("ram", t.ram.map(|x| format!("RAM {x:.1} GB"))); }
         "time" => { let (t, z) = clock(c, &o); p("time", Some(t)); p("zone", Some(z)); }
         "weather" => { let (w, u) = (&l.wx, o.s("x_unit")); p("temp", w.temp.map(|x| deg(x, u))); p("feels like", w.feels.map(|x| deg(x, u))); p("sky", full(w.sky)); p("icon", full(w.icon)); p("humidity", w.humidity.map(|x| format!("{}%", n0(x)))); p("wind", w.wind.map(|x| if u == "Celsius" { format!("{} km/h", n0(x)) } else { format!("{} mph", n0(x * 0.6214)) })); }
@@ -285,6 +373,11 @@ pub fn values(id: &str, c: &Ctx) -> Vals {
         "world" => if l.vrchat && !l.radar.world.is_empty() { p("world", Some(l.radar.world.clone())); p("people", Some(l.radar.people.len().to_string())); p("type", Some(l.radar.kind.clone())); p("region", Some(l.radar.region.clone())); },
         "fps" => { p("fps", l.fps.map(|x| x.0.to_string())); p("dropped", l.fps.map(|x| x.1.to_string())); }
         "battery" => { for g in &l.gear { p(&g.1, Some(format!("{}%", g.2))); } }
+        "tiktok" => if l.tik.live(c.now) {
+            use crate::tiktok::{short, Event};
+            p("viewers", l.tik.viewers.map(short)); p("likes", l.tik.likes.map(short));
+            if let Some((e, at)) = &l.tik.event { if c.now.duration_since(*at).as_secs_f64() < o.n("tt_secs") { match e { Event::Follow(w) => p("new follower", full(w)), Event::Gift { what, .. } => p("gift", full(what)) } } }
+        },
         "sound" => p("sound", l.sound.as_ref().filter(|x| c.now.duration_since(x.1).as_secs_f64() < o.n("k_secs")).map(|x| x.0.clone())),
         _ => {}
     }
@@ -314,6 +407,46 @@ mod tests {
         l.fps = Some((90, 0, 90)); assert_eq!(go("fps", &s, &l, true, false).unwrap(), "90 fps"); set(&mut s, "g_quiet", true.into()); assert_eq!(go("fps", &s, &l, true, false), None);
         assert_eq!(away(&Ctx { s: &s, l: &l, now, vr: true, short: false, song: 0, tight: 0 }, 724), "💤 AFK, back soon for 12m 4s");
         assert_eq!(crate::compose::len("🔒"), 2);
+    }
+    #[test] fn live_and_album() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now(); assert_eq!(go("tiktok", &s, &l, false, false), None);
+        l.tik.open = true; let say = |l: &mut Live, e: &str, d: Value| l.tik.take(&serde_json::json!({"event": e, "data": d}), now);
+        say(&mut l, "roomUser", serde_json::json!({"viewerCount": 342})); say(&mut l, "like", serde_json::json!({"totalLikeCount": 12340}));
+        assert_eq!(go("tiktok", &s, &l, false, false).unwrap(), "📱 342 ʷᵃᵗᶜʰⁱⁿᵍ"); s.opts.insert("tt_l".into(), true.into()); assert_eq!(go("tiktok", &s, &l, false, false).unwrap(), "📱 342 ʷᵃᵗᶜʰⁱⁿᵍ ¦ 12.3K ˡⁱᵏᵉˢ");
+        say(&mut l, "gift", serde_json::json!({"uniqueId": "night.owl", "giftName": "Rose", "repeatCount": 5, "repeatEnd": true})); assert_eq!(go("tiktok", &s, &l, false, false).unwrap(), "🎁 Rose x5 ᶠʳᵒᵐ night.owl");
+        s.opts.insert("tt_names".into(), false.into()); assert_eq!(go("tiktok", &s, &l, false, false).unwrap(), "🎁 Rose x5"); say(&mut l, "follow", serde_json::json!({"uniqueId": "night.owl"})); assert_eq!(go("tiktok", &s, &l, false, false).unwrap(), "💗 ⁿᵉʷ ᶠᵒˡˡᵒʷᵉʳ");
+        s.opts.insert("m_prog".into(), "Nothing".into()); s.opts.insert("l_on".into(), false.into());
+        l.media = crate::live::Media { title: "Night Drive".into(), artist: "Someone".into(), album: "City Lights".into(), shuffle: true, repeat: 1, playing: true, at: Some(now), ..Default::default() };
+        assert_eq!(go("music", &s, &l, false, false).unwrap(), "🎵 Night Drive ᵇʸ Someone"); for k in ["m_alb", "m_shuf", "m_rep"] { s.opts.insert(k.into(), true.into()); } assert_eq!(go("music", &s, &l, false, false).unwrap(), "🎵 Night Drive ᵇʸ Someone ᵒⁿ City Lights 🔀🔂");
+        l.media.album = "Night Drive".into(); l.media.shuffle = false; l.media.repeat = 0; assert_eq!(go("music", &s, &l, false, false).unwrap(), "🎵 Night Drive ᵇʸ Someone");
+    }
+    #[test] fn spotify_lines() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now(); let set = |s: &mut Settings, k: &str, v: Value| { s.opts.insert(k.into(), v); };
+        for f in &mut s.features { f.on = ["spotify", "music"].contains(&f.id.as_str()); }
+        let sp = |s: &Settings, l: &Live| go("spotify", s, l, false, false); assert_eq!(sp(&s, &l), None);
+        set(&mut s, "sp_wc", "not linked".into()); set(&mut s, "sp_wn", "quiet".into()); assert_eq!(sp(&s, &l).unwrap(), "not linked"); l.sp.state = "on"; assert_eq!(sp(&s, &l).unwrap(), "quiet");
+        l.spot = Media { title: "Night Drive".into(), artist: "Someone".into(), album: "City Lights".into(), playing: true, pos: 102.3, dur: 198.0, shuffle: true, at: Some(now), changed: Some(now), ..Default::default() };
+        assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone 1:42/3:18 🔀");
+        l.sp.title = "Night Drive".into(); l.sp.liked = Some(true); l.sp.explicit = true; l.sp.volume = Some(65); l.sp.device = "My PC".into(); l.sp.next = vec!["Neon".into(), "Moon".into()];
+        assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone ♥ 1:42/3:18 🔀");
+        for k in ["sp_alb", "sp_exp", "sp_vol", "sp_dev"] { set(&mut s, k, true.into()); } set(&mut s, "sp_prog", "Percent".into()); assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone ♥ 🅴 52% 🔀 - City Lights - 65% ᵛᵒˡ - ᵒⁿ My PC");
+        for (o, w) in [("Song by artist", "🎧 Night Drive by Someone"), ("Artist - song, liked", "🎧 Someone - Night Drive ♥"), ("Song and time left", "🎧 Night Drive -1:35"), ("Song, device and volume", "🎧 Night Drive on My PC 65% ᵛᵒˡ"), ("Just the song", "🎧 Night Drive")] { set(&mut s, "sp_ready", o.into()); assert_eq!(sp(&s, &l).unwrap(), w); }
+        set(&mut s, "sp_party", true.into()); assert_eq!(sp(&s, &l).unwrap(), "🎧 DJ: Night Drive by Someone ⁿᵉˣᵗ Neon / Moon");
+        // Private pieces stay out of every line, also one people write themselves.
+        let mine = |s: &Settings, l: &Live, t: &str| line(&Feature { id: "spotify".into(), tpl: t.into(), ..Default::default() }, &Ctx { s, l, now: Instant::now(), vr: false, short: false, song: 0, tight: 0 });
+        assert_eq!(mine(&s, &l, "{song} {album} {device} {progress bar}").unwrap(), "Night Drive City Lights My PC ▓▓▓▓░░░░"); l.spot.lyrics = vec![(100.0, "headlights".into())]; assert_eq!(mine(&s, &l, "{song} {lyric}").unwrap(), "Night Drive ♪ headlights");
+        for k in ["sp_ns", "sp_nb", "sp_nd", "sp_nv"] { set(&mut s, k, true.into()); } assert_eq!(mine(&s, &l, "{song} {album} {device} {volume} {lyric} {up next} {artist}").unwrap(), "Someone"); assert_eq!(mine(&s, &l, "{icon} {song}"), None); assert!(!everything(&s, &l, now, false).text.contains("headlights"));
+        set(&mut s, "sp_wh", "secret".into()); set(&mut s, "sp_hide", true.into()); assert_eq!(sp(&s, &l).unwrap(), "secret"); assert_eq!(mine(&s, &l, "{artist}").unwrap(), "secret"); assert_eq!(everything(&s, &l, now, false).text, "secret");
+        // One song at a time, unless both are wanted.
+        let mut s = Settings::default(); for f in &mut s.features { f.on = ["spotify", "music"].contains(&f.id.as_str()); }
+        l.media = Media { title: "A Video".into(), playing: true, at: Some(now), lyrics: vec![(0.0, "other words".into())], ..Default::default() }; let t = |s: &Settings, l: &Live| everything(s, l, now, false).text;
+        assert_eq!(t(&s, &l), "🎧 Night Drive ᵇʸ Someone ♥ 1:42/3:18 🔀\n♪ headlights"); set(&mut s, "sp_both", "Both".into()); let x = t(&s, &l); assert!(x.contains("Video") && x.contains("Night Drive") && x.contains("headlights") && !x.contains("other"), "{x}");
+        set(&mut s, "sp_both", "Media player only".into()); assert_eq!(t(&s, &l), "🎵 A Video\n♪ other words"); s.opts.remove("sp_both"); l.spot.playing = false; assert_eq!(t(&s, &l), "🎵 A Video\n♪ other words"); set(&mut s, "sp_pa", true.into()); l.media = Default::default(); assert_eq!(t(&s, &l), "⏸ Night Drive ᵇʸ Someone ♥ 1:42/3:18 🔀"); l.spot.playing = true;
+        // The song gives its line to the words when asked, and the words follow their own switches.
+        set(&mut s, "l_title", "Hide the song name".into()); assert_eq!(t(&s, &l), "♪ headlights"); l.spot.lyrics.clear(); assert!(t(&s, &l).contains("Night Drive")); l.spot.lyrics = vec![(100.0, "headlights".into()), (101.0, "".into()), (150.0, "x".into())]; assert!(t(&s, &l).contains("Night Drive"));
+        set(&mut s, "l_title", "Always keep the full song".into()); set(&mut s, "l_brk", true.into()); assert!(t(&s, &l).ends_with("🔀\n♪ • • •")); set(&mut s, "l_mark", "The word instrumental".into()); assert!(t(&s, &l).ends_with("\n♪ instrumental")); set(&mut s, "l_mark", "Moving dots ♪ · · ·".into()); l.tick = 4; assert!(t(&s, &l).ends_with("\n♪ · · ·"));
+        l.spot.lyrics = vec![(90.0, "last words".into()), (150.0, "x".into())]; assert!(t(&s, &l).ends_with("· · ·")); set(&mut s, "l_hold", 30.into()); assert!(t(&s, &l).ends_with("last words")); l.spot.lyrics = vec![(150.0, "x".into())]; assert!(t(&s, &l).ends_with("· · ·")); set(&mut s, "l_brk", false.into()); assert!(t(&s, &l).ends_with("🔀"));
+        l.spot.lyrics = vec![(100.0, "headlights".into())]; set(&mut s, "l_dk", false.into()); assert!(!t(&s, &l).contains("headlights")); assert!(everything(&s, &l, now, true).text.contains("headlights"));
     }
     #[test] fn long_lyrics_keep_pc_stats() {
         let mut s = Settings::default(); let mut l = Live::default(); let t0 = Instant::now();

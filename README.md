@@ -17,7 +17,7 @@ Close any other chatbox app first, or the two will keep replacing each other. Fo
 
 ## Updating
 
-Close Phoenix VR and unzip the new version over the old folder. Your messages, layouts, themes and settings are kept.
+Open the Updates tab. Phoenix VR finds the new version, installs it and opens again. It also checks each time it opens, unless you turn that off. From version 1.0.0, close Phoenix VR and unzip the new version over the old folder this once. Your messages, layouts, themes and settings are kept.
 
 ## Preview
 
@@ -39,7 +39,11 @@ Heart rate is in beta: it's still being tested, so some devices may not connect 
 
 ![A VRChat style chatbox where the lyric line changes with the song](docs/images/lyrics.gif)
 
-Shows what is playing on your PC, including Spotify and YouTube, with no sign-in. The line being sung appears as it plays. Lyrics come from LRCLIB, or from your own `.lrc` files.
+Shows what is playing on your PC, including Spotify and YouTube, with no sign-in. The album, shuffle and repeat can show too. The line being sung appears as it plays. Lyrics come from LRCLIB, or from your own `.lrc` files.
+
+**Spotify**
+
+Give Spotify its own line, with its own icons, wording, party mode and private pieces. Song, artist, album, shuffle, repeat and lyrics work with no sign-in. Connect it to add liked songs, what is up next, the device and the volume. Connecting needs Spotify Premium and a free app you make on Spotify's developer page. The steps are in the app.
 
 **Layouts**
 
@@ -57,7 +61,7 @@ Eleven ready-made themes, dark and light. Or pick a background, side panel, text
 
 ![Switching the processor label between raised letters, normal letters and plain CPU](docs/images/pcstats.gif)
 
-Processor, graphics card, graphics memory and memory, each with its own label style, name, rounding and total. Temperature, power and fan speed are there too. Graphics card readings need an NVIDIA card for now.
+Processor, graphics card, graphics memory and memory, each with its own label style, name, rounding and total. Temperature, power and fan speed are there too. Works with NVIDIA, AMD and Intel graphics cards. Power and fan speed need NVIDIA or AMD.
 
 **Away**
 
@@ -70,16 +74,19 @@ Press **Go AFK**, or let it notice when you stop moving. Your away message shows
 - VRChat radar: the world you are in, how many people are there, and who joins or leaves
 - VR performance and gear battery, read from SteamVR
 - Window activity, with private apps and your own names for them
+- TikTok live: your viewers, gifts and new followers, read from the free [TikFinity](https://tikfinity.zerody.one/) desktop app
 - Weather, time zones, network speed and Soundpad
 - Status sets that take turns, and a box to say something right away
 - Reorder everything, start with SteamVR, close to tray
 
-Spotify, Discord, Twitch, TikTok and Voicemod are planned for later versions.
+Voicemod is planned for a later version.
 
 ## What goes online
 
 - **Weather** sends your town to open-meteo.com.
 - **Lyrics** sends the song and artist to lrclib.net. Turn off Lyrics to stop it.
+- **Spotify**, only if you connect it, is asked what you are playing. Your password never goes through Phoenix VR. The sign-in is kept on your PC, locked to your Windows account, and Disconnect deletes it.
+- **Updates** asks GitHub if there is a new version. Turn off Update automatically to only check when you open the Updates tab.
 - Nothing else leaves your PC, apart from the text shown in VRChat.
 
 ## Rules for contributors and AI agents

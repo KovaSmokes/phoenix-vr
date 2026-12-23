@@ -4,35 +4,58 @@ const ICON = {
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', pc: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
   time: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3', app: 'M3 5h18v14H3zM3 9h18', world: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c4 5 4 13 0 18M12 3c-4 5-4 13 0 18',
   lyrics: 'M4 5h16M4 10h10M4 15h13M4 20h7', battery: 'M3 8h15v8H3zM21 11v2M6 11v2M10 11v2', fps: 'M4 18a9 9 0 1 1 16 0M12 14l4-5', weather: 'M7 18a4 4 0 0 1 0-8 5 5 0 0 1 10 0 4 4 0 0 1 0 8z',
-  spotify: 'M5 10v4M9 6v12M13 9v6M17 5v14M21 10v4', net: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4', sound: 'M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 0 1 0 6', voice: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4',
-  discord: 'M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z', twitch: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8 16a6 6 0 0 1 0-8M16 8a6 6 0 0 1 0 8M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14', tiktok: 'M7 3h10v18H7zM11 9v5l4-2.5z'
+  net: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4', sound: 'M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 0 1 0 6', voice: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 11a6 6 0 0 0 12 0M12 17v4',
+  tiktok: 'M7 3h10v18H7zM11 9v5l4-2.5z'
 };
 const C = 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z';
 const ART = {
   status: ['M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M7 8.5h10M7 12.5h6'],
   heart: ['M12 21S3 15 3 8.500A4.700 4.700 0 0 1 12 6.500a4.700 4.700 0 0 1 9 2C21 15 12 21 12 21z', 'M6 12h3l1.500-3 3 6 1.500-3h3'],
   app: ['M3 4h18v14H3z', 'M3 8h18M9 21.500h6M12 18v3M7 11.500h4v3H7z'], music: ['M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', 'M9 18V5l12-2v13M9 9l12-2'],
-  spotify: [C, 'M7.500 10.500v3M10.500 7.500v9M13.500 9.500v5M16.500 8.500v7'], pc: ['M6 6h12v12H6z', 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4M10 10h4v4h-4z'],
+  spotify: [C, 'M7.500 10.500v3M10.500 7.500v9M13.500 9.500v5M16.500 8.500v7'],
+  pc: ['M6 6h12v12H6z', 'M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4M10 10h4v4h-4z'],
   time: [C, 'M12 7v5l3.500 2'], weather: ['M7 17a4 4 0 0 1 0-8 5 5 0 0 1 10 0 4 4 0 0 1 0 8z', 'M8 20v1.500M12 20v2M16 20v1.500M18.500 4l1-1M20.500 7.500H22'],
   world: [C, 'M12 12l4.500-5M12 17a5 5 0 1 1 1.500-9.800M8 14.500h.01M15.500 15.500h.01'], fps: ['M3 9h18v9h-5l-2-2h-4l-2 2H3z', 'M5 6a9 9 0 0 1 14 0M12 6.500l2.500-3M7.500 12.500h2M14.500 12.500h2'],
   battery: ['M2 7h17v10H2z', 'M22 10.500v3M5.500 10v4M9 10v4M12.500 10v4'], net: ['M7.500 3L13 9.500h-3.300V18H5.300V9.500H2z', 'M17 21l-4-5h2.500V8h3v8H21z'],
-  discord: ['M4 12h3v8H5a2 2 0 0 1-2-2v-5a1 1 0 0 1 1-1zM20 12h-3v8h2a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1z', 'M4.500 12a7.500 7.500 0 0 1 15 0M10 21.500h4'],
-  twitch: ['M3 9h12v10H3zM15 13l6-4v10l-6-4z', 'M5 5.500q4-3 8 0M7 14h4'], tiktok: ['M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z', 'M10.500 8v6l5-3zM10.500 19h3'],
+  tiktok: ['M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z', 'M10.500 8v6l5-3zM10.500 19h3'],
   sound: ['M3 9h4l6-5v16l-6-5H3z', 'M16.500 8.500a5 5 0 0 1 0 7M19.500 5.500a9 9 0 0 1 0 13'], voice: ['M12 15a3.500 3.500 0 0 0 3.500-3.500v-5a3.500 3.500 0 0 0-7 0v5A3.500 3.500 0 0 0 12 15z', 'M5 11a7 7 0 0 0 14 0M12 18v4M8.500 22h7']
 };
+// Outlines shared by devices of the same shape.
+const SHAPE = {
+  band: 'M9 3h6v18H9zM9 9h6M9 15h6M12 11v2', round: 'M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM9 6l1-4h4l1 4M9 18l1 4h4l1-4M12 9v3l2 1', square: 'M6 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 6l1-4h4l1 4M9 18l1 4h4l1-4M20 10v3',
+  strapband: 'M7 8h10v8H7zM9 8V3h6v5M9 16v5h6v-5M10 12h4', chest: 'M2 10h6M16 10h6M2 14h6M16 14h6M8 8h8v8H8zM12 11v2', arm: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 6q8-5 16 0M4 18q8 5 16 0M4 6v12M20 6v12', any: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8'
+};
+const D = (group, id, name, shape, models, steps, words = '') => ({ group, id, name, icon: SHAPE[shape], models, steps, words });
+const FIND = (n) => `Press Find my device and pick your ${n}.`;
 const DEVICES = [
-  { id: 'whoop', name: 'Whoop', icon: 'M7 8h10v8H7zM9 8V3h6v5M9 16v5h6v-5M10 12h4', steps: ['In the Whoop app, open Device Settings.', 'Turn on Heart Rate Broadcast.', 'Press Find my device and pick your Whoop.'] },
-  { id: 'fitbit', name: 'Fitbit Air', icon: 'M9 3h6v18H9zM9 9h6M9 15h6M12 11v2', steps: ['In the Google Health app, open Connections, then Fitbit Air.', 'Turn on Share heart rate.', 'Press Find my device and pick your Fitbit.'] },
-  { id: 'apple', name: 'Apple Watch', icon: 'M6 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM9 6l1-4h4l1 4M9 18l1 4h4l1-4M20 10v3', steps: ['Install a free heart rate broadcast app, such as HeartCast, on your iPhone and watch.', 'Press Start on the watch.', 'Press Find my device and pick your iPhone.'] },
-  { id: 'wear', name: 'Wear OS', icon: 'M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM9 6l1-4h4l1 4M9 18l1 4h4l1-4M12 9v3l2 1', steps: ['On the watch, install Heart for Bluetooth from the Play Store.', 'Open it and leave it running.', 'Press Find my device and pick your watch.'] },
-  { id: 'strap', name: 'Chest strap', icon: 'M2 10h6M16 10h6M2 14h6M16 14h6M8 8h8v8H8zM12 11v2', steps: ['Put the strap on so it wakes up.', 'Press Find my device and pick your strap.'] }
+  D('Bands', 'whoop', 'Whoop', 'strapband', '', ['In the Whoop app, open Device Settings.', 'Turn on Heart Rate Broadcast.', FIND('Whoop')]),
+  D('Bands', 'fitbit', 'Fitbit Air', 'band', '', ['In the Google Health app, open Connections, then Fitbit Air.', 'Turn on Share heart rate.', FIND('Fitbit')], 'google'),
+  D('Bands', 'charge6', 'Fitbit Charge 6', 'band', '', ['Swipe down on the band and tap HR on equipment.', FIND('Charge 6'), 'Tap Share on the band when it asks.'], 'google'),
+  D('Bands', 'helio', 'Amazfit Helio', 'strapband', 'Helio Strap and Helio Strap Pro', ['In the Zepp app, open Device, then your Helio Strap.', 'Open Health Monitoring and turn on Heart Rate Push.', FIND('Helio')], 'zepp'),
+  D('Bands', 'xiaomi', 'Xiaomi Band', 'band', 'Smart Band 10 series', ['On the band, open Settings and look for heart rate broadcast.', 'Turn it on.', FIND('band')], 'mi redmi'),
+  D('Bands', 'huaweiband', 'Huawei Band', 'band', 'Models with HR Data Broadcasts in Settings', ['On the band, open Settings, then HR Data Broadcasts.', 'Turn it on.', FIND('band')]),
+  D('Watches', 'apple', 'Apple Watch', 'square', 'With a free app on your iPhone and watch', ['Install a free heart rate broadcast app, such as HeartCast, on your iPhone and watch.', 'Press Start on the watch.', FIND('iPhone')], 'iphone'),
+  D('Watches', 'pixel', 'Pixel Watch', 'round', 'Pixel Watch 2 and newer', ['Swipe down on the watch and tap Connected Fitness.', FIND('Pixel Watch'), 'Tap Connect on the watch when it asks.'], 'google'),
+  D('Watches', 'galaxy', 'Galaxy Watch', 'round', 'Galaxy Watch 4 and newer', ['On the watch, install Heart for Bluetooth from the Play Store.', 'Open it and leave it running.', FIND('watch')], 'samsung'),
+  D('Watches', 'wear', 'Other Wear OS', 'round', 'OnePlus, TicWatch, Fossil and others', ['On the watch, install Heart for Bluetooth from the Play Store.', 'Open it and leave it running.', FIND('watch')], 'android oppo mobvoi'),
+  D('Watches', 'garmin', 'Garmin', 'round', 'Forerunner 245 and newer, Fenix 6 and newer, Venu 2 and newer, Vivoactive 4 and 5, Epix, Enduro and more', ['Hold the menu button and open Settings, then Wrist Heart Rate.', 'Pick Broadcast Heart Rate and press Start.', FIND('Garmin')], 'marq tactix'),
+  D('Watches', 'coros', 'COROS', 'round', '', ['Turn off Bluetooth on your phone first. The watch can only talk to one device at a time.', 'Hold the Back button and pick Broadcast HR.', FIND('COROS')], 'pace apex vertix'),
+  D('Watches', 'polar', 'Polar watch', 'round', 'Vantage, Grit X, Pacer, Ignite and others', ['Open Start training, pick a sport and open its Settings.', 'Pick Share HR with other devices, then Heart rate visible to all.', FIND('Polar')]),
+  D('Watches', 'suunto', 'Suunto', 'round', 'Race, Race S, Race 2 and Vertical 2, with the latest update', ['Update the watch in the Suunto app.', 'Start an activity with heart rate broadcast on.', FIND('Suunto')]),
+  D('Watches', 'amazfit', 'Amazfit watch', 'square', 'Watches on Zepp OS 3 or newer', ['On the watch or in the Zepp app, turn on Heart Rate Push.', 'Some models only share during a workout, so start one if nothing shows up.', FIND('Amazfit')], 'zepp bip gtr gts balance t-rex cheetah'),
+  D('Watches', 'huawei', 'Huawei Watch', 'round', 'Models with HR Data Broadcasts in Settings', ['On the watch, open Settings, then HR Data Broadcasts.', 'Turn it on.', FIND('watch')], 'gt fit'),
+  D('Straps and armbands', 'strap', 'Chest strap', 'chest', 'Polar H9 and H10, Garmin HRM, Wahoo TICKR, Coospo, Magene, Decathlon and most others', ['Put the strap on so it wakes up.', 'Close any phone app that is using it.', FIND('strap')], 'bluetooth'),
+  D('Straps and armbands', 'arm', 'Armband', 'arm', 'Polar Verity Sense, Scosche Rhythm, Coospo and most others', ['Put the armband on and turn it on.', 'Close any phone app that is using it.', FIND('armband')], 'bluetooth optical'),
+  D('Anything else', 'other', 'Not listed', 'any', 'Any device that uses the standard Bluetooth heart rate signal', ['Look for a setting called heart rate broadcast, push or share, and turn it on.', FIND('device')], 'generic')
 ];
+// Asked about often, but they can't send a live heart rate.
+const CANT = [['fitbit flex 2 alta ace one zip', 'Fitbit Flex, Flex 2 and Alta have no heart rate sensor.'], ['fitbit versa sense inspire luxe charge 5 4 3 2', 'Fitbit Versa, Sense, Inspire, Luxe and older Charge bands measure heart rate but don’t share it live.'], ['samsung galaxy fit', 'Galaxy Fit bands don’t share heart rate live and can’t run apps.'], ['oura ultrahuman ringconn smart ring', 'Smart rings don’t share heart rate live.']];
 const F = {
   status: ['Personal status', '#c9b8ff', '#f5ce6e', 'Your own messages, rotating on a timer, with an away mode.'],
   heart: ['Heart rate', '#ff94b8', '#f3f1ea', 'Your live pulse from a watch, band or strap. Free, no subscription.'],
   app: ['Window activity', '#86c8f7', '#ff9f88', 'What you have open right now. Apps you mark private never show.', ['mode', 'app']],
-  music: ['Media player', '#ff9f88', '#c9b8ff', 'Shows what is playing on this PC, including Spotify and YouTube. No sign-in.', ['song', 'artist', 'time', 'lyric'], [['Lyrics', 'l_on'], ['Only on change', 'm_brief']]],
-  spotify: ['Spotify', '#7fd99a', '#f3f1ea', 'More than the song name: liked, shuffle, queue and device.'],
+  music: ['Media player', '#ff9f88', '#c9b8ff', 'Shows what is playing on this PC, including Spotify and YouTube. No sign-in.', ['song', 'artist', 'album', 'time', 'lyric'], [['Lyrics', 'l_on'], ['Album', 'm_alb'], ['Shuffle', 'm_shuf'], ['Repeat', 'm_rep'], ['Only on change', 'm_brief']]],
+  spotify: ['Spotify', '#7fd99a', '#f3f1ea', 'The song playing in Spotify. No sign-in.', ['song', 'artist', 'album', 'time', 'time left', 'progress bar', 'percent', 'shuffle', 'repeat', 'lyric', 'liked', 'explicit', 'volume', 'device', 'up next'], [['Lyrics', 'sp_ly'], ['Album', 'sp_alb'], ['Shuffle', 'sp_shuf'], ['Repeat', 'sp_rep']]],
   pc: ['PC stats', '#7ab8ff', '#8bddb5', 'How hard your CPU, graphics card and memory are working.', ['cpu', 'gpu', 'gpu temp', 'vram', 'ram'], [['CPU', 'p_cpu'], ['GPU', 'p_gpu'], ['VRAM', 'p_vram'], ['RAM', 'p_ram']]],
   time: ['Time', '#f5ce6e', '#ff9f88', 'Your local time, with your time zone if you want it.', ['time', 'zone'], [['Zone', 't_z']]],
   weather: ['Weather', '#7fdfe0', '#f5ce6e', 'Temperature and sky for the town you type in.', ['temp', 'feels like', 'icon', 'sky', 'wind', 'humidity']],
@@ -40,9 +63,7 @@ const F = {
   fps: ['VR performance', '#f2b56b', '#86c8f7', 'Frame rate and dropped frames, straight from SteamVR.', ['fps', 'dropped']],
   battery: ['VR gear battery', '#b7e36f', '#f3f1ea', 'Charge left in your headset, controllers and trackers.', ['headset', 'left', 'right', 'waist']],
   net: ['Network', '#a9b8ff', '#ff94b8', 'Your download and upload speed, live.', ['down', 'up']],
-  discord: ['Discord', '#9db4f5', '#8bddb5', 'Your voice channel and who is talking in it.'],
-  twitch: ['Twitch', '#d5a0ff', '#ff9f88', 'Your viewers and category while you are live.'],
-  tiktok: ['TikTok', '#f7a8cf', '#7fdfe0', 'Your followers, plus gifts and follows during a live.'],
+  tiktok: ['TikTok', '#f7a8cf', '#7fdfe0', 'Your viewers, gifts and new followers while you are live.', ['viewers', 'likes', 'new follower', 'gift'], [['Viewers', 'tt_v'], ['Likes', 'tt_l'], ['Gifts', 'tt_g'], ['Followers', 'tt_f']]],
   sound: ['Soundpad', '#ff9d9d', '#f5ce6e', 'The last sound clip you played.', ['sound']],
   voice: ['Voicemod', '#8fd9c4', '#c9b8ff', 'The voice you are using, plus your sounds one click away.']
 };
@@ -74,10 +95,10 @@ const dress = (s) => {
   Object.assign(look, { key, mono: s.mono_icons, accent: s.theme.accent, text: light ? '#ffffff' : s.theme.text });
 };
 const tint = (id) => (look.mono ? look.accent : F[id] ? F[id][1] : look.accent);
-const PAGES = [['blocks', 'Features', 'M4 6h16M4 12h16M4 18h16'], ['heart', 'Heart rate', ICON.heart], ['status', 'Status', ICON.status], ['layouts', 'Layouts', 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z'], ['themes', 'Themes', 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M15 7.500h.01'], ['options', 'Options', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5']];
+const PAGES = [['blocks', 'Features', 'M4 6h16M4 12h16M4 18h16'], ['heart', 'Heart rate', ICON.heart], ['status', 'Status', ICON.status], ['layouts', 'Layouts', 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z'], ['themes', 'Themes', 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M15 7.500h.01'], ['options', 'Options', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5'], ['updates', 'Updates', 'M20 11a8 8 0 0 0-14.300-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.300 4L20 15M20 20v-5h-5']];
 const VRONLY = ['fps', 'battery'];
 const SECTION = { fps: 'gear', battery: 'gear' };
-const LATER = { spotify: 3, discord: 3, twitch: 3, tiktok: 3, voice: 3 };
+const LATER = { voice: 4 };
 const SCENES = [
   ['hang', 'Hanging out', ['status', 'heart', 'app', 'music', 'pc', 'time']],
   ['dance', 'Dancing', ['heart', 'music', 'battery']],
@@ -109,8 +130,19 @@ const DRAWS = (() => { let at = 0; const r = []; const n = (window.GLYPHS || '')
 const cantDraw = (...t) => { if (!DRAWS.length) return []; return [...new Set(t.join(''))].filter((ch) => { const c = ch.codePointAt(0); return c > 126 && c !== 0xfe0f && c !== 0x200d && !DRAWS.some(([a, b]) => c >= a && c <= b); }); };
 const Boxes = ({ t }) => { const x = cantDraw(...t); return x.length > 0 && html`<p class="warn" role="status">VRChat can't draw ${x.join(' ')} and will likely show a small box instead. Try another symbol.</p>`; };
 const PICKS = [...'💬🔥💨🍃🌙⭐💀👾🎮🎧😈🖤💚🐉👑✨'];
-const ICONS = [['heart', 'i_heart'], ['app', 'i_app'], ['music', 'm_play'], ['pc', 'i_pc'], ['time', 'i_time'], ['weather', 'i_weather'], ['net', 'i_net']];
+const ICONS = [['heart', 'i_heart'], ['app', 'i_app'], ['music', 'm_play'], ['spotify', 'sp_i'], ['pc', 'i_pc'], ['time', 'i_time'], ['weather', 'i_weather'], ['net', 'i_net']];
 const SEPS = [['New line', '\n'], ['Bar', ' | '], ['Space', '   ']];
+// The headset version has no PC next to it, so anything that needs one is left out.
+let QUEST = false;
+const NO_PC = ['z_vr', 'g_fps', 'g_drop', 'g_quiet', 'g_con', 'g_trk', 'l_own', 'l_dir', 'l_dk', 'l_vr', 'm_who'];
+const forQuest = (all, s) => all.filter((x) => !x.soon && (!x.feats.length || x.feats.some((f) => s.features.some((y) => y.id === f)))).map((x) => ({ ...x, name: x.id === 'gear' ? 'Headset battery' : x.name, feats: x.feats.filter((f) => s.features.some((y) => y.id === f)), groups: x.groups.map((g) => ({ ...g, help: (g.help || '').replace('this PC', 'this headset'), items: g.items.filter((i) => !NO_PC.includes(i.k)) })).filter((g) => g.items.length) }));
+const wearHeadset = () => {
+  if (QUEST) return; QUEST = true;
+  document.body.classList.add('hs');
+  F.battery[0] = 'Headset battery'; F.battery[3] = 'The charge left in your headset.'; F.battery[4] = ['headset'];
+  F.music[3] = 'Shows what is playing on this headset, including Spotify.';
+  if (window.ipc && window.ipc.copy) Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (x) => { window.ipc.copy(x); return Promise.resolve(); } } });
+};
 const send = (cmd, x) => { const m = JSON.stringify({ cmd, ...x }); if (window.ipc) window.ipc.postMessage(m); };
 const Svg = ({ d, size = 20, color = 'currentColor', w = 2 }) => html`<svg aria-hidden="true" width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke=${color} stroke-width=${w} stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d=${d} /></svg>`;
 const Switch = ({ on, label, onClick, disabled }) => html`<button class="sw" role="switch" aria-checked=${String(!!on)} aria-label=${label} disabled=${disabled} onClick=${onClick}><i><b></b></i></button>`;
@@ -122,8 +154,12 @@ class App extends Component {
     this.state = { s: null, l: null, tab: 'blocks', sec: 'look', open: '', reorder: false, themeName: '', draft: '', test: 96, town: '', layName: '', newIcon: '', fancy: 'phoenix squad', copied: false };
     window.phx = (l) => {
       const n = { l };
+      if (l.quest) wearHeadset();
+      if (l.news) { this.news = l.news; delete l.news; }
+      // The first thing to show after an update is what changed.
+      if (l.update.phase === 'updated' && !this.told) { this.told = true; n.tab = 'updates'; }
       if (l.settings) { n.s = l.settings; delete l.settings; }
-      if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
+      if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); if (l.quest) this.schema = forQuest(this.schema, n.s || this.state.s); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
       this.setState(n);
     };
     send('ready');
@@ -151,8 +187,8 @@ class App extends Component {
     dress(s);
     return html`<div class="shell">
       <nav class="nav" aria-label="Pages"><div class="brand"><span class="art"><img src="logo.png" alt="" /></span><strong>Phoenix VR</strong></div>
-        ${PAGES.map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => this.setState({ tab: id })}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}</button>`)}</nav>
-      <main class=${tab === 'options' ? 'page split' : 'page'} key=${tab}>${tab !== 'options' && html`<h1>${PAGES.find((p) => p[0] === tab)[1]}${tab === 'heart' && html` <em class="beta">Beta</em>`}</h1>`}${tab === 'blocks' ? this.features(s, l) : tab === 'heart' ? this.heart(s, l) : tab === 'status' ? this.status(s, l) : tab === 'layouts' ? this.layouts(s, l) : tab === 'themes' ? this.themes(s) : this.options(s, l)}</main>
+        ${PAGES.map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => { this.setState({ tab: id }); if (id === 'updates') send('update_tab'); }}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}${id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</nav>
+      <main class=${tab === 'options' ? 'page split' : 'page'} key=${tab}>${tab !== 'options' && html`<h1>${PAGES.find((p) => p[0] === tab)[1]}${tab === 'heart' && html` <em class="beta">Beta</em>`}</h1>`}${tab === 'blocks' ? this.features(s, l) : tab === 'heart' ? this.heart(s, l) : tab === 'status' ? this.status(s, l) : tab === 'layouts' ? this.layouts(s, l) : tab === 'themes' ? this.themes(s) : tab === 'updates' ? this.updates(s, l) : this.options(s, l)}</main>
       ${this.side(s, l)}
     </div>`;
   }
@@ -161,8 +197,8 @@ class App extends Component {
     return html`
       <section class="feats">${live.map((f) => this.row(f, s, l))}${!live.length && html`<p class="muted">Nothing is on. Turn on a feature below.</p>`}</section>
       ${off.length > 0 && html`<section><h2 class="quiet">Off</h2><div class="offs">${off.map((f) => html`<div class="feat in" key=${f.id}><span style="opacity:.6;display:flex"><${Art} id=${f.id} /></span><span class="grow muted">${F[f.id][0]}</span><button class="link" aria-label=${'Options for ' + F[f.id][0]} onClick=${() => this.more(f.id)}>Options</button><${Switch} on=${false} label=${F[f.id][0]} onClick=${() => this.flip(f.id)} /></div>`)}</div></section>`}
-      <section><h2 class="quiet">Coming soon</h2><div class="row wrap muted" style="gap:10px 28px">${later.map((f) => html`<span class="row" key=${f.id}><span style="opacity:.5;display:flex"><${Art} id=${f.id} size=${22} /></span>${F[f.id][0]}</span>`)}</div></section>
-      <section class="foot"><div class="row wrap"><span class="cap">Quick setups</span><div class="seg">${SCENES.map(([id, name, use]) => html`<button aria-pressed=${s.scene === id} onClick=${() => this.edit((n) => { n.scene = id; n.features.forEach((f) => { f.on = use.includes(f.id); if (f.on) f.hidden = false; }); })}>${name}</button>`)}</div></div>
+      ${later.length > 0 && html`<section><h2 class="quiet">Coming soon</h2><div class="row wrap muted" style="gap:10px 28px">${later.map((f) => html`<span class="row" key=${f.id}><span style="opacity:.5;display:flex"><${Art} id=${f.id} size=${22} /></span>${F[f.id][0]}</span>`)}</div></section>`}
+      <section class="foot"><div class="row wrap"><span class="cap">Quick setups</span><div class="seg">${SCENES.map(([id, name, use]) => html`<button aria-pressed=${s.scene === id} onClick=${() => this.edit((n) => { n.scene = id; n.features.forEach((f) => { f.on = use.includes(f.id) || (f.id === 'spotify' && f.on && use.includes('music')); if (f.on) f.hidden = false; }); })}>${name}</button>`)}</div></div>
         <div class="row wrap"><span class="cap">Between features</span><div class="seg">${SEPS.map(([n, v]) => html`<button aria-pressed=${s.sep === v} onClick=${() => this.edit((x) => { x.sep = v; })}>${n}</button>`)}</div></div></section>`;
   }
   flip(id) { this.feat(id, (y) => { y.on = !y.on; if (y.on) y.hidden = false; }); }
@@ -177,7 +213,7 @@ class App extends Component {
         ${reorder ? html`<div class="row" style="gap:6px"><button class="btn sq" aria-label=${'Move ' + name + ' up'} onClick=${() => this.move(f.id, -1)}><${Svg} d="M12 19V5M6 11l6-6 6 6" size=${18} /></button><button class="btn sq" aria-label=${'Move ' + name + ' down'} onClick=${() => this.move(f.id, 1)}><${Svg} d="M12 5v14M6 13l6 6 6-6" size=${18} /></button></div>`
         : html`<button class="link" aria-expanded=${open} aria-label=${(open ? 'Close ' : 'Edit ') + name} onClick=${() => this.setState({ open: open ? '' : f.id })}>${open ? 'Close' : 'Edit'}</button><${Switch} on=${true} label=${name} onClick=${() => this.flip(f.id)} />`}</div>
       ${open && html`<div class="open"><p class="muted">${desc}</p>
-        <div class="row wrap">${VRONLY.includes(f.id) ? html`<span class="muted">Only shows while you are in VR</span>` : html`<div class="seg" role="group" aria-label="When to show it">${where.map(([n, d, v]) => html`<button aria-pressed=${f.desk === d && f.vr === v} onClick=${() => this.feat(f.id, (y) => { y.desk = d; y.vr = v; }, true)}>${n}</button>`)}</div>`}
+        <div class="row wrap">${QUEST ? '' : VRONLY.includes(f.id) ? html`<span class="muted">Only shows while you are in VR</span>` : html`<div class="seg" role="group" aria-label="When to show it">${where.map(([n, d, v]) => html`<button aria-pressed=${f.desk === d && f.vr === v} onClick=${() => this.feat(f.id, (y) => { y.desk = d; y.vr = v; }, true)}>${n}</button>`)}</div>`}
           <button class="btn" style="margin-left:auto" aria-label=${'More options for ' + name} onClick=${() => this.more(f.id)}>More options</button></div>
         ${(chips.length > 0 || f.id === 'app') && html`<div class="quick">${chips.map(([n, k]) => html`<${Check} on=${!!this.o(k)} onChange=${(v) => this.setO(k, v)}>${n}<//>`)}${f.id === 'app' && html`<${Check} on=${s.force_vr} onChange=${(v) => this.edit((x) => { x.force_vr = v; })}>Always say I'm in VR<//>`}</div>`}</div>`}
     </div>`;
@@ -198,24 +234,48 @@ class App extends Component {
   why(id, s, l) {
     if (id === 'heart') return l.hr.msg && l.hr.state !== 'connected' ? l.hr.msg : l.hr.state === 'connected' ? 'Connected, waiting for a reading' : 'No device yet. Add one on the Heart rate page';
     if (id === 'world') return l.vrchat ? (l.world ? '' : 'Waiting for VRChat to load a world') : 'VRChat is not open';
-    if (id === 'fps' || id === 'battery') return !l.vrInfo ? 'Waiting for SteamVR' : id === 'battery' ? (l.gear ? 'Nothing is low' : 'No batteries found') : 'All good';
+    if (id === 'fps' || id === 'battery') return QUEST ? 'Reading the battery' : !l.vrInfo ? 'Waiting for SteamVR' : id === 'battery' ? (l.gear ? 'Nothing is low' : 'No batteries found') : 'All good';
     if (id === 'sound') return 'Waiting for a sound';
-    if (id === 'music') return l.media.title ? (l.media.playing ? 'Waiting for the next song' : 'Paused') : 'Nothing playing';
+    if (id === 'tiktok') return { none: 'Open TikFinity on this PC', open: 'Connected, waiting for your live', live: 'Live, waiting for viewers' }[l.tiktok];
+    if (id === 'spotify') return this.o('sp_both') === 'Media player only' ? 'Set to show in Media player' : !l.spot.title ? 'Nothing playing in Spotify' : !l.spot.playing ? 'Paused' : this.o('sp_hide') ? 'Hidden for now' : 'Waiting for the next song';
+    if (id === 'music' && l.quest && !l.access) return 'Needs music access, see Options';
+    if (id === 'music') return l.spot.playing && this.o('sp_both') === 'Spotify only' && s.features.some((f) => f.id === 'spotify' && f.on) ? 'Waiting while Spotify plays' : l.media.title ? (l.media.playing ? 'Waiting for the next song' : 'Paused') : 'Nothing playing';
     if (id === 'weather') return !s.weather.label ? 'Pick your town in Edit, More options' : l.wx || 'Checking the weather';
     if (id === 'status') return 'No messages yet';
     if (id === 'app') return 'Nothing to show';
     return '';
   }
   extra(id, s, l) {
+    if (id === 'music' && l.quest && !l.access) return html`<div><h3>Let Phoenix VR see your music</h3><p class="muted small" style="margin:4px 0 12px">Android only shares the song with apps that have notification access. Phoenix VR never reads your notifications.</p><button class="btn gold" onClick=${() => send('music_access')}>Open the setting</button></div>`;
     if (id === 'music') return html`<div class="row wrap"><span class="soft grow">${l.media.title ? l.media.title + (l.media.artist ? ' by ' + l.media.artist : '') : 'Nothing playing right now'}</span>
       ${[['prev', 'Back'], ['play', l.media.playing ? 'Pause' : 'Play'], ['next', 'Skip']].map(([d, n]) => html`<button class="btn" disabled=${!l.media.title} onClick=${() => send('media', { do: d })}>${n}</button>`)}</div>`;
-    if (id === 'lyrics') return html`<p class="soft">${!l.media.title ? 'Nothing playing right now' : l.media.has ? 'Lyrics found for ' + l.media.title : l.media.lyrics || 'No lyrics yet for ' + l.media.title}</p>`;
+    if (id === 'tiktok') { const on = s.features.find((f) => f.id === 'tiktok').on; return html`<div><h3>Connect your live</h3>
+      <div role="status" style=${`margin:4px 0 8px;font-weight:600;color:var(--${on && l.tiktok !== 'none' ? 'good' : 'dim'})`}>${!on ? 'TikTok is off' : { none: 'Looking for TikFinity on this PC', open: 'Connected to TikFinity, waiting for your live', live: 'Connected, you are live' }[l.tiktok]}</div>
+      <ol class="muted" style="margin:0 0 12px;padding-left:20px"><li>Get the TikFinity desktop app. It is free, and made by someone else.</li><li>Open it on this PC and connect your TikTok username.</li><li>Go live. Phoenix VR connects by itself.</li></ol>
+      <div class="row wrap">${!on && html`<button class="btn gold" onClick=${() => this.flip('tiktok')}>Turn on TikTok</button>`}<button class="btn" onClick=${() => send('tikfinity')}>Get TikFinity</button></div></div>`; }
+    if (id === 'spotify') { const p = l.spot; const on = p.state === 'on'; const used = s.features.find((f) => f.id === 'spotify').on; const mm = (x) => Math.floor(x / 60) + ':' + String(Math.floor(x % 60)).padStart(2, '0'); const idle = !p.title;
+      const go = (d) => () => send('spot', { do: d });
+      return html`<div>${!used && html`<div class="row wrap" style="margin-bottom:18px"><span class="muted grow">Spotify is off, so its songs show in Media player.</span><button class="btn gold" onClick=${() => this.flip('spotify')}>Turn on Spotify</button></div>`}
+      <div class="row wrap"><div class="grow" style="flex-basis:220px"><strong style="font-size:17px">${p.title || 'Nothing playing'}</strong>${p.liked && html` <span style="color:var(--good)" aria-label="Liked">♥</span>`}<div class="muted">${[p.artist, p.album].filter(Boolean).join(', ')}${this.o('sp_pd') && p.device && !idle ? ', on ' + p.device : ''}</div></div>${this.o('sp_pb') && [['prev', 'Back'], ['play', p.playing ? 'Pause' : 'Play'], ['next', 'Skip']].map(([d, n]) => html`<button class="btn" disabled=${idle} onClick=${go(d)}>${n}</button>`)}</div>
+      ${this.o('sp_pp') && p.dur > 1 && html`<div class="row small muted" style="margin-top:12px"><span>${mm(p.pos)}</span><div class="grow" style="height:6px;border-radius:3px;background:var(--rail)"><div style=${`width:${Math.min(100, (p.pos / p.dur) * 100)}%;height:6px;border-radius:3px;background:${tint('spotify')}`}></div></div><span>${mm(p.dur)}</span></div>`}
+      ${this.o('sp_pv') && on && p.volume !== null && html`<label class="row" style="margin-top:4px"><span class="muted small">Volume</span><input type="range" min="0" max="100" value=${this.state.vol === undefined ? p.volume : this.state.vol} onInput=${(e) => this.setState({ vol: +e.target.value })} onChange=${(e) => { send('spot_volume', { to: +e.target.value }); setTimeout(() => this.setState({ vol: undefined }), 1500); }} /><span class="small" style="width:40px">${this.state.vol === undefined ? p.volume : this.state.vol}%</span></label>`}
+      <h3 style="margin-top:22px">Connect Spotify</h3>
+      ${on ? html`<div class="row"><span class="grow" role="status"><span style="font-weight:600;color:var(--good)">Connected</span>${p.msg && html`<span class="small" style="display:block;color:var(--bad)">${p.msg}</span>`}</span><button class="btn line" onClick=${() => send('spot_off')}>Disconnect</button></div>`
+      : html`<p class="muted small">Optional. Song, artist, album, shuffle, repeat and lyrics already work. Connecting adds liked songs, up next, device, volume and the explicit mark. Needs Spotify Premium.</p>
+      <ol class="muted" style="margin:10px 0 12px;padding-left:20px;line-height:1.7"><li>Open Spotify's developer page, sign in and make an app. Any name works. If it asks, pick Web API.</li><li>Paste this return address in as the redirect URI.</li><li>Copy the Client ID it gives you and paste it below. Never the client secret.</li></ol>
+      <div class="opt"><span>Return address</span><span style="flex:none;user-select:text">${p.back}</span><button class="btn" onClick=${() => navigator.clipboard.writeText(p.back).then(() => { this.setState({ backed: true }); setTimeout(() => this.setState({ backed: false }), 1500); })}>${this.state.backed ? 'Copied' : 'Copy'}</button></div>
+      <label class="opt"><span>Client ID</span><input type="text" placeholder="Paste it here" value=${s.spotify_id} style="width:300px" onInput=${(e) => { const v = e.target.value.trim(); this.edit((x) => { x.spotify_id = v; }); }} /></label>
+      ${p.msg && html`<p role="status" style="margin-top:10px;font-weight:600;color:var(--bad)">${p.msg}</p>`}
+      <div class="row wrap" style="margin-top:14px">${p.state === 'opening' ? html`<span class="grow" role="status" style="font-weight:600">Say yes on the Spotify page in your browser</span><button class="btn" onClick=${() => send('spot_off')}>Cancel</button>` : html`<button class="btn gold" disabled=${!s.spotify_id} onClick=${() => { clearTimeout(this.t); send('settings', { settings: this.state.s }); send('spot_connect'); }}>Connect Spotify</button><button class="btn" onClick=${() => send('spot_page')}>Open developer page</button>`}</div>`}</div>`; }
+    if (id === 'lyrics') { const mine = l.spot.playing && s.features.some((f) => f.id === 'spotify' && f.on) ? l.spot : l.media; const n = this.o('l_ms'); const by = (d) => () => this.setO('l_ms', d === 0 ? 0 : Math.max(-10000, Math.min(10000, n + d)));
+      return html`<div><p class="soft" style="margin-bottom:14px">${!mine.title ? 'Nothing playing right now' : mine.has ? 'Lyrics found for ' + mine.title : mine.lyrics || 'No lyrics yet for ' + mine.title}</p><h3>Nudge the timing</h3><p class="muted small">Press these while a song plays until the words line up. Plus shows them sooner.</p><div class="row wrap" style="gap:8px;margin-top:8px">${[-500, -100, 0, 100, 500].map((d) => html`<button class="btn" onClick=${by(d)}>${d === 0 ? 'Reset' : (d > 0 ? '+' : '') + d}</button>`)}<span class="muted" role="status" style="margin-left:6px">${n === 0 ? 'In sync' : Math.abs(n) / 1000 + ' seconds ' + (n > 0 ? 'sooner' : 'later')}</span></div></div>`; }
     if (id === 'app') {
       const rule = (n) => s.apps.find((a) => a.name === n) || { name: n, title: false, private: false, alias: '' };
       const put = (n, k, v) => this.edit((x) => { const a = x.apps.find((y) => y.name === n); if (a) a[k] = v; else x.apps.push({ name: n, title: false, private: false, alias: '', [k]: v }); x.apps = x.apps.filter((y) => y.title || y.private || y.alias); });
       return html`<div><h3 style="font-size:17px">Your apps</h3><p class="muted small" style="margin-bottom:8px">Apps show up here after you open them.</p><table><thead><tr><th>App</th><th>Show title</th><th>Private</th><th>Call it instead</th></tr></thead><tbody>${[...new Set([...l.apps, ...s.apps.map((a) => a.name)])].map((n) => { const a = rule(n); return html`<tr key=${n}><td style="font-weight:600">${n}</td><td><input type="checkbox" aria-label=${'Show title of ' + n} checked=${a.title} onChange=${(e) => put(n, 'title', e.target.checked)} /></td><td><input type="checkbox" aria-label=${n + ' is private'} checked=${a.private} onChange=${(e) => put(n, 'private', e.target.checked)} /></td><td><input type="text" aria-label=${'Call ' + n + ' something else'} value=${a.alias} onChange=${(e) => put(n, 'alias', e.target.value.trim())} style="width:100%" /></td></tr>`; })}</tbody></table></div>`;
     }
     if (id === 'look') return html`<div><h3 style="font-size:17px">Make fancy text</h3><p class="muted small">Type normally, then copy the result into any of your messages.</p><div class="row wrap" style="margin-top:8px"><input class="grow" type="text" aria-label="Your text" value=${this.state.fancy} onInput=${(e) => this.setState({ fancy: e.target.value, copied: false })} style="flex-basis:200px" /><span class="grow" style="font-size:18px;user-select:text;flex-basis:160px">${small(this.state.fancy)}</span><button class="btn light" onClick=${() => { navigator.clipboard.writeText(small(this.state.fancy)).then(() => this.setState({ copied: true })); }}>${this.state.copied ? 'Copied' : 'Copy'}</button></div></div>`;
+    if (id === 'sys' && l.quest) return html`<div><p class="muted small" style="margin:0 0 12px">This stops Phoenix VR and clears your chatbox.</p><button class="btn line" onClick=${() => send('quit')}>Stop Phoenix VR</button></div>`;
     if (id === 'sys') return html`<div><${Check} on=${s.start_windows} onChange=${(v) => this.edit((x) => { x.start_windows = v; })}>Start with Windows<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//>
       <h3 style="font-size:17px;margin-top:12px">Sending to VRChat</h3><p class="muted small">Change these only to send to a Quest or another PC.</p>
       <label class="opt"><span>Address</span><input type="text" value=${s.osc_host} onChange=${(e) => { const v = e.target.value.trim() || '127.0.0.1'; this.edit((x) => { x.osc_host = v; }); }} /></label><label class="opt"><span>Port</span><input type="number" min="1" max="65535" value=${s.osc_port} onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v > 0 && v < 65536) this.edit((x) => { x.osc_port = v; }); }} /></label>
@@ -263,7 +323,7 @@ class App extends Component {
     const item = (i) => {
       const v = this.o(i.k);
       if (i.t === 'check') return html`<${Check} key=${i.k} on=${v} onChange=${(x) => this.setO(i.k, x)}>${i.label}<//>`;
-      return html`<label class="opt" key=${i.k}><span>${i.label}</span>${i.t === 'text' ? html`<input type="text" placeholder=${i.ph} value=${v} onInput=${(e) => this.setO(i.k, e.target.value)} />`
+      return html`<label class="opt" key=${i.k}><span>${i.label}</span>${i.t === 'text' ? html`<input type="text" placeholder=${i.ph} value=${v} style=${i.k === 'sp_pline' ? 'width:360px' : ''} onInput=${(e) => this.setO(i.k, e.target.value)} />${i.k === 'l_dir' && html`<button class="btn" onClick=${(e) => { e.preventDefault(); send('browse_lyrics'); }}>Browse</button>`}`
         : i.t === 'num' ? html`<input type="number" min=${i.min} max=${i.max} value=${v} onChange=${(e) => { const x = parseInt(e.target.value, 10); if (x >= i.min && x <= i.max) this.setO(i.k, x); else e.target.value = v; }} />`
         : html`<select value=${v} onChange=${(e) => this.setO(i.k, e.target.value)}>${i.opts.map((x) => html`<option value=${x} selected=${x === v}>${x}</option>`)}</select>`}</label>`;
     };
@@ -275,8 +335,9 @@ class App extends Component {
         <div class="row"><${Art} id=${name(cur.id)} size=${36} /><h2 class="grow" style="margin:0;font-size:26px">${cur.name}</h2>${cur.groups.length > 0 && html`<button class="btn line" onClick=${reset}>Reset these</button>`}</div>
         ${cur.soon ? html`<div class="panel soft">${cur.name} is coming in a later version.</div>` : html`
         ${lines.length > 0 ? html`<div class="sample" >${lines.map((x) => html`<div class="row"><span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${x}</span><span class="small muted">${x.length} of 144</span></div>`)}</div>` : cur.feats.length > 0 && html`<div class="sample soft" style="font-size:15px">${this.why(cur.feats[0], s, l) || 'Nothing to show right now'}</div>`}
+        ${(['tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
         ${cur.groups.map((g) => html`<section class="optcard" key=${g.name}><h3>${g.name}</h3>${g.help && html`<p class="muted small">${g.help}</p>`}${g.items.map(item)}</section>`)}
-        ${extra && html`<section class="optcard">${extra}</section>`}
+        ${extra && !(['tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
         ${own.map((id) => { const f = s.features.find((x) => x.id === id); return html`<section class="optcard" key=${'own' + id}><h3>Write your own line${own.length > 1 ? ' for ' + F[id][0] : ''}</h3><p class="muted small">Leave empty to use the choices above.</p>
           <input type="text" aria-label="Your own line" value=${f.tpl} onInput=${(e) => { const v = e.target.value; this.feat(id, (y) => { y.tpl = v; }, true); }} style="width:100%;margin:8px 0" /><div class="row wrap" style="gap:8px">${F[id][4].map((k) => html`<button class="btn line" onClick=${() => this.feat(id, (y) => { y.tpl = (y.tpl + ' {' + k + '}').trim(); }, true)}>Add ${k}</button>`)}</div></section>`; })}`}
       </div></div>`;
@@ -287,6 +348,8 @@ class App extends Component {
     const num = (k) => (e) => { const v = parseInt(e.target.value, 10); if (v > 0 && v < 250) this.edit((x) => { x.heart[k] = v; }); };
     const lv = (b) => (b < c.low ? 'rest' : b > c.high ? 'high' : 'act');
     const dev = DEVICES.find((d) => d.id === c.kind) || DEVICES[0];
+    const q = (this.state.dq || '').trim().toLowerCase(); const hit = (x) => q.split(/\s+/).every((w) => x.toLowerCase().includes(w));
+    const list = DEVICES.filter((d) => !q || hit([d.name, d.models, d.group, d.words].join(' '))); const lost = !list.length; const no = q.length > 2 && lost ? CANT.filter((x) => hit(x[0])) : [];
     const max = Math.max(150, h.max + 10); const lo = Math.min(50, (h.min || 60) - 10);
     let path = ''; let pen = false;
     h.graph.forEach((v, i) => { if (!v) { pen = false; return; } path += (pen ? 'L' : 'M') + ((i / 119) * 600).toFixed(1) + ' ' + (125 - ((v - lo) / (max - lo)) * 120).toFixed(1); if (!pen) path += 'h0.1'; pen = true; });
@@ -300,11 +363,13 @@ class App extends Component {
         <dl style="margin:0;display:grid;grid-template-columns:auto auto;gap:8px 18px;font-size:16px">${[['Average', h.avg], ['Lowest', h.min], ['Highest', h.max], h.battery ? ['Battery', h.battery + '%'] : null].filter(Boolean).map(([n, v]) => html`<dt class="muted">${n}</dt><dd style="margin:0;font-weight:600">${v || '--'}</dd>`)}</dl>
       </section>
       <section><h2>Your device</h2><p class="muted" style="margin:-6px 0 12px">Heart rate is still being tested, so some devices may not connect yet.</p>
-        <div class="devs">${DEVICES.map((d) => html`<button class=${'dev' + (c.kind === d.id ? ' on' : '')} aria-pressed=${c.kind === d.id} onClick=${() => this.edit((x) => { x.heart.kind = d.id; })}><${Svg} d=${d.icon} size=${44} color="var(--heart)" w=${1.5} />${d.name}</button>`)}</div>
-        <div class="panel" style="margin-top:10px;display:flex;flex-direction:column;gap:14px">
-          <div class="row wrap" style="gap:14px 24px"><div style="flex:1 1 320px;min-width:0"><h3 style="font-size:17px;margin-bottom:6px">Connect ${dev.name}</h3><ol style="margin:0;padding-left:20px;color:var(--dim)">${dev.steps.map((p) => html`<li style="padding:2px 0">${p}</li>`)}</ol></div>
+        ${(() => { const l = list; return html`<input type="text" aria-label="Search devices" placeholder="Search for your watch, band or strap" value=${this.state.dq || ''} onInput=${(e) => this.setState({ dq: e.target.value })} style="width:100%" />
+          ${[...new Set(l.map((d) => d.group))].map((g) => html`<h3 class="muted" style="font-size:14px;font-weight:500;margin:16px 0 8px">${g}</h3><div class="devs">${l.filter((d) => d.group === g).map((d) => html`<button class=${'dev' + (c.kind === d.id ? ' on' : '')} aria-pressed=${c.kind === d.id} onClick=${() => this.edit((x) => { x.heart.kind = d.id; })}><${Svg} d=${d.icon} size=${26} color="var(--heart)" w=${1.6} /><span>${d.name}</span></button>`)}</div>`)}
+          ${no.map((x) => html`<p class="warn">${x[1]}</p>`)}${!l.length && !no.length && html`<p class="muted" style="margin-top:12px">Not in the list, but it may still work. <button class="link" style="color:var(--ink);min-height:0" onClick=${() => { this.setState({ dq: '' }); this.edit((x) => { x.heart.kind = 'other'; }); }}>Try Not listed</button></p>`}`; })()}
+        <div class="panel" style=${`margin-top:10px;display:${lost ? "none" : "flex"};flex-direction:column;gap:14px`}>
+          <div class="row wrap" style="gap:14px 24px"><div style="flex:1 1 320px;min-width:0"><h3 style="font-size:17px;margin-bottom:6px">Connect ${dev.id === 'other' ? 'another device' : dev.name}</h3>${dev.models && html`<p class="muted small" style="margin-bottom:6px">${dev.models}</p>`}<ol style="margin:0;padding-left:20px;color:var(--dim)">${dev.steps.map((p) => html`<li style="padding:2px 0">${p}</li>`)}</ol></div>
           <div class="row">${h.state === 'scanning' ? html`<button class="btn" onClick=${() => send('stop_scan')}>Stop searching</button>` : html`<button class="btn pink" disabled=${h.state === 'connecting'} onClick=${() => send('scan')}>${c.address ? 'Find another device' : 'Find my device'}</button>`}${(c.address || h.state === 'connected') && !busy && html`<button class="btn line" onClick=${() => send('forget')}>Disconnect</button>`}</div></div>
-          ${h.state !== 'off' && html`<div role="status" style=${`font-weight:600;color:${h.state === 'connected' ? 'var(--good)' : h.state === 'error' || h.state === 'lost' ? 'var(--bad)' : 'var(--ink)'}`}>${h.state === 'scanning' ? (h.found.length ? 'Pick your device' : 'Searching. Keep it close to this PC') : h.state === 'connected' ? 'Connected to ' + h.msg : h.msg}</div>`}
+          ${h.state !== 'off' && html`<div role="status" style=${`font-weight:600;color:${h.state === 'connected' ? 'var(--good)' : h.state === 'error' || h.state === 'lost' ? 'var(--bad)' : 'var(--ink)'}`}>${h.state === 'scanning' ? (h.found.length ? 'Pick your device' : 'Searching. Keep it close to ' + (l.quest ? 'your headset' : 'this PC') + '') : h.state === 'connected' ? 'Connected to ' + h.msg : h.msg}</div>`}
           ${h.state === 'scanning' && html`<div class="row wrap">${likely.map((f) => html`<button key=${f.address} class="btn pink" onClick=${() => send('connect', f)}>${f.name || 'Heart rate sensor'}</button>`)}</div>
             ${likely.length === 0 && others.length > 0 && html`<p class="soft">None of these are sharing heart rate yet. Follow the steps above, and it will move to the top when it is ready.</p>`}
             ${others.length > 0 && html`<div class="row wrap">${others.slice(0, 10).map((f) => html`<button key=${f.address} class="btn line" onClick=${() => send('connect', f)}>${f.name}</button>`)}</div>`}`}
@@ -315,6 +380,30 @@ class App extends Component {
         ${level('rest', 'Resting', 'Below', 't_rest', 'low')}${level('act', 'Active', 'In between', 't_act')}${level('high', 'High', 'Above', 't_high', 'high')}
       </section>
       <section class="row wrap"><span class="soft grow">Arrows, averages, sensor fixes and more are on the Options page.</span><button class="btn" onClick=${() => this.setState({ tab: 'options', sec: 'heart' })}>Heart rate options</button></section>`;
+  }
+  updates(s, l) {
+    const u = l.update; const mb = (n) => (n / 1048576).toFixed(1); const busy = u.phase === 'checking' || u.phase === 'downloading' || u.phase === 'installing'; const next = u.phase === 'downloading' || u.phase === 'installing' || u.phase === 'ready';
+    const ago = u.ago < 60 ? 'just now' : u.ago < 3600 ? Math.floor(u.ago / 60) + ' min ago' : Math.floor(u.ago / 3600) + ' h ago';
+    const [title, sub, tone] = {
+      checking: ['Checking for updates', 'Asking GitHub for the newest version'],
+      latest: ['You have the latest version', u.msg || 'Checked ' + ago, 'good'],
+      downloading: ['Updating to ' + u.to, QUEST ? 'Your headset asks before it installs. Your settings are kept.' : 'Phoenix VR will close and open again by itself. Your settings are kept.'],
+      installing: ['Updating to ' + u.to, 'Phoenix VR will close and open again by itself. Your settings are kept.'],
+      ready: [`Version ${u.to} is ready`, u.msg || 'Your Quest asks before it installs an app. Press Update there, then open Phoenix VR again.', u.msg ? 'bad' : ''],
+      updated: ['Updated to ' + l.version, QUEST ? 'Your settings were kept.' : 'The old version is gone and your settings were kept.', 'good'],
+      error: ['Could not update', (u.msg || 'Something went wrong') + '. Nothing was changed, and this version still works.', 'bad']
+    }[u.phase] || ['Not checked yet', 'Press Check for updates to look for a new version'];
+    const groups = []; let g = null;
+    for (const x of ((next ? u.notes : this.news) || '').split(/\r?\n/)) { const h = /^###\s+(.+)/.exec(x); const b = /^[-*]\s+(.+)/.exec(x); if (h) { if (h[1].trim() === 'Download') break; g = [h[1].trim(), []]; groups.push(g); } else if (b && g) g[1].push(b[1].replace(/[`*]/g, '')); }
+    return html`
+      <section style="max-width:760px">
+        <div class="row wrap" style="gap:20px"><div class="grow"><div class="muted small">Installed</div><div style="font-size:44px;line-height:1.15;font-weight:600">${l.version}</div></div>
+          ${u.phase === 'ready' ? html`<button class="btn pink" onClick=${() => send('update_install')}>Install</button>` : !next && html`<button class="btn" disabled=${busy} onClick=${() => send('update_check')}>${u.phase === 'error' ? 'Try again' : 'Check for updates'}</button>`}</div>
+        <div role="status"><div style=${`margin-top:16px;font-size:17px;font-weight:600${tone ? `;color:var(--${tone})` : ''}`}>${title}</div><p class="muted" style="margin-top:4px">${sub}</p></div>
+        ${(u.phase === 'downloading' || u.phase === 'installing') && html`<div style="margin-top:18px"><div role="progressbar" aria-label="Download" aria-valuenow=${Math.round(100 * u.done / (u.total || 1))} style="height:6px;border-radius:3px;overflow:hidden;background:var(--rail)"><div style=${`height:100%;width:${100 * u.done / (u.total || 1)}%;background:var(--accent)`}></div></div><div class="row small muted" style="margin-top:10px"><span class="grow">${u.phase === 'installing' ? 'Replacing the old version' : 'Downloading'}</span><span>${mb(u.done)} of ${mb(u.total)} MB</span></div></div>`}
+        <div style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px"><${Check} on=${s.auto_update} onChange=${(v) => this.edit((x) => { x.auto_update = v; })}>${QUEST ? 'Look for updates automatically' : 'Update automatically'}<//><p class="muted small" style="margin-top:2px">${QUEST ? 'Looks each time Phoenix VR opens. Your Quest still asks before installing.' : 'Also looks for updates each time Phoenix VR opens.'}</p></div>
+      </section>
+      ${groups.some((x) => x[1].length) && html`<section style="max-width:760px"><h2>What's new in ${next ? u.to : l.version}</h2>${groups.filter((x) => x[1].length).map(([h, a]) => html`<h3 class="muted" style="font-size:14px;font-weight:500;margin:14px 0 6px">${h}</h3><ul style="margin:0;padding-left:20px;line-height:1.7">${a.map((x) => html`<li>${x}</li>`)}</ul>`)}</section>`}`;
   }
   status(s, l) {
     const say = () => { const t = this.state.draft.trim(); if (t) { send('say', { text: t }); this.setState({ draft: '' }); } };
@@ -333,7 +422,7 @@ class App extends Component {
   }
   side(s, l) {
     const nl = s.sep === '\n'; const n = s.status.sets.filter((x) => !s.status.active || x.name === s.status.active).reduce((a, x) => a + x.messages.filter((m) => m.trim()).length, 0);
-    const where = !s.sending ? 'Paused' : !l.vrchat ? 'VRChat is not open' : l.vr ? 'Running in VR' : 'Running on desktop';
+    const where = !s.sending ? 'Paused' : l.quest ? 'Running on your Quest' : !l.vrchat ? 'VRChat is not open' : l.vr ? 'Running in VR' : 'Running on desktop';
     const say = () => { const t = this.state.draft.trim(); if (l.say) send('say', { text: '' }); else if (t) { send('say', { text: t }); this.setState({ draft: '' }); } };
     const auto = l.awayAuto ? 'Away until you move' : l.away ? 'You are away' : !this.o('a_on') || (l.vr && !this.o('a_vr')) ? 'Auto away is off' + (l.vr && this.o('a_on') ? ' in VR' : '') : 'On its own after ' + (this.o('a_sec') >= 120 ? Math.round(this.o('a_sec') / 60) + ' min' : this.o('a_sec') + 's');
     return html`<aside class="side" aria-label="Chatbox and quick controls">
@@ -350,7 +439,7 @@ class App extends Component {
         <select aria-label="Away message" value=${s.away.msg} onChange=${(e) => { const v = e.target.value; this.edit((x) => { x.away.msg = v; }); }}>${s.away.messages.map((m) => html`<option value=${m} selected=${m === s.away.msg}>${m}</option>`)}</select></section>
       <div class="two"><button class=${'btn' + (this.state.reorder ? ' gold' : '')} aria-pressed=${this.state.reorder} onClick=${() => this.setState({ reorder: !this.state.reorder, tab: 'blocks', open: '' })}><${Svg} d=${ICON.net} size=${18} w=${1.8} />${this.state.reorder ? 'Done' : 'Reorder'}</button><button class="btn" onClick=${() => send('mic')}><${Svg} d=${ICON.voice} size=${18} w=${1.8} />Toggle mic</button></div>
       <hr />
-      <div class="ends"><${Check} on=${this.o('z_vr')} onChange=${(v) => this.setO('z_vr', v)}>Start with SteamVR<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//></div>
+      <div class="ends">${l.quest ? html`<${Check} on=${!window.ipc || !window.ipc.keeps || window.ipc.keeps()} onChange=${(v) => { window.ipc.keep(v); this.setState({}); }}>Keep running while VRChat is open<//>` : html`<${Check} on=${this.o('z_vr')} onChange=${(v) => this.setO('z_vr', v)}>Start with SteamVR<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//>`}</div>
       <div class="row small muted" style="margin-top:auto"><span class="grow">Version ${l.version}</span><button class="link" style="color:var(--ink)" onClick=${() => send('logs')}>Open log</button></div>
     </aside>`;
   }

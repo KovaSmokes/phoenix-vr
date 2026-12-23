@@ -1,16 +1,19 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-mod compose; mod engine; mod lines; mod opts; mod radar; mod live; mod log; mod osc; mod settings; mod stats; mod web; mod win;
+mod compose; mod engine; mod gpu; mod lines; mod opts; mod radar; mod live; mod log; mod osc; mod settings; mod song; mod spotify; mod stats; mod tiktok; mod update; mod web; mod win;
 #[cfg(windows)] mod hr;
 #[cfg(windows)] mod media;
 #[cfg(windows)] mod vr;
 #[cfg(windows)] mod window;
+#[cfg(feature = "quest")] mod quest;
 use engine::{Shared, Ticker};
 fn start() -> Shared {
     let sh = Shared::new(settings::Settings::load());
     { let mut l = sh.live.lock().unwrap(); l.hr.days = engine::load_hearts(); l.hr.today = win::day(); }
-    let a = sh.clone(); std::thread::spawn(move || stats::run(a));
+    #[cfg(not(feature = "quest"))] { let a = sh.clone(); std::thread::spawn(move || stats::run(a)); let a = sh.clone(); std::thread::spawn(move || radar::run(a)); let a = sh.clone(); std::thread::spawn(move || tiktok::run(a)); }
+    #[cfg(feature = "quest")] quest::begin(&sh);
+    update::begin(&sh);
     let a = sh.clone(); std::thread::spawn(move || engine::weather_loop(a));
-    let a = sh.clone(); std::thread::spawn(move || radar::run(a));
+    let (tx, rx) = std::sync::mpsc::channel(); *sh.ask.lock().unwrap() = Some(tx); let a = sh.clone(); std::thread::spawn(move || spotify::run(a, rx));
     #[cfg(windows)] { let a = sh.clone(); std::thread::spawn(move || vr::run(a)); }
     #[cfg(windows)] {
         let (tx, rx) = std::sync::mpsc::channel(); *sh.media.lock().unwrap() = Some(tx); let a = sh.clone(); std::thread::spawn(move || media::run(a, rx));
@@ -22,17 +25,18 @@ fn start() -> Shared {
 fn headless() {
     let sh = start();
     let a = sh.clone();
-    std::thread::spawn(move || { for l in std::io::stdin().lines().map_while(Result::ok) { a.command(&l); } std::process::exit(0); });
+    std::thread::spawn(move || { for l in std::io::stdin().lines().map_while(Result::ok) { a.command(&l); } #[cfg(feature = "quest")] quest::bye(&a); std::process::exit(0); });
     let mut t = Ticker::new();
-    loop { println!("{}", t.tick(&sh)); std::thread::sleep(std::time::Duration::from_millis(400)); }
+    loop { println!("{}", t.tick(&sh)); if update::LEAVE.load(std::sync::atomic::Ordering::SeqCst) { sh.settings.lock().unwrap().save(); std::process::exit(0); } std::thread::sleep(std::time::Duration::from_millis(400)); }
 }
 fn main() {
     std::panic::set_hook(Box::new(|i| { log::write(&format!("crash: {i}")); }));
     if std::env::args().any(|a| a == "--headless") { return headless(); }
     #[cfg(windows)] {
-        if !win::only_copy() { return; }
+        if !win::only_copy(std::env::args().any(|a| a == "--updated")) { return; }
         log::write(&format!("Phoenix VR {} started", env!("CARGO_PKG_VERSION")));
         window::run(start());
     }
+    #[cfg(feature = "quest")] log::write(&format!("Phoenix VR for Quest {} started", env!("CARGO_PKG_VERSION")));
     #[cfg(not(windows))] headless();
 }

@@ -137,18 +137,75 @@ mod imp {
     }
     pub fn alert(text: &str) { let t = wide(text); unsafe { MessageBoxW(None, PCWSTR(t.as_ptr()), w!("Phoenix VR"), MB_OK | MB_ICONINFORMATION); } }
     /// False when another copy is already open; that copy is brought forward.
-    pub fn only_copy() -> bool {
+    /// Opens a web page in the person's browser.
+    pub fn open(u: &str) {
+        #[cfg(feature = "spot-mock")] { let _ = std::fs::write(crate::log::dir().join("open.txt"), u); }
+        unsafe { windows::Win32::UI::Shell::ShellExecuteW(None, w!("open"), PCWSTR(wide(u).as_ptr()), None, None, SW_SHOWNORMAL); }
+    }
+    /// Locks a few bytes so only this Windows account can read them.
+    pub fn lock(b: &[u8]) -> Option<Vec<u8>> { crypt(b, true) }
+    pub fn unlock(b: &[u8]) -> Option<Vec<u8>> { crypt(b, false) }
+    fn crypt(b: &[u8], on: bool) -> Option<Vec<u8>> {
+        use windows::Win32::Security::Cryptography::*;
         unsafe {
-            let m = CreateMutexW(None, false, w!("PhoenixVR-single"));
-            let again = GetLastError() == ERROR_ALREADY_EXISTS;
-            std::mem::forget(m);
+            let i = CRYPT_INTEGER_BLOB { cbData: b.len() as u32, pbData: b.as_ptr() as *mut u8 };
+            let mut o = CRYPT_INTEGER_BLOB::default();
+            if on { CryptProtectData(&i, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut o) } else { CryptUnprotectData(&i, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut o) }.ok()?;
+            let v = std::slice::from_raw_parts(o.pbData, o.cbData as usize).to_vec();
+            let _ = LocalFree(Some(HLOCAL(o.pbData as *mut _)));
+            Some(v)
+        }
+    }
+    /// Asks for a folder. Nothing when the person closes the window.
+    pub fn pick_folder() -> Option<String> {
+        use windows::Win32::System::Com::*;
+        use windows::Win32::UI::Shell::*;
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            d.SetOptions(d.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+            d.Show(FindWindowW(None, w!("Phoenix VR")).ok()).ok()?;
+            let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+            let t = p.to_string().ok(); CoTaskMemFree(Some(p.0 as *const _)); t
+        }
+    }
+    /// After an update the old copy is still closing, so `wait` gives it a moment.
+    pub fn only_copy(wait: bool) -> bool {
+        unsafe {
+            let mut tries = if wait { 100 } else { 0 };
+            let again = loop {
+                let m = CreateMutexW(None, false, w!("PhoenixVR-single"));
+                let again = GetLastError() == ERROR_ALREADY_EXISTS;
+                if again && tries > 0 { tries -= 1; if let Ok(h) = m { let _ = CloseHandle(h); } std::thread::sleep(std::time::Duration::from_millis(200)); continue; }
+                std::mem::forget(m);
+                break again;
+            };
             if again { if let Ok(h) = FindWindowW(None, w!("Phoenix VR")) { let _ = ShowWindow(h, SW_SHOW); let _ = ShowWindow(h, SW_RESTORE); let _ = SetForegroundWindow(h); } }
             !again
         }
     }
 }
-#[cfg(not(windows))]
+#[cfg(feature = "quest")]
+mod headset {
+    pub use crate::quest::{clock_in, day, stamp};
+    pub fn open(u: &str) { crate::quest::act(serde_json::json!({"act": "open", "url": u})); }
+    // Android already keeps the app's files away from other apps.
+    pub fn lock(b: &[u8]) -> Option<Vec<u8>> { Some(b.to_vec()) }
+    pub fn unlock(b: &[u8]) -> Option<Vec<u8>> { Some(b.to_vec()) }
+    pub fn foreground_title() -> String { String::new() }
+    pub fn soundpad() -> Option<String> { None }
+    pub fn idle_secs() -> u64 { u64::MAX }
+    pub fn foreground_pid() -> u32 { std::process::id() }
+    pub fn app_name(_: u32) -> Option<String> { None }
+    pub fn start_with_windows(_: bool) {}
+}
+#[cfg(feature = "quest")]
+pub use headset::*;
+#[cfg(all(not(windows), not(feature = "quest")))]
 mod other {
+    pub fn open(u: &str) { let _ = std::fs::write(crate::log::dir().join("open.txt"), u); }
+    pub fn lock(b: &[u8]) -> Option<Vec<u8>> { Some(b.iter().map(|x| x ^ 0x5a).collect()) }
+    pub fn unlock(b: &[u8]) -> Option<Vec<u8>> { lock(b) }
     pub fn stamp() -> String { "test".into() }
     pub fn clock() -> (u16, u16) { (0, 12) }
     pub fn zone() -> String { "EST".into() }
@@ -161,7 +218,7 @@ mod other {
     pub fn app_name(_: u32) -> Option<String> { Some("Blender".into()) }
     pub fn start_with_windows(_: bool) {}
 }
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(feature = "quest")))]
 pub use other::*;
 
 #[cfg_attr(not(windows), allow(dead_code))]
