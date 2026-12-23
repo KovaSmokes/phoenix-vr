@@ -1,0 +1,1356 @@
+[
+ {
+  "id": "look",
+  "name": "Chatbox look",
+  "group": "You",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "Small raised letters save space and make the numbers stand out. Each feature also has its own switch, on its own page.",
+    "items": [
+     {
+      "t": "check",
+      "k": "small",
+      "label": "Allow small raised labels",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "caps",
+      "label": "Write everything in capitals",
+      "v": false
+     }
+    ]
+   }
+  ],
+  "feats": []
+ },
+ {
+  "id": "status",
+  "name": "Personal status",
+  "group": "You",
+  "groups": [
+   {
+    "name": "Icon",
+    "help": "Choose your icons on the Layouts page.",
+    "items": [
+     {
+      "t": "check",
+      "k": "s_ic",
+      "label": "Put an icon in front",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "More than one message",
+    "help": "Your messages, sets and timing are on the Status page.",
+    "items": [
+     {
+      "t": "check",
+      "k": "s_rand",
+      "label": "Pick them in a random order",
+      "v": false
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "status"
+  ]
+ },
+ {
+  "id": "away",
+  "name": "Away",
+  "group": "You",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "a_sm",
+      "label": "Small raised labels, ᶠᵒʳ 5ᵐ instead of for 5m",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "When you go quiet",
+    "help": "Swaps your chatbox for an away message.",
+    "items": [
+     {
+      "t": "check",
+      "k": "a_on",
+      "label": "Show it when I stop moving",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "a_vr",
+      "label": "Do this in VR too, when the headset is still",
+      "v": false
+     },
+     {
+      "t": "num",
+      "k": "a_sec",
+      "label": "Seconds before it shows",
+      "v": 300,
+      "min": 10,
+      "max": 7200
+     }
+    ]
+   },
+   {
+    "name": "What it says",
+    "help": "The words themselves are on the Status page.",
+    "items": [
+     {
+      "t": "text",
+      "k": "a_icon",
+      "label": "Icon",
+      "v": "💤",
+      "ph": ""
+     },
+     {
+      "t": "check",
+      "k": "a_time",
+      "label": "Show how long I have been away",
+      "v": true
+     }
+    ]
+   }
+  ],
+  "feats": []
+ },
+ {
+  "id": "heart",
+  "name": "Heart rate",
+  "group": "You",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "h_sm",
+      "label": "Small raised labels, 72 ᵇᵖᵐ instead of 72 bpm",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "What to show",
+    "help": "The words for resting, active and high are on the Heart rate page.",
+    "items": [
+     {
+      "t": "check",
+      "k": "h_beat",
+      "label": "Make the heart beat",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "h_arr",
+      "label": "Arrow when it is rising or falling",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Stats",
+    "help": "Counted on this PC from your own readings.",
+    "items": [
+     {
+      "t": "sel",
+      "k": "h_per",
+      "label": "Look back over",
+      "v": "This session",
+      "opts": [
+       "This session",
+       "Today",
+       "Last 7 days",
+       "Last 30 days"
+      ]
+     },
+     {
+      "t": "check",
+      "k": "h_avg",
+      "label": "Average",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "h_max",
+      "label": "Highest",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "h_min",
+      "label": "Lowest",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "h_only",
+      "label": "Show only the stats, not the live number",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Sensor",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "h_smooth",
+      "label": "Smooth out jumpy readings",
+      "v": true
+     },
+     {
+      "t": "num",
+      "k": "h_fix",
+      "label": "Add or take away beats if yours reads wrong",
+      "v": 0,
+      "min": -40,
+      "max": 40
+     },
+     {
+      "t": "check",
+      "k": "h_hide",
+      "label": "Hide the number if the signal stops",
+      "v": true
+     },
+     {
+      "t": "num",
+      "k": "h_gone",
+      "label": "Seconds without a reading before it hides",
+      "v": 12,
+      "min": 3,
+      "max": 120
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "heart"
+  ]
+ },
+ {
+  "id": "music",
+  "name": "Media player",
+  "group": "Music",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "m_sm",
+      "label": "Small raised labels, song ᵇʸ artist instead of song by artist",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Icons and words",
+    "help": "Leave a box empty to skip it.",
+    "items": [
+     {
+      "t": "text",
+      "k": "m_play",
+      "label": "Icon while playing",
+      "v": "🎵",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "m_pause",
+      "label": "Icon while paused",
+      "v": "⏸",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "m_words",
+      "label": "Words in front",
+      "v": "",
+      "ph": "Listening to"
+     },
+     {
+      "t": "text",
+      "k": "m_by",
+      "label": "Between song and artist",
+      "v": "by",
+      "ph": ""
+     },
+     {
+      "t": "check",
+      "k": "m_paused",
+      "label": "Keep showing the song while paused",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "How far through the song",
+    "help": "",
+    "items": [
+     {
+      "t": "sel",
+      "k": "m_prog",
+      "label": "Show",
+      "v": "Times",
+      "opts": [
+       "Times",
+       "Progress bar",
+       "Nothing"
+      ]
+     }
+    ]
+   },
+   {
+    "name": "Long names",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "m_tidy",
+      "label": "Tidy up video titles",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "m_cut",
+      "label": "Shorten long names so they fit",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Show it briefly",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "m_brief",
+      "label": "Only show a song when it changes",
+      "v": false
+     },
+     {
+      "t": "num",
+      "k": "m_secs",
+      "label": "Seconds to show it",
+      "v": 15,
+      "min": 3,
+      "max": 600
+     }
+    ]
+   },
+   {
+    "name": "Which player",
+    "help": "",
+    "items": [
+     {
+      "t": "sel",
+      "k": "m_who",
+      "label": "Follow",
+      "v": "Whatever Windows picks",
+      "opts": [
+       "Whatever Windows picks",
+       "Spotify first",
+       "Browser first"
+      ]
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "music"
+  ]
+ },
+ {
+  "id": "lyrics",
+  "name": "Lyrics",
+  "group": "Music",
+  "groups": [
+   {
+    "name": "How they look",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "l_on",
+      "label": "Show lyrics under the song",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "l_ic",
+      "label": "Put ♪ in front",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "l_back",
+      "label": "Shrink backing vocals",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "l_brk",
+      "label": "Show dots during instrumental breaks",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Timing",
+    "help": "Nudge this if the words come early or late. Higher shows them sooner.",
+    "items": [
+     {
+      "t": "num",
+      "k": "l_ms",
+      "label": "Milliseconds",
+      "v": 0,
+      "min": -10000,
+      "max": 10000
+     }
+    ]
+   },
+   {
+    "name": "Where they come from",
+    "help": "Found on LRCLIB. Your own files are named like Artist - Song.lrc.",
+    "items": [
+     {
+      "t": "check",
+      "k": "l_own",
+      "label": "Use my own .lrc files first",
+      "v": false
+     },
+     {
+      "t": "text",
+      "k": "l_dir",
+      "label": "Folder with my .lrc files",
+      "v": "",
+      "ph": "C:\\Lyrics"
+     },
+     {
+      "t": "sel",
+      "k": "l_match",
+      "label": "How sure the match must be",
+      "v": "Balanced",
+      "opts": [
+       "Balanced",
+       "Strict",
+       "Loose"
+      ]
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "music"
+  ]
+ },
+ {
+  "id": "spotify",
+  "name": "Spotify",
+  "group": "Music",
+  "groups": [],
+  "feats": [
+   "spotify"
+  ],
+  "soon": true
+ },
+ {
+  "id": "app",
+  "name": "Window activity",
+  "group": "Your PC",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "w_sm",
+      "label": "Small raised labels, ⁱⁿ instead of in",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "What the line says",
+    "help": "The first box, then the joining words, then the app.",
+    "items": [
+     {
+      "t": "text",
+      "k": "w_vr",
+      "label": "In VR",
+      "v": "In VR",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "w_jv",
+      "label": "Joining words in VR",
+      "v": "focused in",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "w_dk",
+      "label": "On desktop",
+      "v": "On desktop",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "w_jd",
+      "label": "Joining words on desktop",
+      "v": "in",
+      "ph": ""
+     },
+     {
+      "t": "check",
+      "k": "w_name",
+      "label": "Name the app",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "w_q",
+      "label": "Put quotes around it",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "w_vrc",
+      "label": "Name VRChat too",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Window titles",
+    "help": "Titles can show private things, so you turn them on for each app below.",
+    "items": [
+     {
+      "t": "check",
+      "k": "w_title",
+      "label": "Allow window titles",
+      "v": false
+     },
+     {
+      "t": "num",
+      "k": "w_cut",
+      "label": "Cut titles after this many letters",
+      "v": 35,
+      "min": 5,
+      "max": 100
+     }
+    ]
+   },
+   {
+    "name": "Private apps",
+    "help": "Leave empty to show nothing at all.",
+    "items": [
+     {
+      "t": "text",
+      "k": "w_priv",
+      "label": "Say this instead",
+      "v": "🔒 something private",
+      "ph": ""
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "app"
+  ]
+ },
+ {
+  "id": "pc",
+  "name": "PC stats",
+  "group": "Your PC",
+  "groups": [
+   {
+    "name": "Every reading",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "p_ic",
+      "label": "Icons instead of words, 🌡 64° instead of ᵗᵉᵐᵖ 64°",
+      "v": false
+     },
+     {
+      "t": "text",
+      "k": "p_sep",
+      "label": "Between readings",
+      "v": "¦",
+      "ph": ""
+     }
+    ]
+   },
+   {
+    "name": "Processor",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "p_cpu",
+      "label": "Show it",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_cs",
+      "label": "Small raised label, ᶜᵖᵘ instead of CPU",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_cr",
+      "label": "Round to whole numbers, 23% instead of 23.4%",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_co",
+      "label": "Use the chip's own name instead of CPU",
+      "v": true
+     },
+     {
+      "t": "text",
+      "k": "p_cn",
+      "label": "Or call it",
+      "v": "",
+      "ph": "i9 14900k"
+     }
+    ]
+   },
+   {
+    "name": "Graphics card",
+    "help": "Needs an NVIDIA card for now.",
+    "items": [
+     {
+      "t": "check",
+      "k": "p_gpu",
+      "label": "Show it",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_gs",
+      "label": "Small raised label, ᵍᵖᵘ instead of GPU",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_go",
+      "label": "Use the card's own name instead of GPU",
+      "v": true
+     },
+     {
+      "t": "text",
+      "k": "p_gn",
+      "label": "Or call it",
+      "v": "",
+      "ph": "5080"
+     },
+     {
+      "t": "check",
+      "k": "p_temp",
+      "label": "Temperature",
+      "v": false
+     },
+     {
+      "t": "sel",
+      "k": "p_unit",
+      "label": "Temperature in",
+      "v": "Fahrenheit",
+      "opts": [
+       "Fahrenheit",
+       "Celsius",
+       "Both",
+       "Swap between both"
+      ]
+     },
+     {
+      "t": "check",
+      "k": "p_watt",
+      "label": "Power",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "p_fan",
+      "label": "Fan speed",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Graphics memory",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "p_vram",
+      "label": "Show it",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_vs",
+      "label": "Small raised label, ᵛʳᵃᵐ instead of VRAM",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_vr",
+      "label": "Round to whole numbers, 6 instead of 5.7",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "p_vt",
+      "label": "Show the total, 5.7/16 instead of 5.7",
+      "v": false
+     },
+     {
+      "t": "text",
+      "k": "p_vn",
+      "label": "Or call it",
+      "v": "",
+      "ph": "VRAM"
+     }
+    ]
+   },
+   {
+    "name": "Memory",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "p_ram",
+      "label": "Show it",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_rs",
+      "label": "Small raised label, ʳᵃᵐ instead of RAM",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "p_rr",
+      "label": "Round to whole numbers, 18 instead of 18.3",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "p_rt",
+      "label": "Show the total, 18.3/32 instead of 18.3",
+      "v": false
+     },
+     {
+      "t": "text",
+      "k": "p_rn",
+      "label": "Or call it",
+      "v": "",
+      "ph": "RAM"
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "pc"
+  ]
+ },
+ {
+  "id": "net",
+  "name": "Network",
+  "group": "Your PC",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "n_sm",
+      "label": "Small raised labels, ᵈᵒʷⁿ instead of down",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "n_ic",
+      "label": "Arrows instead of words, ↓ 240 instead of ᵈᵒʷⁿ 240",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Right now",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "n_dn",
+      "label": "Download speed",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "n_up",
+      "label": "Upload speed",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "n_use",
+      "label": "Download as a percent of your fastest so far",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Since the app started",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "n_max",
+      "label": "Fastest download",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "n_tot",
+      "label": "Total downloaded",
+      "v": false
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "net"
+  ]
+ },
+ {
+  "id": "time",
+  "name": "Time",
+  "group": "Your PC",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "t_sm",
+      "label": "Small raised labels, ᵉˢᵗ instead of est",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "Clock",
+    "help": "",
+    "items": [
+     {
+      "t": "text",
+      "k": "t_lab",
+      "label": "Words in front",
+      "v": "",
+      "ph": "my time"
+     },
+     {
+      "t": "check",
+      "k": "t_24",
+      "label": "Use 24-hour time",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "t_z",
+      "label": "Show the time zone",
+      "v": false
+     },
+     {
+      "t": "sel",
+      "k": "t_zone",
+      "label": "Which time",
+      "v": "My time",
+      "opts": [
+       "My time",
+       "Los Angeles",
+       "Denver",
+       "Chicago",
+       "New York",
+       "London",
+       "Paris",
+       "Tokyo",
+       "Sydney"
+      ]
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "time"
+  ]
+ },
+ {
+  "id": "weather",
+  "name": "Weather",
+  "group": "Your PC",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "x_sm",
+      "label": "Small raised labels, ᵐᵖʰ instead of mph",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "What to include",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "x_ic",
+      "label": "Weather icon",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "x_sky",
+      "label": "What the sky is doing",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "x_feel",
+      "label": "What it feels like",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "x_wind",
+      "label": "Wind",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "x_hum",
+      "label": "Humidity",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Numbers",
+    "help": "",
+    "items": [
+     {
+      "t": "sel",
+      "k": "x_unit",
+      "label": "Temperature in",
+      "v": "Fahrenheit",
+      "opts": [
+       "Fahrenheit",
+       "Celsius",
+       "Both"
+      ]
+     },
+     {
+      "t": "num",
+      "k": "x_min",
+      "label": "Minutes between checks",
+      "v": 10,
+      "min": 5,
+      "max": 180
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "weather"
+  ]
+ },
+ {
+  "id": "world",
+  "name": "VRChat radar",
+  "group": "VRChat and VR",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "r_sm",
+      "label": "Small raised labels, ʰᵉʳᵉ instead of here",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "About the room",
+    "help": "Read from the log VRChat keeps on this PC.",
+    "items": [
+     {
+      "t": "check",
+      "k": "r_n",
+      "label": "How many people are here",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "r_t",
+      "label": "Public, friends or group",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "r_reg",
+      "label": "Region",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "When something happens",
+    "help": "Takes over the line for a few seconds, then goes back. Everyone in the room can read it.",
+    "items": [
+     {
+      "t": "check",
+      "k": "r_j",
+      "label": "Someone joins",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "r_l",
+      "label": "Someone leaves",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "r_p",
+      "label": "I take a photo",
+      "v": false
+     },
+     {
+      "t": "num",
+      "k": "r_secs",
+      "label": "Seconds to show it",
+      "v": 8,
+      "min": 2,
+      "max": 60
+     }
+    ]
+   },
+   {
+    "name": "Your session",
+    "help": "Since VRChat was opened.",
+    "items": [
+     {
+      "t": "check",
+      "k": "r_s",
+      "label": "Worlds visited and people met",
+      "v": false
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "world"
+  ]
+ },
+ {
+  "id": "gear",
+  "name": "VR gear",
+  "group": "VRChat and VR",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "g_sm",
+      "label": "Small raised labels, ᶠᵖˢ instead of fps",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "VR performance",
+    "help": "Read from SteamVR.",
+    "items": [
+     {
+      "t": "check",
+      "k": "g_fps",
+      "label": "Frame rate",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "g_drop",
+      "label": "Dropped frames",
+      "v": false
+     },
+     {
+      "t": "check",
+      "k": "g_quiet",
+      "label": "Only show it when something is wrong",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Batteries",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "g_hmd",
+      "label": "Headset",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "g_con",
+      "label": "Controllers",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "g_trk",
+      "label": "Trackers",
+      "v": true
+     },
+     {
+      "t": "check",
+      "k": "g_lowonly",
+      "label": "Only show ones that are low",
+      "v": false
+     },
+     {
+      "t": "num",
+      "k": "g_low",
+      "label": "Low means below this percent",
+      "v": 20,
+      "min": 1,
+      "max": 99
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "fps",
+   "battery"
+  ]
+ },
+ {
+  "id": "sound",
+  "name": "Soundpad",
+  "group": "VRChat and VR",
+  "groups": [
+   {
+    "name": "Labels",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "k_sm",
+      "label": "Small raised labels, ᵖˡᵃʸᵉᵈ instead of played",
+      "v": true
+     }
+    ]
+   },
+   {
+    "name": "What the line says",
+    "help": "",
+    "items": [
+     {
+      "t": "text",
+      "k": "k_icon",
+      "label": "Icon",
+      "v": "🔊",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "k_words",
+      "label": "Words in front",
+      "v": "played",
+      "ph": ""
+     },
+     {
+      "t": "num",
+      "k": "k_secs",
+      "label": "Seconds to keep it up",
+      "v": 6,
+      "min": 1,
+      "max": 120
+     }
+    ]
+   }
+  ],
+  "feats": [
+   "sound"
+  ]
+ },
+ {
+  "id": "discord",
+  "name": "Discord",
+  "group": "Streaming and chat",
+  "groups": [],
+  "feats": [
+   "discord"
+  ],
+  "soon": true
+ },
+ {
+  "id": "twitch",
+  "name": "Twitch",
+  "group": "Streaming and chat",
+  "groups": [],
+  "feats": [
+   "twitch"
+  ],
+  "soon": true
+ },
+ {
+  "id": "tiktok",
+  "name": "TikTok",
+  "group": "Streaming and chat",
+  "groups": [],
+  "feats": [
+   "tiktok"
+  ],
+  "soon": true
+ },
+ {
+  "id": "voice",
+  "name": "Voicemod",
+  "group": "Streaming and chat",
+  "groups": [],
+  "feats": [
+   "voice"
+  ],
+  "soon": true
+ },
+ {
+  "id": "sys",
+  "name": "Phoenix VR",
+  "group": "App",
+  "groups": [
+   {
+    "name": "Starting up",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "z_vr",
+      "label": "Start with SteamVR",
+      "v": false
+     }
+    ]
+   },
+   {
+    "name": "Your settings",
+    "help": "",
+    "items": [
+     {
+      "t": "check",
+      "k": "z_bak",
+      "label": "Keep a daily backup of my settings",
+      "v": true
+     }
+    ]
+   }
+  ],
+  "feats": []
+ },
+ {
+  "id": "layouts",
+  "name": "",
+  "group": "",
+  "feats": [],
+  "hidden": true,
+  "groups": [
+   {
+    "name": "",
+    "help": "",
+    "items": [
+     {
+      "t": "text",
+      "k": "i_heart",
+      "label": "",
+      "v": "",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "i_app",
+      "label": "",
+      "v": "",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "i_pc",
+      "label": "",
+      "v": "",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "i_time",
+      "label": "",
+      "v": "🕐",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "i_weather",
+      "label": "",
+      "v": "",
+      "ph": ""
+     },
+     {
+      "t": "text",
+      "k": "i_net",
+      "label": "",
+      "v": "",
+      "ph": ""
+     },
+     {
+      "t": "check",
+      "k": "give",
+      "label": "",
+      "v": true
+     }
+    ]
+   }
+  ]
+ }
+]

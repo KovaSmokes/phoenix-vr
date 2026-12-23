@@ -1,0 +1,183 @@
+use crate::lines::{alone, away as away_line, everything, line, messages, Ctx};
+use crate::opts::Opts;
+use crate::live::Live;
+use crate::osc::{Arg, Osc};
+use crate::settings::{Settings, READY};
+use serde_json::{json, Value};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+#[cfg(windows)]
+use crate::hr::Cmd;
+pub struct Inner {
+    pub settings: Mutex<Settings>, pub live: Mutex<Live>, pub media: Mutex<Option<Sender<String>>>, pub osc: Osc,
+    #[cfg(windows)] pub hr: Mutex<Option<Sender<Cmd>>>,
+    pub dirty: Mutex<Option<Instant>>, pub refresh_ui: Mutex<bool>, pub poke: Mutex<u32>,
+}
+#[derive(Clone)]
+pub struct Shared(pub Arc<Inner>);
+impl std::ops::Deref for Shared { type Target = Inner; fn deref(&self) -> &Inner { &self.0 } }
+const SAY: Duration = Duration::from_secs(30);
+impl Shared {
+    pub fn new(settings: Settings) -> Shared {
+        Shared(Arc::new(Inner { settings: Mutex::new(settings), live: Mutex::new(Live::default()), media: Mutex::new(None), osc: Osc::new(), #[cfg(windows)] hr: Mutex::new(None), dirty: Mutex::new(None), refresh_ui: Mutex::new(true), poke: Mutex::new(0) }))
+    }
+    pub fn wants_lyrics(&self) -> bool { let s = self.settings.lock().unwrap(); let l = Opts(&s.opts).b("l_on"); s.features.iter().any(|f| f.id == "music" && f.on && (l || f.tpl.contains("{lyric}"))) }
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn remember_heart(&self, a: &str, n: &str) { { let mut s = self.settings.lock().unwrap(); s.heart.address = a.into(); s.heart.name = n.into(); s.save(); } *self.refresh_ui.lock().unwrap() = true; }
+    pub fn save_soon(&self) { *self.dirty.lock().unwrap() = Some(Instant::now()); }
+    #[cfg(windows)]
+    fn hr_cmd(&self, c: Cmd) { if let Some(t) = self.hr.lock().unwrap().as_ref() { let _ = t.send(c); } }
+    pub fn command(&self, text: &str) {
+        let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+        let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        match v["cmd"].as_str().unwrap_or("") {
+            "ready" => *self.refresh_ui.lock().unwrap() = true,
+            "settings" => {
+                match serde_json::from_value::<Settings>(v["settings"].clone()) {
+                    Ok(mut n) => {
+                        n.normalize();
+                        let mut c = self.settings.lock().unwrap();
+                        n.heart.address = c.heart.address.clone(); n.heart.name = c.heart.name.clone();
+                        let (start, wx, set) = (n.start_windows != c.start_windows, n.weather != c.weather, n.status.active != c.status.active);
+                        if start { crate::win::start_with_windows(n.start_windows); }
+                        *c = n;
+                        drop(c);
+                        if wx { self.live.lock().unwrap().wx = Default::default(); *self.poke.lock().unwrap() += 1; }
+                        if set { let mut l = self.live.lock().unwrap(); l.cur = 0; l.cur_at = Some(Instant::now()); }
+                        self.save_soon();
+                    }
+                    Err(e) => crate::log::write(&format!("settings not understood: {e}")),
+                }
+            }
+            "say" => { let t = s("text").trim().to_string(); self.live.lock().unwrap().say = if t.is_empty() { None } else { Some((crate::compose::clip(&t, 144), Instant::now())) }; }
+            "away" => self.live.lock().unwrap().away = v["on"].as_bool().unwrap_or(false),
+            "show" => { let mut l = self.live.lock().unwrap(); l.cur = v["i"].as_u64().unwrap_or(0) as usize; l.cur_at = Some(Instant::now()); }
+            "media" => { if let Some(t) = self.media.lock().unwrap().as_ref() { let _ = t.send(s("do")); } }
+            "mic" => self.toggle_mic(),
+            "town" => {
+                let (sh, q) = (self.clone(), s("name"));
+                { let mut l = self.live.lock().unwrap(); l.towns.clear(); l.town_msg = "Searching".into(); }
+                std::thread::spawn(move || {
+                    let r = crate::web::towns(&q);
+                    let mut l = sh.live.lock().unwrap();
+                    match r { Ok(t) if t.is_empty() => l.town_msg = format!("No town called “{q}”. Check the spelling."), Ok(t) => { l.towns = t; l.town_msg.clear(); } Err(e) => l.town_msg = format!("Could not search: {e}") }
+                });
+            }
+            "town_done" => { let mut l = self.live.lock().unwrap(); l.towns.clear(); l.town_msg.clear(); }
+            #[cfg(windows)]
+            "scan" => self.hr_cmd(Cmd::Scan),
+            #[cfg(windows)]
+            "stop_scan" => self.hr_cmd(Cmd::StopScan),
+            #[cfg(windows)]
+            "connect" => self.hr_cmd(Cmd::Connect(s("address"), s("name"))),
+            #[cfg(windows)]
+            "forget" => { self.hr_cmd(Cmd::Forget); self.remember_heart("", ""); }
+            #[cfg(windows)]
+            "logs" => { let _ = std::process::Command::new("explorer").arg(crate::log::dir()).spawn(); }
+            #[cfg(not(windows))]
+            "test_hr" => self.live.lock().unwrap().hr.push(v["bpm"].as_u64().unwrap_or(0) as u16, Instant::now(), crate::win::day()),
+            _ => {}
+        }
+    }
+    fn toggle_mic(&self) {
+        let (h, p) = { let s = self.settings.lock().unwrap(); (s.osc_host.clone(), s.osc_port) };
+        let sh = self.clone();
+        std::thread::spawn(move || { for v in [0, 1, 0] { sh.osc.send(&h, p, "/input/Voice", &[Arg::Int(v)]); std::thread::sleep(Duration::from_millis(80)); } });
+    }
+}
+pub struct Ticker { sent: String, sent_at: Option<Instant>, was_vr: bool, start: Instant, saved: Instant }
+impl Ticker {
+    pub fn new() -> Ticker { Ticker { sent: String::new(), sent_at: None, was_vr: false, start: Instant::now(), saved: Instant::now() } }
+    /// Works out the message, sends it when due, and returns what the window should show.
+    pub fn tick(&mut self, sh: &Shared) -> Value {
+        let now = Instant::now();
+        let s = sh.settings.lock().unwrap().clone();
+        let mut l = sh.live.lock().unwrap();
+        let pid = crate::win::foreground_pid();
+        if pid != std::process::id() {
+            if let Some(a) = crate::win::app_name(pid) {
+                l.app = a.clone(); l.title = crate::win::foreground_title();
+                if !l.seen_apps.contains(&a) { l.seen_apps.insert(0, a); l.seen_apps.truncate(40); }
+            }
+        }
+        l.idle = crate::win::idle_secs();
+        l.tick = self.start.elapsed().as_secs();
+        let o = Opts(&s.opts);
+        let vr = l.vr || s.force_vr;
+        if vr != self.was_vr { crate::log::write(if vr { "now in VR" } else { "now on desktop" }); self.was_vr = vr; }
+        if l.say.as_ref().map(|x| now.duration_since(x.1) > SAY).unwrap_or(false) { l.say = None; }
+        let m = messages(&s);
+        if s.status.cycle && (m.len() > 1 || (m.len() == 1 && s.status_icons.len() > 1)) {
+            let due = l.cur_at.map(|t| now.duration_since(t) >= Duration::from_secs(s.status.every as u64)).unwrap_or(true);
+            if due { if l.cur_at.is_some() { l.icon = l.icon.wrapping_add(1); l.cur = if o.b("s_rand") && m.len() > 1 { let n = self.start.elapsed().subsec_nanos() as usize / 1000 % (m.len() - 1); if n >= l.cur % m.len() { n + 1 } else { n } } else { (l.cur + 1) % m.len() }; } l.cur_at = Some(now); }
+        }
+        // In VR nobody touches the mouse, so the headset itself says whether someone is there.
+        let quiet = if vr { if o.b("a_vr") { l.vr_idle.unwrap_or(0).min(l.idle) } else { 0 } } else { l.idle };
+        let auto = o.b("a_on") && quiet as f64 >= o.n("a_sec").max(10.0);
+        let away = l.away || auto;
+        if !away { l.away_since = None; } else if l.away_since.is_none() { l.away_since = Some(now - Duration::from_secs(if l.away { 0 } else { quiet.min(self.start.elapsed().as_secs()) })); }
+        let clip = if s.features.iter().any(|f| f.id == "sound" && f.on) { crate::win::soundpad().unwrap_or_default() } else { String::new() };
+        if clip != l.sound_was { if !clip.is_empty() { l.sound = Some((clip.clone(), now)); } l.sound_was = clip; } else if !clip.is_empty() { if let Some(x) = &mut l.sound { x.1 = now; } }
+        let mut notes = serde_json::Map::new();
+        { let c = Ctx { s: &s, l: &l, now, vr, short: false, song: 0, tight: 0 }; for f in s.features.iter().filter(|f| READY.contains(&f.id.as_str())) { if let Some(t) = line(f, &c) { notes.insert(f.id.clone(), json!(t)); } } }
+        let b = if away { alone(&s, "away", away_line(&Ctx { s: &s, l: &l, now, vr, short: false, song: 0, tight: 0 }, l.away_since.map(|t| now.duration_since(t).as_secs()).unwrap_or(0))) }
+            else if let Some(x) = &l.say { alone(&s, "say", x.0.clone()) } else { everything(&s, &l, now, vr) };
+        // VRChat ignores messages that come too fast, and fades ones that are not repeated.
+        let gap = self.sent_at.map(|t| now.duration_since(t)).unwrap_or(Duration::from_secs(99));
+        let want = if s.sending { b.text.clone() } else { String::new() };
+        if (want != self.sent && gap >= Duration::from_millis(1600)) || (!want.is_empty() && gap >= Duration::from_secs(10)) {
+            sh.osc.send(&s.osc_host, s.osc_port, "/chatbox/input", &[Arg::Str(&want), Arg::Bool(true), Arg::Bool(false)]);
+            self.sent = want; self.sent_at = Some(now); l.hr.beat = !l.hr.beat;
+        }
+        {
+            let mut d = sh.dirty.lock().unwrap();
+            if d.map(|t| t.elapsed() > Duration::from_millis(700)).unwrap_or(false) { *d = None; sh.settings.lock().unwrap().save(); }
+        }
+        if self.saved.elapsed() > Duration::from_secs(60) && l.hr.count > 0 { self.saved = Instant::now(); save_hearts(&l.hr.days); }
+        let first = std::mem::take(&mut *sh.refresh_ui.lock().unwrap());
+        let h = &l.hr;
+        let fresh = h.fresh(now, o.n("h_gone"));
+        let mut found = h.found.clone();
+        found.sort_by(|a, b| b.hr.cmp(&a.hr).then(b.signal.cmp(&a.signal)));
+        found.truncate(20);
+        let o_json = json!({
+            "vr": vr, "vrchat": l.vrchat, "other": l.other, "away": away, "awayAuto": auto && !l.away, "say": l.say.as_ref().map(|x| x.0.clone()), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
+            "parts": b.parts.iter().map(|(i, t)| json!({"id": i, "text": t, "n": crate::compose::len(t)})).collect::<Vec<_>>(), "count": crate::compose::len(&b.text), "dropped": b.dropped, "notes": notes,
+            "hr": { "state": h.state, "msg": h.msg, "found": found, "battery": h.battery, "bpm": if fresh { h.bpm(now, o.b("h_smooth"), o.n("h_fix")) } else { None }, "min": h.min, "max": h.max, "avg": h.avg(), "graph": h.graph(now) },
+            "media": { "title": l.media.title, "artist": l.media.artist, "playing": l.media.playing, "lyrics": l.media.lyric_note, "has": !l.media.lyrics.is_empty() },
+            "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": env!("CARGO_PKG_VERSION"),
+        });
+        let mut o = o_json;
+        if first { o["schema"] = serde_json::from_str(crate::opts::SCHEMA).unwrap_or_default(); o["settings"] = serde_json::to_value(&s).unwrap_or_default(); }
+        o
+    }
+}
+type Days = std::collections::BTreeMap<i64, (u64, u64, u16, u16)>;
+pub fn save_hearts(d: &Days) { if let Ok(t) = serde_json::to_string(d) { let _ = std::fs::write(crate::log::dir().join("heart.json"), t); } }
+pub fn load_hearts() -> Days { std::fs::read_to_string(crate::log::dir().join("heart.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
+pub fn weather_loop(sh: Shared) {
+    let (mut seen, mut next) = (0, Instant::now());
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let p = *sh.poke.lock().unwrap();
+        let (on, w, every) = { let s = sh.settings.lock().unwrap(); (s.features.iter().any(|f| f.id == "weather" && f.on), s.weather.clone(), (Opts(&s.opts).n("x_min").max(5.0) * 60.0) as u64) };
+        if p != seen { seen = p; next = Instant::now(); }
+        if !on || w.label.is_empty() || Instant::now() < next { continue; }
+        let r = crate::web::weather(&w);
+        next = Instant::now() + Duration::from_secs(if r.is_ok() { every } else { 60 });
+        let mut l = sh.live.lock().unwrap();
+        match r { Ok(x) => l.wx = x, Err(e) => { crate::log::write(&format!("weather: {e}")); l.wx.err = format!("Weather: {e}"); } }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn old_settings() {
+        let mut s: Settings = serde_json::from_str(r#"{"features":[{"id":"time","on":true,"tpl":"{time} {zone}"},{"id":"junk"},{"id":"twitch","on":true},{"id":"weather","tpl":"{temp} {sky} {humidity}"},{"id":"app","tpl":"using {app}"},{"id":"music","tpl":"♪ {song} by {artist}","flags":["change"]}],"private_apps":["Discord"],"away":{"auto_min":0},"extra":1}"#).unwrap(); s.normalize();
+        let o = crate::opts::Opts(&s.opts);
+        assert_eq!(s.features.len(), 17); assert_eq!(s.features[0].id, "time"); assert!(!s.features[1].on); assert!(o.b("t_z") && o.b("x_hum") && o.b("m_brief") && !o.b("l_on") && !o.b("a_on"));
+        assert_eq!(s.features.iter().find(|f| f.id == "app").unwrap().tpl, "using {app}"); assert!(s.features.iter().filter(|f| f.id != "app").all(|f| f.tpl.is_empty())); assert!(s.apps[0].private);
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap(); assert_eq!(again.version, 2);
+    }
+}

@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phoenix VR: the free MagicChatbox alternative for VRChat</title><meta name="description" content="Phoenix VR is a free MagicChatbox alternative for Windows that puts your status, heart rate, music with synced lyrics, PC stats and more in your VRChat chatbox.">
+<meta property="og:title" content="Phoenix VR: the free MagicChatbox alternative for VRChat"><meta property="og:description" content="Free heart rate (beta), synced lyrics, PC stats, layouts and themes for your VRChat chatbox."><meta property="og:image" content="media/trailer.jpg"><link rel="icon" href="icon.png">
+<style>
+@font-face{font-family:Geist;src:url(fonts/geist-400.woff2) format("woff2");font-weight:400;font-display:swap}@font-face{font-family:Geist;src:url(fonts/geist-500.woff2) format("woff2");font-weight:500;font-display:swap}@font-face{font-family:Geist;src:url(fonts/geist-700.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{color-scheme:dark;--bg:#0c0a0c;--ink:#f6f2f0;--dim:#b9aeab;--line:#2b2427;--ember:#ff8a5c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.6 Geist,"Segoe UI",sans-serif;overflow-x:hidden}
+h1,h2,h3,p{margin:0}a{color:var(--ember)}:focus-visible{outline:2px solid var(--ember);outline-offset:4px;border-radius:4px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 32px}
+.hero{position:relative;min-height:min(94vh,900px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px;align-items:center;isolation:isolate}
+#embers{-webkit-mask:linear-gradient(#000 80%,transparent);mask:linear-gradient(#000 80%,transparent);position:absolute;z-index:-1;left:50%;top:0;width:100vw;height:100%;transform:translateX(-50%)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:19px;margin-bottom:44px}.brand img{width:34px;height:34px}
+h1{font-size:clamp(54px,8.2vw,112px);line-height:.93;font-weight:700;letter-spacing:-.055em}h1 span{color:var(--ember)}
+.lead{margin-top:28px;font-size:clamp(19px,1.9vw,22px);line-height:1.5;color:var(--dim);max-width:36ch}.lead b{color:var(--ink);font-weight:500}
+.get{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}.get a{padding:15px 26px;border-radius:12px;text-decoration:none;font-weight:700;font-size:18px;color:var(--ink);background:#241d20}.get a.main{background:var(--ember);color:#1d0d06}.get a:hover{filter:brightness(1.1)}
+.beta{font:700 15px/28px Geist,sans-serif;letter-spacing:0;font-style:normal;background:var(--ember);color:#1d0d06;border-radius:8px;padding:0 10px;display:inline-block;vertical-align:middle}
+#rel{margin-top:16px;font-size:15px;color:var(--dim);min-height:24px}
+.over{display:flex;flex-direction:column;align-items:center;align-self:end}
+.bubble{width:100%;max-width:460px;background:rgba(18,19,24,.9);border-radius:28px;padding:22px 18px;text-align:center;font-size:clamp(17px,1.75vw,23px);line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,.5)}.bubble div{height:1.5em;overflow:hidden;white-space:nowrap;transition:height .35s,opacity .35s}.bubble div.off{height:0;opacity:0}
+.over svg{width:min(330px,70%);display:block;margin-top:14px}
+.trailer{padding:40px 0}.trailer video{display:block;width:100%;aspect-ratio:16/9;border-radius:18px;background:#000;box-shadow:0 0 0 1px var(--line),0 40px 140px rgba(255,120,70,.16)}.trailer p{margin-top:16px;color:var(--dim);font-size:15px;text-align:center}
+.features{padding:84px 0 24px;display:grid;gap:120px}
+.feature{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:56px;align-items:center}.feature:nth-child(even){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.feature:nth-child(even) .media{order:2}
+.media{border-radius:16px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line)}.media video{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.feature h2,.start h2{font-size:clamp(34px,4vw,50px);line-height:1.02;font-weight:700;letter-spacing:-.045em}.feature p{margin-top:18px;color:var(--dim);max-width:42ch}.feature b{color:var(--ink);font-weight:500}.feature .where{font-size:15px;color:var(--ink);margin-top:14px}
+.start{margin-top:130px;padding:64px 0 24px;border-top:1px solid var(--line)}.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 64px;margin-top:40px}.how h3{font-size:21px;font-weight:700;letter-spacing:-.02em;margin-bottom:10px}.how ol,.how ul{margin:0;padding-left:22px;color:var(--dim)}.how li{margin:8px 0}.how b{color:var(--ink);font-weight:500}.how p{color:var(--dim)}
+footer{margin-top:72px;padding:24px 0 56px;border-top:1px solid var(--line);color:var(--dim);font-size:15px}
+@media(max-width:860px){.wrap{padding:0 20px}.hero{grid-template-columns:minmax(0,1fr);padding-top:40px;gap:40px}.brand{margin-bottom:28px}.feature,.feature:nth-child(even){grid-template-columns:minmax(0,1fr);gap:24px}.feature:nth-child(even) .media{order:0}.features{gap:76px;padding-top:56px}.how{grid-template-columns:minmax(0,1fr)}.start{margin-top:84px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bubble div{transition:none}}
+</style></head><body>
+<header class="hero wrap"><canvas id="embers" aria-hidden="true"></canvas><div>
+  <div class="brand"><img src="logo.png" alt="">Phoenix VR</div>
+  <h1>Your chatbox. <span>Reborn.</span></h1>
+  <p class="lead">Status, heart rate, music with synced lyrics, PC stats and more, live over your head in VRChat. <b>The free MagicChatbox alternative.</b></p>
+  <div class="get"><a class="main" id="dl" href="https://github.com">Download for Windows</a><a href="#trailer">Watch the trailer</a></div>
+  <p id="rel" aria-live="polite"></p>
+</div><div class="over" role="img" aria-label="A VRChat avatar with a chatbox showing a status, heart rate, music, PC stats and the time"><div class="bubble" id="bubble"><div>💬 Come say hi~</div><div class="off">♥ 88 ᵇᵖᵐ</div><div class="off">On desktop ⁱⁿ 'VRChat'</div><div class="off">🎵 Night Drive ᵇʸ Sample Artist</div><div class="off">ᶜᵖᵘ 31% ¦ ᵍᵖᵘ 48% ¦ ʳᵃᵐ 18.3ᵍᵇ</div><div class="off">🕐 9:41 PM</div></div>
+<svg viewBox="0 0 380 330" aria-hidden="true"><defs><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset=".5" stop-color="#ff94b8"/><stop offset="1" stop-color="#c9b8ff"/></linearGradient></defs><g fill="#120d12" stroke="url(#r)" stroke-width="3" stroke-linejoin="round"><path d="M22 332c4-62 42-86 112-96h112c70 10 108 34 112 96z"/><path d="M160 200h60v46q-30 26-60 0z"/><path d="M190 60c44 0 70 30 70 72 0 50-34 86-70 86s-70-36-70-86c0-42 26-72 70-72z"/><path d="M112 150c-12-40-4-84 34-104 10-6 22-10 34-12l-8-22 26 18 14-20 8 24 24-10-6 22c30 18 42 58 30 104-8-26-16-40-30-50-6 10-16 16-26 18 2-6 2-12 0-18-18 18-46 22-68 16-14 8-24 16-32 34z"/></g></svg></div></header>
+
+<main class="wrap">
+<section class="trailer" id="trailer" aria-label="Trailer"><video src="media/trailer.mp4" poster="media/trailer.jpg" controls muted playsinline loop preload="metadata" aria-label="Phoenix VR trailer: the chatbox filling up, features, free heart rate, synced lyrics, layouts and themes"></video><p>The one minute tour, filmed with sample data. Turn the sound on.</p></section>
+<div class="features">
+  <section class="feature"><div class="media"><video src="media/chatbox.mp4" poster="media/chatbox.jpg" muted playsinline loop preload="none" aria-label="Turning on heart rate, PC stats and weather, with the chatbox preview filling up"></video></div>
+    <div><h2>Your whole life, one glance.</h2><p>Status messages, the app you have open, music, PC stats, the weather, the time, your network and what is playing on Soundpad. Each one is <b>one switch</b>, and the preview shows exactly what VRChat will get.</p><p class="where">Features page. It keeps itself inside VRChat’s 144 characters.</p></div></section>
+  <section class="feature"><div class="media"><video src="media/heart.mp4" poster="media/heart.jpg" muted playsinline loop preload="none" aria-label="The Heart rate page switching between Whoop, Fitbit Air, Apple Watch and Wear OS, with a live graph"></video></div>
+    <div><h2>Heart rate. Free. <em class="beta">Beta</em></h2><p>Pick your device, follow the steps, and your pulse is in your chatbox. It reads the standard Bluetooth heart rate signal, so there’s <b>no account and no subscription</b>.</p><p class="where">Whoop, Fitbit Air, Apple Watch, Wear OS and chest straps. Some watches need a free sharing app. It’s still being tested, so some devices may not connect yet.</p></div></section>
+  <section class="feature"><div class="media"><video src="media/lyrics.mp4" poster="media/lyrics.jpg" muted playsinline loop preload="none" aria-label="A VRChat style chatbox where the lyric line changes with the song"></video></div>
+    <div><h2>Lyrics, right on time.</h2><p>Whatever is playing on your PC shows up with the line being sung. Long lines arrive in parts, so nothing else gets pushed out.</p><p class="where">Lyrics come from LRCLIB, or from your own .lrc files.</p></div></section>
+  <section class="feature"><div class="media"><video src="media/layouts.mp4" poster="media/layouts.jpg" muted playsinline loop preload="none" aria-label="Clicking through Starlight, Phoenix, Sweetheart, Moonlit, Club lights, Royal and Sparkle"></video></div>
+    <div><h2>Dress it up.</h2><p>Twelve ready-made layouts, from fire to hearts to starlight. Or make your own: a line on top, a line below, and anything you like at the sides.</p><p class="where">Your own icons too. It warns you about symbols VRChat can’t draw.</p></div></section>
+  <section class="feature"><div class="media"><video src="media/themes.mp4" poster="media/themes.jpg" muted playsinline loop preload="none" aria-label="The whole app changing colors through seven themes"></video></div>
+    <div><h2>Make the app yours.</h2><p>Eleven themes, or pick four colors and the whole window follows. Name it, save it, make another.</p><p class="where">Themes page.</p></div></section>
+  <section class="feature"><div class="media"><video src="media/pcstats.mp4" poster="media/pcstats.jpg" muted playsinline loop preload="none" aria-label="Switching the processor label between raised letters, normal letters and plain CPU"></video></div>
+    <div><h2>Your specs, your words.</h2><p>Small raised letters or normal ones, the chip’s real name or your nickname for it, rounded or exact, words or icons. <b>Every reading has its own switches.</b></p><p class="where">Processor, graphics card, graphics memory and memory.</p></div></section>
+  <section class="feature"><div class="media"><video src="media/away.mp4" poster="media/away.jpg" muted playsinline loop preload="none" aria-label="Pressing Go AFK, the chatbox changing to an away message, then coming back"></video></div>
+    <div><h2>Gone? It says so.</h2><p>Press Go AFK, or let it notice by itself. Your away message takes over, with how long you’ve been gone, and everything comes back when you do.</p><p class="where">Quick controls, always on the right.</p></div></section>
+</div>
+<section class="start" id="start"><h2>Get started.</h2><div class="how">
+  <section><h3>Install</h3><ol><li>Download <b>PhoenixVR.zip</b>, unzip the whole folder and keep the files together.</li><li>Open <b>PhoenixVR.exe</b>. Windows may say it protected your PC, because the app is new and not signed with a paid certificate. Check that you downloaded it from this page, then choose <b>More info</b> and <b>Run anyway</b>.</li><li>In VRChat, open the action menu, then Options, OSC, and turn on <b>Enabled</b>.</li></ol></section>
+  <section><h3>Updating</h3><p>Close Phoenix VR and unzip the new version over the old folder. Your messages, layouts, themes and settings are kept.</p></section>
+  <section><h3>What goes online</h3><ul><li>Weather sends your town to open-meteo.com.</li><li>Lyrics sends the song and artist to lrclib.net. Turn off Lyrics to stop it.</li><li>Nothing else leaves your PC, apart from the text shown in VRChat.</li></ul></section>
+  <section><h3>Good to know</h3><ul><li>For Windows 10 and 11. It uses Microsoft Edge WebView2, which Windows 11 already has.</li><li>Close other chatbox apps first, or the two will keep replacing each other.</li><li>Heart rate needs Bluetooth on your PC. Graphics card readings need an NVIDIA card for now.</li></ul></section>
+</div></section>
+<footer>Phoenix VR is not made by or connected to VRChat or MagicChatbox. <a id="src" href="https://github.com">Source code</a></footer>
+</main>
+<script>
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches,$=i=>document.getElementById(i);
+// The chatbox in the hero fills up line by line.
+const rows=[...$("bubble").children];let bpm=88;rows.forEach((r,i)=>setTimeout(()=>r.classList.remove("off"),still?0:500+i*650));
+if(!still)setInterval(()=>{bpm=Math.max(78,Math.min(104,bpm+Math.round(Math.random()*6-3)));rows[1].textContent=`${bpm%2?"♡":"♥"} ${bpm} ᵇᵖᵐ`;rows[4].textContent=`ᶜᵖᵘ ${27+Math.round(Math.random()*9)}% ¦ ᵍᵖᵘ ${44+Math.round(Math.random()*9)}% ¦ ʳᵃᵐ 18.3ᵍᵇ`},1600);
+// Embers rise behind it, only while they can be seen.
+const c=$("embers"),g=c.getContext("2d"),rnd=i=>{const x=Math.sin(i*127.1+11.7)*43758.5453;return x-Math.floor(x)};let on=true,W=0,H=0;const size=()=>{W=c.width=c.clientWidth;H=c.height=c.clientHeight};size();addEventListener("resize",()=>{size();if(still)draw(4e3)});
+function draw(ms){const T=ms/1e3;g.globalCompositeOperation="source-over";g.clearRect(0,0,W,H);let r=g.createRadialGradient(W*.7,H*1.1,40,W*.7,H*1.1,H);r.addColorStop(0,"rgba(255,120,70,.26)");r.addColorStop(.5,"rgba(190,70,110,.10)");r.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=r;g.fillRect(0,0,W,H);g.globalCompositeOperation="lighter";
+for(let i=0;i<70;i++){const p=(T/(6+7*rnd(i))+rnd(i+300))%1,x=W*rnd(i+600)+40*Math.sin(T*.6*(.4+rnd(i+900))+i),y=H*1.03-H*1.1*p,s=1+2.4*rnd(i+50)**3,a=Math.sin(Math.PI*p)*(.3+.6*rnd(i+80)),q=g.createRadialGradient(x,y,0,x,y,s*5),k=rnd(i+20)>.75?"255,148,184":"255,150,90";q.addColorStop(0,`rgba(255,235,215,${a})`);q.addColorStop(.22,`rgba(${k},${a*.7})`);q.addColorStop(1,`rgba(${k},0)`);g.fillStyle=q;g.fillRect(x-s*5,y-s*5,s*10,s*10)}}
+const loop=t=>{if(on)draw(t);requestAnimationFrame(loop)};still?draw(4e3):requestAnimationFrame(loop);
+if("IntersectionObserver" in window){new IntersectionObserver(e=>{on=e[0].isIntersecting}).observe(c);
+ // Videos play while they are on screen, unless the visitor prefers less motion.
+ if(!still){const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){v.preload="auto";v.play().catch(()=>{})}else v.pause()}),{threshold:.35});document.querySelectorAll("video").forEach(v=>io.observe(v))}}
+if(still)document.querySelectorAll(".media video").forEach(v=>{v.controls=true});
+const owner=location.hostname.split(".")[0],repo=location.pathname.split("/")[1]||"phoenix-vr",home=`https://github.com/${owner}/${repo}`;
+if(location.hostname.endsWith(".github.io")){$("dl").href=home+"/releases/latest/download/PhoenixVR.zip";$("src").href=home;
+ fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`).then(r=>r.ok?r.json():Promise.reject()).then(r=>{$("rel").textContent=`Version ${r.tag_name.replace(/^v/,"")}, released ${new Date(r.published_at).toLocaleDateString([],{dateStyle:"long"})}`}).catch(()=>{$("rel").textContent="The first version is still being built. Check back in a few minutes."})}
+</script></body></html>

@@ -1,0 +1,145 @@
+use serde::{Deserialize, Serialize};
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Feature { pub id: String, pub on: bool, pub vr: bool, pub desk: bool, pub hidden: bool, pub tpl: String, pub flags: Vec<String> }
+impl Default for Feature { fn default() -> Self { Feature { id: String::new(), on: false, vr: true, desk: true, hidden: false, tpl: String::new(), flags: vec![] } } }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Heart { pub kind: String, pub address: String, pub name: String, pub low: u16, pub high: u16, pub t_rest: String, pub t_act: String, pub t_high: String, pub hide: bool, pub arrow: bool, pub smooth: bool, pub avg: bool }
+impl Default for Heart { fn default() -> Self { Heart { kind: "whoop".into(), address: String::new(), name: String::new(), low: 70, high: 130, t_rest: "♥ {bpm} chillin".into(), t_act: "♥ {bpm} bpm".into(), t_high: "♥ {bpm} send help".into(), hide: true, arrow: true, smooth: true, avg: false } } }
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct StatusSet { pub name: String, pub messages: Vec<String> }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Status { pub sets: Vec<StatusSet>, pub active: String, pub cycle: bool, pub every: u32 }
+impl Default for Status { fn default() -> Self { Status { sets: vec![StatusSet { name: "Main".into(), messages: vec!["Come say hi~".into(), "Just vibing~".into(), "Good company only~".into()] }], active: String::new(), cycle: true, every: 5 } } }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Away { pub messages: Vec<String>, pub msg: String, pub auto_min: u32 }
+impl Default for Away { fn default() -> Self { Away { messages: vec!["AFK, back soon".into(), "brb, grabbing a snack".into(), "asleep in VR".into()], msg: "AFK, back soon".into(), auto_min: 5 } } }
+#[derive(Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(default)]
+pub struct Weather { pub label: String, pub lat: f64, pub lon: f64, pub metric: bool }
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct AppRule { pub name: String, pub title: bool, pub private: bool, pub alias: String }
+/// Decoration around the chatbox: a line above, a line below, and something either side of every line.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Layout { pub id: String, pub name: String, pub top: String, pub bot: String, pub l: String, pub r: String }
+/// The app's own colors. The window works out every other shade from these four.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Theme { pub id: String, pub name: String, pub bg: String, pub panel: String, pub text: String, pub accent: String }
+impl Default for Theme { fn default() -> Self { Theme { id: "graphite".into(), name: "Graphite".into(), bg: "#17181b".into(), panel: "#1d1e22".into(), text: "#ededf0".into(), accent: "#c9b8ff".into() } } }
+impl Theme {
+    fn ok(&self) -> bool { [&self.bg, &self.panel, &self.text, &self.accent].iter().all(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())) }
+    pub fn back(&self) -> (u8, u8, u8, u8) { let n = u32::from_str_radix(self.bg.get(1..).unwrap_or(""), 16).unwrap_or(0x17181b); ((n >> 16) as u8, (n >> 8) as u8, n as u8, 255) }
+}
+fn one() -> u32 { 1 }
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    #[serde(default = "one")] pub version: u32, pub opts: serde_json::Map<String, serde_json::Value>, pub apps: Vec<AppRule>, pub layout: Layout, pub my_layouts: Vec<Layout>, pub status_icons: Vec<String>, pub theme: Theme, pub my_themes: Vec<Theme>, pub mono_icons: bool,
+    pub sending: bool, pub sep: String, pub scene: String, pub features: Vec<Feature>, pub heart: Heart, pub status: Status, pub away: Away, pub weather: Weather,
+    pub time24: bool, pub private_apps: Vec<String>, pub close_to_tray: bool, pub start_windows: bool, pub force_vr: bool, pub osc_host: String, pub osc_port: u16,
+}
+pub fn default_features() -> Vec<Feature> {
+    let f = |id: &str, on: bool, vr: bool, desk: bool, tpl: &str| Feature { id: id.into(), on, vr, desk, hidden: false, tpl: tpl.into(), flags: vec![] };
+    vec![
+        f("status", true, true, true, ""), f("heart", true, true, true, ""), f("app", true, true, true, ""), f("music", true, true, true, ""),
+        f("spotify", false, true, true, ""), f("pc", true, true, true, ""), f("time", true, true, false, ""), f("weather", false, true, true, ""),
+        f("world", false, true, true, ""), f("fps", false, true, true, ""), f("battery", false, true, true, ""), f("net", false, false, true, ""),
+        f("discord", false, true, true, ""), f("twitch", false, true, true, ""), f("tiktok", false, true, true, ""), f("sound", false, true, true, ""), f("voice", false, true, true, ""),
+    ]
+}
+/// Features that work in this build. The rest are shown as coming later.
+pub const READY: [&str; 12] = ["status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound"];
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { version: 2, opts: Default::default(), apps: vec![], layout: Layout { id: "plain".into(), name: "Plain".into(), ..Default::default() }, my_layouts: vec![], status_icons: vec!["💬".into()], theme: Theme::default(), my_themes: vec![], mono_icons: false, sending: true, sep: "\n".into(), scene: "hang".into(), features: default_features(), heart: Heart::default(), status: Status::default(), away: Away::default(), weather: Weather::default(),
+            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, osc_host: "127.0.0.1".into(), osc_port: 9000 }
+    }
+}
+impl Settings {
+    /// Carries choices made in test build 1 over to the Options page.
+    fn upgrade(&mut self) {
+        if self.version >= 2 { return; }
+        self.version = 2;
+        let mut put = |k: &str, v: serde_json::Value| { self.opts.insert(k.into(), v); };
+        for f in &mut self.features {
+            let has = |x: &str| f.tpl.contains(x);
+            let plain = |words: &str| { let mut t = f.tpl.clone(); while let (Some(a), Some(b)) = (t.find('{'), t.find('}')) { if b < a { break; } t.replace_range(a..=b, ""); } t.split_whitespace().collect::<Vec<_>>().join(" ") == words };
+            let same = match f.id.as_str() {
+                "status" | "heart" => true,
+                "app" => plain("in"),
+                "music" => { if !has("{lyric}") { put("l_on", false.into()); } if f.flags.iter().any(|x| x == "change") { put("m_brief", true.into()); } plain("♪ by") }
+                "pc" => { for (t, k) in [("{cpu}", "p_cpu"), ("{gpu}", "p_gpu"), ("{gpu temp}", "p_temp")] { put(k, has(t).into()); } plain("") }
+                "time" => { put("t_z", has("{zone}").into()); plain("") }
+                "weather" => { for (t, k) in [("{sky}", "x_sky"), ("{feels like}", "x_feel"), ("{wind}", "x_wind"), ("{humidity}", "x_hum")] { put(k, has(t).into()); } plain("") }
+                "net" => { put("n_dn", has("{down}").into()); put("n_up", has("{up}").into()); plain("↓ ↑") }
+                _ => true,
+            };
+            if f.id == "app" { f.vr = true; }
+            if same { f.tpl.clear(); }
+            f.flags.clear();
+        }
+        if self.time24 { put("t_24", true.into()); }
+        if self.weather.metric { put("x_unit", "Celsius".into()); }
+        put("a_on", (self.away.auto_min > 0).into());
+        put("a_sec", (self.away.auto_min.clamp(1, 120) * 60).into());
+        for (k, v) in [("h_hide", self.heart.hide), ("h_arr", self.heart.arrow), ("h_smooth", self.heart.smooth), ("h_avg", self.heart.avg)] { put(k, v.into()); }
+        for a in self.private_apps.drain(..) { self.apps.push(AppRule { name: a, private: true, ..Default::default() }); }
+    }
+    pub fn normalize(&mut self) {
+        self.upgrade();
+        if !self.theme.ok() { self.theme = Theme::default(); }
+        self.my_themes.retain(|t| t.ok());
+        // Up to 0.2.2 the status had a single icon, kept with the options.
+        if let Some(serde_json::Value::String(i)) = self.opts.remove("s_icon") { self.status_icons = if i.trim().is_empty() { vec![] } else { vec![i] }; }
+        // Up to 0.2.7 rounding and totals were one switch for both kinds of memory.
+        for (old, new) in [("p_round", ["p_vr", "p_rr"]), ("p_tot", ["p_vt", "p_rt"])] { if let Some(v) = self.opts.remove(old) { for k in new { self.opts.entry(k).or_insert(v.clone()); } } }
+        self.status_icons.retain(|i| !i.trim().is_empty());
+        // Up to 0.2.3 four ready-made layouts used symbols VRChat can't draw.
+        for (id, was, line, l, r) in [("moon", '☾', "🌙･☆･🌙", "☆ ", " ☆"), ("neon", '▬', "■□■□■□■", "♫ ", " ♫"), ("royal", '♛', "👑══════👑", "", ""), ("spark", '✧', "✨･ﾟ･☆･ﾟ･✨", "", "")] {
+            if self.layout.id == id && self.layout.top.contains(was) { self.layout = Layout { id: id.into(), name: self.layout.name.clone(), top: line.into(), bot: line.into(), l: l.into(), r: r.into() }; }
+        }
+        // Slightly shorter decorations since 0.2.5, so more of the wording fits.
+        for (id, was, top, bot) in [("moon", "🌙･･☆･･🌙", "🌙･☆･🌙", "🌙･☆･🌙"), ("hearts", "♡･･･♥･･･♡", "♡･･♥･･♡", "♡･･♥･･♡"), ("box", "╭────────────╮", "╭────────╮", "╰────────╯")] {
+            if self.layout.id == id && self.layout.top == was { self.layout.top = top.into(); self.layout.bot = bot.into(); }
+        }
+        for t in [&mut self.layout.top, &mut self.layout.bot, &mut self.layout.l, &mut self.layout.r] { *t = crate::compose::clip(&t.replace(['\r', '\n'], ""), 60); }
+        let defs = default_features();
+        self.features.retain(|f| defs.iter().any(|d| d.id == f.id));
+        let mut seen = std::collections::HashSet::new();
+        self.features.retain(|f| seen.insert(f.id.clone()));
+        for d in defs { if !self.features.iter().any(|f| f.id == d.id) { self.features.push(d); } }
+        for f in &mut self.features { if !READY.contains(&f.id.as_str()) { f.on = false; } }
+        self.status.every = self.status.every.max(2);
+        if self.status.sets.is_empty() { self.status.sets.push(StatusSet { name: "Main".into(), messages: vec![] }); }
+        if self.osc_port == 0 { self.osc_port = 9000; }
+        if self.heart.high <= self.heart.low { self.heart.high = self.heart.low + 1; }
+    }
+    pub fn load() -> Settings {
+        let p = crate::log::dir().join("settings.json");
+        let mut s = match std::fs::read_to_string(&p) {
+            Ok(t) => serde_json::from_str(&t).unwrap_or_else(|e| { crate::log::write(&format!("settings unreadable, starting fresh: {e}")); let _ = std::fs::rename(&p, crate::log::dir().join("settings-broken.json")); Settings::default() }),
+            Err(_) => Settings::default(),
+        };
+        s.normalize();
+        s
+    }
+    pub fn save(&self) {
+        let d = crate::log::dir();
+        if crate::opts::Opts(&self.opts).b("z_bak") {
+            let b = d.join("settings-backup.json");
+            let old = std::fs::metadata(&b).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() > 86400).unwrap_or(true);
+            if old { let _ = std::fs::copy(d.join("settings.json"), b); }
+        }
+        let tmp = d.join("settings.tmp");
+        if let Ok(t) = serde_json::to_string_pretty(self) {
+            if let Err(e) = std::fs::write(&tmp, t).and_then(|_| std::fs::rename(&tmp, d.join("settings.json"))) { crate::log::write(&format!("could not save settings: {e}")); }
+        }
+    }
+}

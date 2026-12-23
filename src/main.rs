@@ -1,0 +1,38 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+mod compose; mod engine; mod lines; mod opts; mod radar; mod live; mod log; mod osc; mod settings; mod stats; mod web; mod win;
+#[cfg(windows)] mod hr;
+#[cfg(windows)] mod media;
+#[cfg(windows)] mod vr;
+#[cfg(windows)] mod window;
+use engine::{Shared, Ticker};
+fn start() -> Shared {
+    let sh = Shared::new(settings::Settings::load());
+    { let mut l = sh.live.lock().unwrap(); l.hr.days = engine::load_hearts(); l.hr.today = win::day(); }
+    let a = sh.clone(); std::thread::spawn(move || stats::run(a));
+    let a = sh.clone(); std::thread::spawn(move || engine::weather_loop(a));
+    let a = sh.clone(); std::thread::spawn(move || radar::run(a));
+    #[cfg(windows)] { let a = sh.clone(); std::thread::spawn(move || vr::run(a)); }
+    #[cfg(windows)] {
+        let (tx, rx) = std::sync::mpsc::channel(); *sh.media.lock().unwrap() = Some(tx); let a = sh.clone(); std::thread::spawn(move || media::run(a, rx));
+        let (tx, rx) = std::sync::mpsc::channel(); *sh.hr.lock().unwrap() = Some(tx); let a = sh.clone(); std::thread::spawn(move || hr::run(a, rx));
+    }
+    sh
+}
+/// Used for testing: commands in on stdin, state out on stdout.
+fn headless() {
+    let sh = start();
+    let a = sh.clone();
+    std::thread::spawn(move || { for l in std::io::stdin().lines().map_while(Result::ok) { a.command(&l); } std::process::exit(0); });
+    let mut t = Ticker::new();
+    loop { println!("{}", t.tick(&sh)); std::thread::sleep(std::time::Duration::from_millis(400)); }
+}
+fn main() {
+    std::panic::set_hook(Box::new(|i| { log::write(&format!("crash: {i}")); }));
+    if std::env::args().any(|a| a == "--headless") { return headless(); }
+    #[cfg(windows)] {
+        if !win::only_copy() { return; }
+        log::write(&format!("Phoenix VR {} started", env!("CARGO_PKG_VERSION")));
+        window::run(start());
+    }
+    #[cfg(not(windows))] headless();
+}

@@ -1,0 +1,417 @@
+//! Builds the line each feature puts in the chatbox, from the choices on the Options page.
+use crate::compose::{clip, len, Built, Vals, LIMIT};
+use crate::live::Live;
+use crate::opts::{small, Opts};
+use crate::settings::{Feature, Layout, Settings};
+use std::time::{Duration, Instant};
+pub struct Ctx<'a> { pub s: &'a Settings, pub l: &'a Live, pub now: Instant, pub vr: bool, /// Leave out the extras, for when space runs out.
+    pub short: bool, /// How far to shrink the song: 0 full, 1 no extras, 2 short names, 3 title only.
+    /// Small cuts for when space is short: 1 rounds memory without totals and hides the time zone, 2 also leaves only the app name,
+    /// 3 also leaves out icons, 4 only leaves out icons, 5 is 1 and 4 together.
+    pub tight: u8,
+    pub song: u8 }
+fn join(v: Vec<Option<String>>, sep: &str) -> Option<String> { let v: Vec<String> = v.into_iter().flatten().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(); if v.is_empty() { None } else { Some(v.join(sep)) } }
+fn some(on: bool, t: impl FnOnce() -> String) -> Option<String> { if on { Some(t()) } else { None } }
+fn full(t: &str) -> Option<String> { if t.is_empty() { None } else { Some(t.to_string()) } }
+fn n0(x: f64) -> String { let r = x.round(); format!("{}", if r == 0.0 { 0.0 } else { r }) }
+fn n1(x: f64) -> String { if x >= 100.0 { n0(x) } else { format!("{x:.1}") } }
+pub fn deg(c: f64, unit: &str) -> String { let f = c * 1.8 + 32.0; match unit { "Celsius" => format!("{}°C", n0(c)), "Both" => format!("{}°F ({}°C)", n0(f), n0(c)), _ => format!("{}°F", n0(f)) } }
+pub fn messages(s: &Settings) -> Vec<String> { s.status.sets.iter().filter(|x| s.status.active.is_empty() || x.name == s.status.active).flat_map(|x| x.messages.clone()).filter(|m| !m.trim().is_empty()).collect() }
+fn hms(o: &Opts, t: u64) -> String { let (h, m, s) = (t / 3600, t / 60 % 60, t % 60); let mut v = vec![]; if h > 0 { v.push(format!("{h}{}", o.l("h"))); } if h > 0 || m > 0 { v.push(format!("{m}{}", o.l("m"))); } if h == 0 { v.push(format!("{s}{}", o.l("s"))); } v.join(" ") }
+pub fn away(c: &Ctx, secs: u64) -> String {
+    let o = Opts(&c.s.opts);
+    join(vec![full(o.s("a_icon")), Some(c.s.away.msg.clone()), some(o.b("a_time") && secs > 0, || format!("{} {}", o.lab("a_sm", "for"), hms(&o, secs)))], " ").unwrap_or_default()
+}
+fn clean_title(o: &Opts, l: &Live, level: u8) -> (String, String) {
+    let m = &l.media;
+    let (mut t, mut a) = (m.title.clone(), m.artist.trim_end_matches(" - Topic").to_string());
+    if o.b("m_tidy") {
+        t = crate::web::clean(&t);
+        if let Some((x, y)) = t.clone().split_once(" - ") { let (x, y) = (x.trim(), y.trim()); if a.is_empty() || x.to_lowercase().contains(&a.to_lowercase()) || a.to_lowercase().replace(' ', "").contains(&x.to_lowercase().replace(' ', "")) { a = x.into(); t = y.into(); } }
+    }
+    if o.b("m_cut") { t = clip(&t, 48); a = clip(&a, 28); }
+    if level >= 2 {
+        let low = t.to_lowercase();
+        if let Some(i) = [" ft. ", " ft ", " feat. ", " feat ", " featuring "].iter().filter_map(|w| low.find(w)).min() { if i > 0 && t.is_char_boundary(i) { t.truncate(i); } }
+        t = clip(&t, 28); a = clip(&a, 18);
+    }
+    (t, if level >= 3 { String::new() } else { a })
+}
+fn mmss(x: f64) -> String { format!("{}:{:02}", (x / 60.0) as u32, (x % 60.0) as u32) }
+/// The words being sung, in at most `room` characters. A long line is shown in parts, one after the other.
+fn lyric(o: &Opts, l: &Live, now: Instant, room: usize) -> Option<String> {
+    let m = &l.media;
+    if !m.playing || m.lyrics.is_empty() { return None; }
+    let t = m.line(now, o.n("l_ms") / 1000.0)?;
+    let t = if t.is_empty() { if !o.b("l_brk") { return None; } "• • •".to_string() } else { t };
+    let t = if o.b("l_back") { let mut out = String::new(); let mut inside = String::new(); let mut d = 0; for c in t.chars() { if c == '(' { d += 1; } else if c == ')' && d > 0 { d -= 1; if d == 0 { out.push_str(&small(&inside)); inside.clear(); } } else if d > 0 { inside.push(c); } else { out.push(c); } } out.push_str(&inside); out } else { t };
+    let icon = if o.b("l_ic") { "♪ " } else { "" };
+    let room = room.min(90).saturating_sub(len(icon));
+    if room < 8 { return None; }
+    if len(&t) <= room { return Some(format!("{icon}{t}")); }
+    let (into, lasts) = m.within(now, o.n("l_ms") / 1000.0);
+    // Each part needs to stay up long enough for VRChat to show it.
+    let most = ((lasts / 1.8) as usize).max(1);
+    let mut parts: Vec<String> = vec![String::new()];
+    for w in t.split_whitespace() {
+        let p = parts.last_mut().unwrap();
+        if p.is_empty() { p.push_str(w); } else if len(p) + 1 + len(w) <= room { p.push(' '); p.push_str(w); } else { parts.push(w.to_string()); }
+    }
+    let n = parts.len().min(most);
+    let i = ((into / lasts.max(0.1) * n as f64) as usize).min(n - 1);
+    let mut p = parts[i].clone();
+    if i == n - 1 && n < parts.len() { p.push('…'); }
+    Some(format!("{icon}{}", clip(&p, room)))
+}
+fn music(c: &Ctx, o: &Opts) -> Option<String> {
+    let m = &c.l.media;
+    if m.title.is_empty() || !(m.playing || o.b("m_paused")) { return None; }
+    if o.b("m_brief") && !m.changed.map(|t| c.now.duration_since(t).as_secs_f64() < o.n("m_secs")).unwrap_or(false) { return None; }
+    let (t, a) = clean_title(o, c.l, c.song);
+    let prog = if m.dur <= 1.0 || c.song > 0 { None } else { let p = m.position(c.now).clamp(0.0, m.dur); match o.s("m_prog") { "Times" => Some(o.lab("m_sm", &format!("{}/{}", mmss(p), mmss(m.dur)))), "Progress bar" => { let n = (p / m.dur * 8.0).round() as usize; Some("▓".repeat(n) + &"░".repeat(8 - n)) } _ => None } };
+    join(vec![full(o.s(if m.playing { "m_play" } else { "m_pause" })), if c.song > 0 { None } else { full(o.s("m_words")).map(|w| o.lab("m_sm", &w)) }, Some(t), if a.is_empty() { None } else { join(vec![full(o.s("m_by")).map(|w| o.lab("m_sm", &w)), Some(a)], " ") }, prog], " ")
+}
+pub fn heart(c: &Ctx) -> Option<String> {
+    let (o, h, r) = (Opts(&c.s.opts), &c.s.heart, &c.l.hr);
+    let fresh = r.fresh(c.now, o.n("h_gone"));
+    let live = if o.b("h_only") || (o.b("h_hide") && !fresh) { None } else { r.bpm(c.now, o.b("h_smooth") && fresh, o.n("h_fix")) };
+    if live.is_none() && !o.b("h_only") { return None; }
+    let main = live.map(|b| {
+        let t = if b < h.low { &h.t_rest } else if b > h.high { &h.t_high } else { &h.t_act };
+        let mut t = t.replace("{bpm}", &b.to_string());
+        if t.contains(" bpm") { t = t.replace(" bpm", &format!(" {}", o.lab("h_sm", "bpm"))); }
+        if o.b("h_beat") && r.beat { t = t.replacen('♥', "♡", 1); }
+        t
+    });
+    let p = r.period(o.s("h_per"));
+    let st = |k: &str, w: &str, v: Option<u16>| if o.b(k) && !(c.short && !o.b("h_only")) { v.map(|v| format!("{v} {}", o.lab("h_sm", w))) } else { None };
+    join(vec![main, some(live.is_some() && o.b("h_arr"), || r.trend(c.now).into()), st("h_avg", "avg", p.map(|x| x.0)), st("h_max", "max", p.map(|x| x.2)), st("h_min", "min", p.map(|x| x.1))], " ")
+}
+fn app(c: &Ctx, o: &Opts) -> Option<String> {
+    let first = full(o.s(if c.vr { "w_vr" } else { "w_dk" }));
+    let name = &c.l.app;
+    let bare = matches!(c.tight, 2 | 3);
+    if !o.b("w_name") || name.is_empty() || (name.eq_ignore_ascii_case("vrchat") && !o.b("w_vrc")) { return first; }
+    let r = c.s.apps.iter().find(|a| a.name == *name);
+    let quote = |t: &str| if o.b("w_q") { format!("'{t}'") } else { t.to_string() };
+    let shown = match r { Some(a) if a.private => { let p = o.s("w_priv"); if p.is_empty() { return None; } p.to_string() } Some(a) if !a.alias.trim().is_empty() => quote(a.alias.trim()), _ => quote(&clip(name, 32)) };
+    let title = r.filter(|a| a.title && !a.private && o.b("w_title") && !c.short && !c.l.title.is_empty()).map(|_| format!("({})", clip(&c.l.title, o.n("w_cut") as usize)));
+    join(if bare { vec![Some(shown)] } else { vec![first, full(o.s(if c.vr { "w_jv" } else { "w_jd" })).map(|w| o.lab("w_sm", &w)), Some(shown), title] }, " ")
+}
+fn pc(c: &Ctx, o: &Opts) -> Option<String> {
+    let t = &c.l.stats;
+    // Names people chose never change, however little space there is.
+    let name = |small: &str, mine: &str, own: bool, real: &str, plain: &str| o.lab(small, &if !o.s(mine).is_empty() { o.s(mine).to_string() } else if own && !real.is_empty() { real.replace('-', " ") } else { plain.to_string() });
+    let word = |small: &str, icon: &str, w: &str| if o.b("p_ic") { icon.to_string() } else { o.lab(small, w) };
+    let pct = |small: &str, x: f64| format!("{}{}", n0(x), o.lab(small, "%"));
+    let snug = !matches!(c.tight, 0 | 4);
+    let gb = |small: &str, round: &str, tot: &str, x: f64, total: Option<f64>| format!("{}{}{}", if o.b(round) || snug { n0(x) } else { format!("{x:.1}") }, if o.b(tot) && !snug { total.map(|t| format!("/{}", n0(t))).unwrap_or_default() } else { String::new() }, o.lab(small, "GB"));
+    let unit = match o.s("p_unit") { "Swap between both" => if c.l.tick / 5 % 2 == 0 { "Fahrenheit" } else { "Celsius" }, x => x };
+    let sep = if o.s("p_sep").is_empty() { " ".to_string() } else { format!(" {} ", o.s("p_sep")) };
+    let i = |k: &str, v: Option<String>| if o.b(k) { v } else { None };
+    join(vec![
+        i("p_cpu", t.cpu.map(|x| format!("{} {}", name("p_cs", "p_cn", o.b("p_co"), &t.cpu_name, "CPU"), if o.b("p_cr") || c.short { pct("p_cs", x as f64) } else { format!("{x:.1}{}", o.lab("p_cs", "%")) }))),
+        i("p_gpu", t.gpu.map(|x| format!("{} {}", name("p_gs", "p_gn", o.b("p_go"), &t.gpu_name, "GPU"), pct("p_gs", x as f64)))),
+        i("p_temp", t.gpu_temp.map(|x| format!("{} {}", word("p_gs", "🌡", "temp"), deg(x as f64, unit)))),
+        i("p_watt", t.gpu_watt.map(|x| if o.b("p_ic") { format!("⚡ {x}{}", o.lab("p_gs", "W")) } else { format!("{x}{}", o.lab("p_gs", "W")) })),
+        i("p_fan", t.gpu_fan.map(|x| format!("{} {}", word("p_gs", "🌀", "fan"), pct("p_gs", x as f64)))),
+        i("p_vram", t.vram.map(|x| format!("{} {}", name("p_vs", "p_vn", false, "", "VRAM"), gb("p_vs", "p_vr", "p_vt", x, t.vram_total)))),
+        i("p_ram", t.ram.map(|x| format!("{} {}", name("p_rs", "p_rn", false, "", "RAM"), gb("p_rs", "p_rr", "p_rt", x, t.ram_total)))),
+    ], &sep)
+}
+fn net(c: &Ctx, o: &Opts) -> Option<String> {
+    let t = &c.l.stats;
+    let sp = |w: &str, x: f64| format!("{} {}{}", o.lab("n_sm", w), n1(x), o.lab("n_sm", "mbps"));
+    let i = |k: &str, v: Option<String>| if o.b(k) { v } else { None };
+    join(vec![i("n_dn", t.down.map(|x| if o.b("n_ic") { format!("↓ {}{}", n1(x), o.lab("n_sm", "mbps")) } else { sp("down", x) })), i("n_up", t.up.map(|x| if o.b("n_ic") { format!("↑ {}{}", n1(x), o.lab("n_sm", "mbps")) } else { sp("up", x) })), i("n_use", t.down.filter(|_| t.best > 0.0).map(|x| format!("{} {}{}", o.lab("n_sm", "used"), n0(x / t.best * 100.0), o.lab("n_sm", "%")))), i("n_max", some(t.best > 0.0, || sp("best", t.best))), i("n_tot", some(t.total > 0.0, || format!("{} {}{}", o.lab("n_sm", "total"), n1(t.total), o.lab("n_sm", "gb"))))], " ¦ ")
+}
+fn clock(c: &Ctx, o: &Opts) -> (String, String) {
+    let _ = c;
+    let (h, m, z) = crate::win::clock_in(o.s("t_zone"));
+    (if o.b("t_24") { format!("{h:02}:{m:02}") } else { format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" }) }, z)
+}
+fn weather(c: &Ctx, o: &Opts) -> Option<String> {
+    let w = &c.l.wx;
+    let t = w.temp?;
+    let u = o.s("x_unit");
+    let wind = |k: f64| if u == "Celsius" { format!("{} {}{}", o.lab("x_sm", "wind"), n0(k), o.lab("x_sm", "kmh")) } else { format!("{} {}{}", o.lab("x_sm", "wind"), n0(k * 0.6214), o.lab("x_sm", "mph")) };
+    join(vec![some(o.b("x_ic"), || w.icon.into()), Some(deg(t, u)), some(o.b("x_sky"), || w.sky.into()), if o.b("x_feel") && !c.short { w.feels.map(|x| format!("{} {}", o.lab("x_sm", "feels"), deg(x, if u == "Both" { "Fahrenheit" } else { u }))) } else { None }, if o.b("x_wind") && !c.short { w.wind.map(wind) } else { None }, if o.b("x_hum") { w.humidity.map(|x| format!("{} {}{}", o.lab("x_sm", "humidity"), n0(x), o.lab("x_sm", "%"))) } else { None }], " ")
+}
+fn radar(c: &Ctx, o: &Opts) -> Option<String> {
+    let r = &c.l.radar;
+    if !c.l.vrchat || r.world.is_empty() { return None; }
+    if let Some((k, t, at)) = &r.event { if c.now.duration_since(*at).as_secs_f64() < o.n("r_secs") && o.b(match k { 'j' => "r_j", 'l' => "r_l", _ => "r_p" }) { return Some(format!("{} {}", match k { 'j' => "👋", 'l' => "🚪", _ => "📸" }, clip(t, 50))); } }
+    join(vec![Some(format!("🌐 {}", clip(&r.world, if c.short { 24 } else { 40 }))), some(o.b("r_n") && !r.people.is_empty(), || format!("{} {}", r.people.len(), o.lab("r_sm", "here"))), some(o.b("r_t"), || r.kind.clone()), some(o.b("r_reg"), || r.region.clone()), some(o.b("r_s") && !c.short, || format!("{} {}, {} {}", r.worlds, o.lab("r_sm", "worlds"), r.met.len(), o.lab("r_sm", "met")))], " ¦ ")
+}
+fn fps(c: &Ctx, o: &Opts) -> Option<String> {
+    let (n, drop, hz) = c.l.fps?;
+    if o.b("g_quiet") && drop == 0 && (hz == 0 || n as f64 >= hz as f64 * 0.9) { return None; }
+    join(vec![some(o.b("g_fps"), || format!("{n} {}", o.lab("g_sm", "fps"))), some(o.b("g_drop"), || format!("{drop} {}", o.lab("g_sm", "dropped")))], " ¦ ")
+}
+fn battery(c: &Ctx, o: &Opts) -> Option<String> {
+    let low = o.n("g_low");
+    join(c.l.gear.iter().filter(|g| o.b(match g.0 { 'h' => "g_hmd", 'c' => "g_con", _ => "g_trk" }) && (!o.b("g_lowonly") || (g.2 as f64) < low)).map(|g| Some(format!("{}{} {}{}", if (g.2 as f64) < low { "🪫" } else { "" }, o.lab("g_sm", &g.1), g.2, o.lab("g_sm", "%")))).collect(), " ")
+}
+/// The feature's line, or nothing when it has nothing to say.
+pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
+    let o = Opts(&c.s.opts);
+    if !f.tpl.trim().is_empty() && f.id != "heart" && f.id != "status" { return crate::compose::fill(&f.tpl, &values(&f.id, c)).map(|t| caps(&o, t)); }
+    let t = match f.id.as_str() {
+        "status" => { let m = messages(c.s); if m.is_empty() { None } else { join(vec![if o.b("s_ic") && !c.s.status_icons.is_empty() { Some(c.s.status_icons[c.l.icon % c.s.status_icons.len()].clone()) } else { None }, Some(m[c.l.cur % m.len()].clone())], " ") } }
+        "heart" => heart(c), "app" => app(c, &o),
+        "music" => { let m = music(c, &o); let y = if o.b("l_on") && c.song < 9 { lyric(&o, c.l, c.now, 90) } else { None }; join(vec![m, y], &c.s.sep) }
+        "pc" => pc(c, &o), "net" => net(c, &o), "weather" => weather(c, &o), "world" => radar(c, &o), "fps" => fps(c, &o), "battery" => battery(c, &o),
+        "time" => { let (t, z) = clock(c, &o); join(vec![full(o.s("t_lab")).map(|w| o.lab("t_sm", &w)), Some(t), some(o.b("t_z") && matches!(c.tight, 0 | 4), || o.lab("t_sm", &z))], " ") }
+        "sound" => c.l.sound.as_ref().filter(|x| c.now.duration_since(x.1) < Duration::from_secs_f64(o.n("k_secs"))).and_then(|x| join(vec![full(o.s("k_icon")), full(o.s("k_words")).map(|w| o.lab("k_sm", &w)), Some(clip(&x.0, 40))], " ")),
+        _ => None,
+    };
+    let icon = match f.id.as_str() { _ if matches!(c.tight, 3..=5) => "", "heart" => o.s("i_heart"), "app" => o.s("i_app"), "pc" => o.s("i_pc"), "time" => o.s("i_time"), "net" => o.s("i_net"), "weather" => o.s("i_weather"), _ => "" };
+    // Your own heart takes the place of the one in the wording.
+    let t = t.map(|t| if f.id == "heart" && !icon.is_empty() { t.trim_start_matches(['♥', '♡', ' ']).to_string() } else { t });
+    t.map(|t| caps(&o, if icon.is_empty() { t } else { format!("{icon} {t}") }))
+}
+/// Puts the layout around the finished lines. The first and last parts are the top and bottom lines.
+pub fn render(items: &[(String, String)], y: &Layout, sep: &str) -> (Vec<(String, String)>, String) {
+    let (top, bot) = (y.top.trim(), y.bot.trim());
+    let mut parts: Vec<(String, String)> = items.to_vec();
+    let n = parts.len();
+    let around = |t: &str, a: bool, b: bool| format!("{}{t}{}", if a { &y.l } else { "" }, if b { &y.r } else { "" });
+    for (i, p) in parts.iter_mut().enumerate() { p.1 = if sep == "\n" { p.1.lines().map(|x| around(x, true, true)).collect::<Vec<_>>().join("\n") } else { around(&p.1, i == 0, i == n - 1) }; }
+    let mut text = parts.iter().map(|p| p.1.as_str()).collect::<Vec<_>>().join(sep);
+    if n > 0 && !top.is_empty() { text = format!("{top}\n{text}"); parts.insert(0, ("top".into(), top.into())); }
+    if n > 0 && !bot.is_empty() { text = format!("{text}\n{bot}"); parts.push(("bot".into(), bot.into())); }
+    (parts, text)
+}
+/// The layout as picked, then without its sides, then bare, for when space is short.
+fn thinner(s: &Settings) -> Vec<Layout> {
+    let y = s.layout.clone();
+    if !Opts(&s.opts).b("give") { return vec![y]; }
+    vec![y.clone(), Layout { l: String::new(), r: String::new(), ..y }, Layout::default()]
+}
+/// Roughly how wide VRChat draws a line of PC stats, where 29 is about a full row (measured from a recording).
+fn width(t: &str) -> f64 { t.chars().map(|c| match c as u32 { 0x2070..=0x209f | 0x1d2c..=0x1dbf | 0x2b0..=0x2ff | 0xb2 | 0xb3 | 0xb9 | 0xfe6a => 0.6, 0xfe0f | 0x200d => 0.0, 0x2600..=0x27bf | 0x3000..=0xff60 | 0x1f000.. => 1.9, _ => 1.0 }).sum() }
+const ROW: f64 = 29.0;
+/// Inside a layout with sides, PC stats fill the row and carry on below, so each row gets both its sides.
+fn rows(t: &str, sep: &str, room: f64) -> String {
+    if sep.trim().is_empty() || width(t) <= room { return t.to_string(); }
+    let mut out: Vec<String> = vec![];
+    for bit in t.split(sep) { match out.last_mut() { Some(r) if width(r) + width(sep) + width(bit) <= room => { r.push_str(sep); r.push_str(bit); } _ => out.push(bit.into()) } }
+    out.join("\n")
+}
+fn fits(text: &str, spare: usize) -> bool { len(text) + spare <= LIMIT && text.lines().count() <= crate::compose::LINES }
+/// One message on its own, like an away message, inside the layout when there is room.
+pub fn alone(s: &Settings, id: &str, text: String) -> Built {
+    let items = vec![(id.to_string(), clip(&text, LIMIT))];
+    let (parts, text) = thinner(s).iter().map(|y| render(&items, y, &s.sep)).find(|r| fits(&r.1, 0)).unwrap_or_else(|| render(&items, &Layout::default(), &s.sep));
+    Built { text, parts, dropped: vec![] }
+}
+/// Fits everything into one message. The song and lyrics give way first, then wording gets shorter,
+/// and only then is a feature left out.
+pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
+    let o = Opts(&s.opts);
+    let shown: Vec<&Feature> = s.features.iter().filter(|f| crate::settings::READY.contains(&f.id.as_str()) && f.on && !f.hidden && (if vr { f.vr || f.id == "fps" || f.id == "battery" } else { f.desk && f.id != "fps" && f.id != "battery" })).collect();
+    let mine = shown.iter().any(|f| f.id == "music" && f.tpl.trim().is_empty());
+    let sings = mine && o.b("l_on") && l.media.playing && !l.media.lyrics.is_empty();
+    // The lyric is added afterwards, so ask for the song line alone.
+    let gather = |(short, song, tight): (bool, u8, u8)| -> Vec<(String, String)> {
+        let c = Ctx { s, l, now, vr, short, song, tight };
+        shown.iter().filter_map(|f| { let t = if f.id == "music" && mine { music(&c, &o).map(|t| caps(&o, t)) } else { line(f, &c) }; t.map(|t| (f.id.clone(), t)) }).collect()
+    };
+    let psep = format!(" {} ", o.s("p_sep"));
+    let draw = |v: &[(String, String)], y: &Layout| {
+        if s.sep != "\n" || (y.l.trim().is_empty() && y.r.trim().is_empty()) { return render(v, y, &s.sep); }
+        let v: Vec<_> = v.iter().map(|x| if x.0 == "pc" { (x.0.clone(), rows(&x.1, &psep, ROW - width(&y.l) - width(&y.r))) } else { x.clone() }).collect();
+        render(&v, y, &s.sep)
+    };
+    // Measured with the longest status, so the layout holds still while messages rotate.
+    let spare = messages(s).iter().map(|m| len(m)).max().unwrap_or(0).saturating_sub(messages(s).get(l.cur % messages(s).len().max(1)).map(|m| len(m)).unwrap_or(0));
+    // One digit percentages count as two, so a layout doesn't come and go with the numbers.
+    let digits = |t: &str| { let c: Vec<char> = t.chars().collect(); (1..c.len()).filter(|&i| (c[i] == '%' || c[i] == '﹪') && c[i - 1].is_ascii_digit() && (i < 2 || !c[i - 2].is_ascii_digit())).count() };
+    let spare = |v: &[(String, String)]| if v.iter().any(|x| x.0 == "status") { spare } else { 0 } + v.iter().filter(|x| x.0 == "pc").map(|x| digits(&x.1)).sum::<usize>();
+    let with_lyric = |v: &[(String, String)], t: String| -> Vec<(String, String)> {
+        let mut v = v.to_vec();
+        match v.iter_mut().find(|x| x.0 == "music") { Some(x) => x.1 = format!("{}{}{t}", x.1, s.sep), None => { let i = shown.iter().take_while(|f| f.id != "music").filter(|f| v.iter().any(|x| x.0 == f.id)).count(); v.insert(i, ("music".into(), t)); } }
+        v
+    };
+    // The first five keep lines as people know them. The rest save a few letters where it shows least.
+    let steps = [(false, 0, 0), (false, 1, 0), (false, 2, 0), (true, 2, 0), (true, 3, 0), (true, 3, 4), (true, 3, 1), (true, 3, 5), (true, 4, 0), (true, 4, 5), (true, 3, 2), (true, 3, 3), (true, 4, 3)];
+    let layouts = thinner(s);
+    let snug = Layout { l: s.layout.l.trim().into(), r: s.layout.r.trim().into(), ..s.layout.clone() };
+    let last = layouts.len() - 1;
+    // Layout, letters kept for the lyric, and how many of the steps it may use. "On desktop" is only cut
+    // to keep a feature, or to keep a layout's top and bottom while lyrics show.
+    let mut tries: Vec<(&Layout, usize, usize)> = vec![];
+    if sings { for (i, y) in layouts.iter().enumerate() { tries.extend([(y, 34, 5), (y, 20, 5)]); if i == 0 { tries.push((&snug, 20, 10)); } tries.push((y, 20, if i == 1 && last == 2 { 13 } else { 10 })); } }
+    if sings { tries.push((&layouts[last], 20, 13)); }
+    for (i, y) in layouts.iter().enumerate() { if i == 0 { tries.extend([(y, 0, 5), (&snug, 0, 10)]); } tries.push((y, 0, if i == last { 13 } else { 10 })); }
+    for (y, want, most) in tries {
+        for step in &steps[..most] {
+            // Step 4 for the song: its lyric takes the title's place, or without lyrics the title is cut to 20 letters.
+            let mut v = gather((step.0, step.1.min(3), step.2));
+            let title = if step.1 == 4 { v.iter().position(|x| x.0 == "music").map(|i| v.remove(i).1) } else { None };
+            {
+                if want == 0 { let v = match &title { Some(t) => with_lyric(&v, clip(t, 20)), None => v.clone() }; let r = draw(&v, y); if fits(&r.1, spare(&v)) { return Built { text: r.1, parts: r.0, dropped: vec![] }; } continue; }
+                let probe = draw(&with_lyric(&v, "x".into()), y).1;
+                let used = len(&probe) - 1 + spare(&v);
+                if used + want > LIMIT || !fits(&probe, 0) { continue; }
+                let v = match lyric(&o, l, now, LIMIT - used) { Some(t) => with_lyric(&v, caps(&o, t)), None => match title { Some(t) => with_lyric(&v, clip(&t, LIMIT - used)), None => v.clone() } };
+                let r = draw(&v, y);
+                return Built { text: r.1, parts: r.0, dropped: vec![] };
+            }
+        }
+    }
+    let y = layouts.last().unwrap();
+    let (mut v, mut dropped) = (gather((true, 3, 3)), vec![]);
+    loop {
+        let r = draw(&v, y);
+        if v.len() <= 1 && !fits(&r.1, 0) { let mut b = alone(s, v.first().map(|x| x.0.as_str()).unwrap_or(""), v.first().map(|x| x.1.clone()).unwrap_or_default()); b.dropped = dropped; return b; }
+        if fits(&r.1, 0) { return Built { text: r.1, parts: r.0, dropped }; }
+        dropped.insert(0, v.pop().unwrap().0);
+    }
+}
+fn caps(o: &Opts, t: String) -> String { if o.b("caps") { t.to_uppercase() } else { t } }
+/// What each {name} stands for in a line people write themselves.
+pub fn values(id: &str, c: &Ctx) -> Vals {
+    let (o, l) = (Opts(&c.s.opts), c.l);
+    let mut v = Vals::new();
+    let mut p = |k: &str, x: Option<String>| { if let Some(x) = x { v.insert(k.into(), x); } };
+    match id {
+        "app" => { let r = c.s.apps.iter().find(|a| a.name == l.app); p("app", match r { Some(a) if a.private => full(o.s("w_priv")), Some(a) if !a.alias.is_empty() => Some(a.alias.clone()), _ => full(&l.app) }); p("mode", full(o.s(if c.vr { "w_vr" } else { "w_dk" }))); }
+        "music" => if music(c, &o).is_some() { let (t, a) = clean_title(&o, l, c.song); p("song", Some(t)); p("artist", Some(a)); p("time", some(l.media.dur > 1.0, || format!("{}/{}", mmss(l.media.position(c.now).min(l.media.dur)), mmss(l.media.dur)))); p("lyric", lyric(&o, l, c.now, 90)); },
+        "pc" => { let t = &l.stats; p("cpu", t.cpu.map(|x| format!("{} {}%", t.cpu_name, n0(x as f64)))); p("gpu", t.gpu.map(|x| format!("{} {x}%", t.gpu_name))); p("gpu temp", t.gpu_temp.map(|x| deg(x as f64, o.s("p_unit")))); p("vram", t.vram.map(|x| format!("VRAM {x:.1} GB"))); p("ram", t.ram.map(|x| format!("RAM {x:.1} GB"))); }
+        "time" => { let (t, z) = clock(c, &o); p("time", Some(t)); p("zone", Some(z)); }
+        "weather" => { let (w, u) = (&l.wx, o.s("x_unit")); p("temp", w.temp.map(|x| deg(x, u))); p("feels like", w.feels.map(|x| deg(x, u))); p("sky", full(w.sky)); p("icon", full(w.icon)); p("humidity", w.humidity.map(|x| format!("{}%", n0(x)))); p("wind", w.wind.map(|x| if u == "Celsius" { format!("{} km/h", n0(x)) } else { format!("{} mph", n0(x * 0.6214)) })); }
+        "net" => { p("down", l.stats.down.map(|x| format!("{} Mbps", n1(x)))); p("up", l.stats.up.map(|x| format!("{} Mbps", n1(x)))); }
+        "world" => if l.vrchat && !l.radar.world.is_empty() { p("world", Some(l.radar.world.clone())); p("people", Some(l.radar.people.len().to_string())); p("type", Some(l.radar.kind.clone())); p("region", Some(l.radar.region.clone())); },
+        "fps" => { p("fps", l.fps.map(|x| x.0.to_string())); p("dropped", l.fps.map(|x| x.1.to_string())); }
+        "battery" => { for g in &l.gear { p(&g.1, Some(format!("{}%", g.2))); } }
+        "sound" => p("sound", l.sound.as_ref().filter(|x| c.now.duration_since(x.1).as_secs_f64() < o.n("k_secs")).map(|x| x.0.clone())),
+        _ => {}
+    }
+    v
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+    fn go(id: &str, s: &Settings, l: &Live, vr: bool, short: bool) -> Option<String> { line(&Feature { id: id.into(), ..Default::default() }, &Ctx { s, l, now: Instant::now(), vr, short, song: 0, tight: 0 }) }
+    #[test] fn looks() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now();
+        let set = |s: &mut Settings, k: &str, v: Value| { s.opts.insert(k.into(), v); };
+        assert_eq!(go("status", &s, &l, false, false).unwrap(), "💬 Come say hi~");
+        l.app = "OBS Studio".into(); assert_eq!(go("app", &s, &l, true, false).unwrap(), "In VR ᶠᵒᶜᵘˢᵉᵈ ⁱⁿ 'OBS Studio'"); assert_eq!(go("app", &s, &l, false, false).unwrap(), "On desktop ⁱⁿ 'OBS Studio'");
+        l.title = "secret.mp4 - OBS".into(); s.apps.push(crate::settings::AppRule { name: "OBS Studio".into(), title: true, ..Default::default() }); assert!(!go("app", &s, &l, true, false).unwrap().contains("secret"));
+        set(&mut s, "w_title", true.into()); assert!(go("app", &s, &l, true, false).unwrap().ends_with("(secret.mp4 - OBS)"));
+        s.apps[0].private = true; assert_eq!(go("app", &s, &l, true, false).unwrap(), "In VR ᶠᵒᶜᵘˢᵉᵈ ⁱⁿ 🔒 something private"); set(&mut s, "w_priv", "".into()); assert_eq!(go("app", &s, &l, true, false), None);
+        l.app = "VRChat".into(); assert_eq!(go("app", &s, &l, false, false).unwrap(), "On desktop ⁱⁿ 'VRChat'"); assert_eq!(go("app", &s, &l, true, false).unwrap(), "In VR ᶠᵒᶜᵘˢᵉᵈ ⁱⁿ 'VRChat'"); s.opts.insert("w_vrc".into(), false.into()); assert_eq!(go("app", &s, &l, true, false).unwrap(), "In VR");
+        l.stats = crate::live::Stats { cpu_name: "i9-14900K".into(), cpu: Some(21.4), gpu_name: "RTX 5080".into(), gpu: Some(24), gpu_temp: Some(64), vram: Some(3.94), vram_total: Some(16.0), ram: Some(18.9), ..Default::default() };
+        assert_eq!(go("pc", &s, &l, true, false).unwrap(), "ⁱ⁹ ¹⁴⁹⁰⁰ᵏ 21﹪ ¦ ʳᵗˣ ⁵⁰⁸⁰ 24﹪ ¦ ᵛʳᵃᵐ 3.9ᵍᵇ ¦ ʳᵃᵐ 18.9ᵍᵇ"); assert_eq!(go("pc", &s, &l, true, true), go("pc", &s, &l, true, false));
+        set(&mut s, "p_gn", "5080".into()); set(&mut s, "p_temp", true.into()); set(&mut s, "small", false.into()); assert!(go("pc", &s, &l, true, false).unwrap().contains("5080 24% ¦ temp 147°F ¦ VRAM"));
+        l.media = crate::live::Media { title: "Sample Artist - Night Drive (Official Video)".into(), artist: "SampleArtist".into(), playing: true, pos: 102.0, dur: 198.0, at: Some(now), lyrics: vec![(100.0, "hey (hey) you".into())], ..Default::default() };
+        assert_eq!(go("music", &s, &l, true, false).unwrap(), "🎵 Night Drive by Sample Artist 1:42/3:18\n♪ hey ʰᵉʸ you"); l.media.playing = false; assert_eq!(go("music", &s, &l, true, false), None);
+        l.wx = crate::live::Wx { temp: Some(-2.2), sky: "clear", icon: "🌙", humidity: Some(75.0), ..Default::default() }; assert_eq!(go("weather", &s, &l, true, false).unwrap(), "🌙 28°F clear");
+        assert_eq!(go("battery", &s, &l, true, false), None); l.gear = vec![('h', "headset".into(), 88), ('t', "waist".into(), 12)]; assert_eq!(go("battery", &s, &l, true, false).unwrap(), "headset 88% 🪫waist 12%");
+        l.fps = Some((90, 0, 90)); assert_eq!(go("fps", &s, &l, true, false).unwrap(), "90 fps"); set(&mut s, "g_quiet", true.into()); assert_eq!(go("fps", &s, &l, true, false), None);
+        assert_eq!(away(&Ctx { s: &s, l: &l, now, vr: true, short: false, song: 0, tight: 0 }, 724), "💤 AFK, back soon for 12m 4s");
+        assert_eq!(crate::compose::len("🔒"), 2);
+    }
+    #[test] fn long_lyrics_keep_pc_stats() {
+        let mut s = Settings::default(); let mut l = Live::default(); let t0 = Instant::now();
+        for f in &mut s.features { f.on = ["status", "app", "music", "pc"].contains(&f.id.as_str()); }
+        s.opts.insert("p_vt".into(), true.into()); s.opts.insert("p_rt".into(), true.into());
+        l.app = "OBS Studio".into(); l.stats = crate::live::Stats { cpu_name: "i9-14900K".into(), cpu: Some(27.0), gpu_name: "RTX 5080".into(), gpu: Some(21), vram: Some(3.6), vram_total: Some(16.0), ram: Some(18.8), ram_total: Some(31.8), ..Default::default() };
+        let words = (10..55).map(|n| n.to_string()).collect::<Vec<_>>().join(" "); let words = words.trim();
+        l.media = crate::live::Media { title: "Drake - Not You Too (Audio) ft. Chris Brown".into(), artist: "DrakeVEVO".into(), playing: true, pos: 0.0, dur: 270.0, at: Some(t0), lyrics: vec![(0.0, "Trust".into()), (4.0, "Hurtin' deeply, deeply".into()), (8.0, words.into()), (18.0, "x".into())], ..Default::default() };
+        let mut layouts = std::collections::HashSet::new(); let mut parts = std::collections::HashSet::new();
+        for sec in 0..20 { for cur in 0..3 {
+            l.cur = cur;
+            let b = everything(&s, &l, t0 + Duration::from_secs(sec), false);
+            assert!(b.dropped.is_empty() && len(&b.text) <= LIMIT, "{} {:?}", len(&b.text), b.text);
+            let pc = &b.parts.iter().find(|p| p.0 == "pc").expect("pc stats").1; assert!(pc.contains("27﹪") && pc.contains("21﹪"));
+            let m = &b.parts.iter().find(|p| p.0 == "music").unwrap().1; assert_eq!(m.lines().count(), 2, "{m}");
+            layouts.insert((pc.clone(), m.lines().next().unwrap().to_string())); if (8..18).contains(&sec) { parts.insert(m.lines().nth(1).unwrap().to_string()); }
+            if cur == 1 && [1, 5, 9, 13].contains(&sec) { println!("{}\n--{}", b.text, len(&b.text)); }
+        } }
+        assert_eq!(layouts.len(), 1, "{layouts:?}"); assert!(parts.len() >= 2, "{parts:?}");
+        l.media.playing = false; let b = everything(&s, &l, t0, false); assert!(b.parts.iter().any(|p| p.0 == "pc") && b.dropped.is_empty());
+    }
+    /// The chatbox from the 2:00 AM video: every layout has to show all of itself with everything still there.
+    #[test] fn layouts_show_whole() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now();
+        for f in &mut s.features { f.on = ["status", "app", "music", "pc", "time"].contains(&f.id.as_str()); f.desk = true; }
+        s.status.sets[0].messages = vec!["Come say hi~".into(), "Good company only~".into(), "Just vibing here~".into()];
+        for (k, v) in [("m_prog", "Nothing"), ("p_cn", "cpu"), ("p_gn", "gpu")] { s.opts.insert(k.into(), v.into()); } s.opts.insert("t_z".into(), true.into()); s.opts.insert("p_vram".into(), true.into());
+        l.app = "OBS Studio".into(); l.stats.cpu = Some(30.0); l.stats.gpu = Some(29); l.stats.vram = Some(5.6); l.stats.ram = Some(23.7);
+        l.media = crate::live::Media { title: "Trippie Redd".into(), artist: "Brilliant Bass".into(), playing: true, at: Some(now), ..Default::default() };
+        let js = include_str!("../ui/app.js"); let mut seen = 0;
+        for row in js[js.find("const LAYS").unwrap()..js.find("const wrapY").unwrap()].split("Y('").skip(1) {
+            let p: Vec<&str> = row.split("')").next().unwrap().split("', '").collect(); assert_eq!(p.len(), 6, "{row}");
+            s.layout = Layout { id: p[0].into(), name: p[1].into(), top: p[2].into(), bot: p[3].into(), l: p[4].into(), r: p[5].into() }; seen += 1;
+            for lyrics in [false, true] { for cpu in [5.0, 30.0] { for cur in 0..3 {
+                l.cur = cur; l.stats.cpu = Some(cpu); l.media.lyrics = if lyrics { vec![(0.0, "I been riding round the city all night long".into())] } else { vec![] };
+                let b = everything(&s, &l, now, false);
+                if cpu > 6.0 && cur == 1 { println!("{} {} lyrics={lyrics}\n{}\n", p[1], len(&b.text), b.text); }
+                assert!(b.dropped.is_empty() && len(&b.text) <= LIMIT, "{}", b.text);
+                for w in ["OBS Studio", "AM", "PM"] { assert!(b.text.contains(w) || w.ends_with('M') && (b.text.contains("AM") || b.text.contains("PM")), "{w} {}", b.text); }
+                if lyrics { assert!(p[2].is_empty() || b.text.starts_with(p[2]), "{}", b.text); continue; }
+                assert!(b.text.contains("On desktop"), "{}", b.text); if p[4].is_empty() { assert_eq!(b.text.lines().filter(|r| r.contains('¦')).count(), 1, "{}", b.text); }
+                let mut rows: Vec<&str> = b.text.lines().collect();
+                if !p[2].is_empty() { assert_eq!(rows.remove(0), p[2]); } if !p[3].is_empty() { assert_eq!(rows.pop().unwrap(), p[3]); }
+                for r in rows { assert!(r.starts_with(p[4].trim()) && r.ends_with(p[5].trim()), "{}", b.text); if r.contains('¦') && !p[4].is_empty() { assert!(width(r) <= ROW, "{r}"); } }
+            } } }
+        }
+        assert_eq!(seen, 12);
+    }
+    #[test] fn labels() {
+        let mut s = Settings::default(); let mut l = Live::default(); let set = |s: &mut Settings, k: &str, v: serde_json::Value| { s.opts.insert(k.into(), v); };
+        l.stats.cpu = Some(23.4); l.stats.cpu_name = "i9-14900K".into(); l.stats.gpu = Some(61); l.stats.gpu_name = "RTX 5080".into(); l.stats.vram = Some(5.7); l.stats.vram_total = Some(16.0); l.stats.ram = Some(18.3); l.stats.gpu_temp = Some(64); l.stats.gpu_watt = Some(210);
+        let pc = |s: &Settings, l: &Live, short: bool| go("pc", s, l, false, short).unwrap();
+        assert_eq!(pc(&s, &l, false), "ⁱ⁹ ¹⁴⁹⁰⁰ᵏ 23﹪ ¦ ʳᵗˣ ⁵⁰⁸⁰ 61﹪ ¦ ᵛʳᵃᵐ 5.7ᵍᵇ ¦ ʳᵃᵐ 18.3ᵍᵇ"); assert_eq!(pc(&s, &l, true), pc(&s, &l, false));
+        for (k, v) in [("p_cs", false), ("p_cr", false), ("p_co", false), ("p_vt", true), ("p_rr", true), ("p_rs", false), ("p_temp", true), ("p_watt", true), ("p_ic", true)] { set(&mut s, k, v.into()); } set(&mut s, "p_gn", "5080".into());
+        assert_eq!(pc(&s, &l, false), "CPU 23.4% ¦ ⁵⁰⁸⁰ 61﹪ ¦ 🌡 147°F ¦ ⚡ 210ʷ ¦ ᵛʳᵃᵐ 5.7/16ᵍᵇ ¦ RAM 18GB");
+        l.app = "OBS Studio".into(); assert_eq!(go("app", &s, &l, false, false).unwrap(), "On desktop ⁱⁿ 'OBS Studio'"); set(&mut s, "w_sm", false.into()); assert_eq!(go("app", &s, &l, false, false).unwrap(), "On desktop in 'OBS Studio'");
+        set(&mut s, "small", false.into()); assert!(pc(&s, &l, false).contains("5080 61%"));
+        let mut s: Settings = serde_json::from_str(r#"{"version":2,"opts":{"p_round":true,"p_tot":true}}"#).unwrap(); s.normalize(); let o = Opts(&s.opts); assert!(o.b("p_vr") && o.b("p_rr") && o.b("p_vt") && o.b("p_rt") && !s.opts.contains_key("p_tot"));
+    }
+    /// The 2:46 AM video: names stay put with and without lyrics, and nothing is cut to the bone.
+    #[test] fn names_hold_still() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now();
+        for f in &mut s.features { f.on = ["status", "app", "music", "pc", "time"].contains(&f.id.as_str()); f.desk = true; }
+        s.status.sets[0].messages = vec!["Come say hi~".into(), "Good company only~".into(), "Just vibing here~".into()]; for k in ["p_vt", "p_rt"] { s.opts.insert(k.into(), true.into()); } s.opts.insert("p_gn".into(), "5080".into());
+        l.app = "OBS Studio".into(); l.stats.cpu = Some(32.0); l.stats.cpu_name = "i9-14900K".into(); l.stats.gpu = Some(27); l.stats.vram = Some(4.0); l.stats.vram_total = Some(16.0); l.stats.ram = Some(22.6); l.stats.ram_total = Some(32.0);
+        for lay in ["", "〜〜〜〜〜〜"] { s.layout.top = lay.into(); s.layout.bot = lay.into(); if !lay.is_empty() { s.layout.l = "★ ".into(); s.layout.r = " ★".into(); }
+        for (at, ly) in [(0.0, false), (1.0, true), (30.0, true)] { l.media = crate::live::Media { title: "SOLO STEPPIN CRETE BOY".into(), artist: "Someone".into(), playing: true, dur: 160.0, pos: at, at: Some(now), ..Default::default() }; if ly { l.media.lyrics = vec![(0.5, "I was counting up the days again".into()), (20.0, "".into())]; }
+            for cur in 0..3 { l.cur = cur; let b = everything(&s, &l, now, false); if cur == 1 { println!("{} at={at} lyrics={ly}\n{}\n", len(&b.text), b.text); }
+                assert!(b.text.starts_with(lay)); assert!(b.dropped.is_empty() && len(&b.text) <= LIMIT && b.text.contains("ⁱ⁹ ¹⁴⁹⁰⁰ᵏ 32﹪ ¦ ⁵⁰⁸⁰ 27﹪"), "{}", b.text); if lay.is_empty() { assert!(b.text.contains("On desktop ⁱⁿ"), "{}", b.text); } } } }
+    }
+    #[test] fn themes() {
+        let mut s: Settings = serde_json::from_str(r##"{"version":2,"theme":{"id":"x","name":"x","bg":"red","panel":"#ffffff","text":"#000000","accent":"#123456"},"my_themes":[{"id":"a","name":"A","bg":"#0f1a20","panel":"#15242c","text":"#e6f2f5","accent":"#6fd3e3"},{"id":"b","bg":"#12é456"}]}"##).unwrap(); s.normalize();
+        assert_eq!((s.theme.id.as_str(), s.my_themes.len()), ("graphite", 1)); assert_eq!(s.my_themes[0].back(), (15, 26, 32, 255));
+        let mut s: Settings = serde_json::from_str(r#"{"version":2}"#).unwrap(); s.normalize(); assert_eq!(s.theme.bg, "#17181b");
+    }
+    #[test] fn layouts() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now();
+        for f in &mut s.features { f.on = ["status", "music", "time"].contains(&f.id.as_str()); f.desk = true; }
+        s.opts.insert("m_prog".into(), "Nothing".into()); s.opts.insert("small".into(), false.into());
+        l.media = crate::live::Media { title: "Excess Baggage".into(), artist: "Staind".into(), playing: true, at: Some(now), ..Default::default() };
+        let go = |s: &Settings, l: &Live| everything(s, l, Instant::now(), false);
+        let plain = go(&s, &l).text; assert!(plain.starts_with("💬 Come say hi~\n🎵 Excess Baggage by Staind\n🕐 "), "{plain}");
+        s.layout = Layout { top: "〜〜".into(), bot: "〜〜".into(), l: "★ ".into(), r: " ★".into(), ..Default::default() };
+        let b = go(&s, &l); assert!(b.text.starts_with("〜〜\n★ 💬 Come say hi~ ★\n★ 🎵 Excess Baggage by Staind ★\n★ 🕐 ") && b.text.ends_with(" ★\n〜〜"), "{}", b.text); assert_eq!((b.parts.len(), b.parts[0].0.as_str()), (5, "top"));
+        l.media.lyrics = vec![(0.0, "till I'm not alive".into())]; assert!(go(&s, &l).text.contains("Staind ★\n★ ♪ till I'm not alive ★\n★ 🕐"));
+        s.sep = " | ".into(); assert!(go(&s, &l).text.starts_with("〜〜\n★ 💬 Come say hi~ | 🎵")); s.sep = "\n".into();
+        // The decoration gives way before any feature or lyric.
+        s.status.sets[0].messages = vec!["m".repeat(100)]; let b = go(&s, &l); assert!(b.dropped.is_empty() && b.text.contains("till") && len(&b.text) <= LIMIT, "{}", b.text); assert!(!b.text.contains('★'));
+        s.opts.insert("give".into(), false.into()); s.status.sets[0].messages = vec!["m".repeat(125)]; let b = go(&s, &l); assert!(b.text.contains('★') && !b.dropped.is_empty() && len(&b.text) <= LIMIT, "{}", b.text);
+        s.status.sets[0].messages = vec!["m".repeat(144)]; assert!(len(&go(&s, &l).text) <= LIMIT); assert_eq!(alone(&s, "say", "hi".into()).text, "〜〜\n★ hi ★\n〜〜"); assert_eq!(len(&alone(&s, "say", "z".repeat(144)).text), 144);
+        for f in &mut s.features { f.on = false; } assert_eq!(go(&s, &l).text, "");
+        s.status_icons = vec!["🔥".into(), "💨".into()]; l.icon = 1; assert!(line(&Feature { id: "status".into(), ..Default::default() }, &Ctx { s: &s, l: &l, now, vr: false, short: false, song: 0, tight: 0 }).unwrap().starts_with("💨 "));
+        let mut o: Settings = serde_json::from_str(r#"{"version":2,"layout":{"id":"moon","name":"Moonlit","top":"☾ ⋆ ☆ ⋆ ☽","bot":"☾ ⋆ ☆ ⋆ ☽","l":"⋆ ","r":" ⋆"}}"#).unwrap(); o.normalize(); assert_eq!((o.layout.top.as_str(), o.layout.l.as_str()), ("🌙･☆･🌙", "☆ "));
+        let mut o: Settings = serde_json::from_str(r#"{"version":2,"opts":{"s_icon":"👾"}}"#).unwrap(); o.normalize(); assert_eq!(o.status_icons, vec!["👾"]); assert!(!o.opts.contains_key("s_icon"));
+    }
+    #[test] fn hearts() {
+        let mut s = Settings::default(); let mut l = Live::default(); assert_eq!(go("heart", &s, &l, true, false), None);
+        l.hr.push(60, Instant::now(), 1); assert_eq!(go("heart", &s, &l, true, false).unwrap(), "♥ 60 chillin"); s.opts.insert("i_heart".into(), "💗".into()); assert_eq!(go("heart", &s, &l, true, false).unwrap(), "💗 60 chillin"); s.opts.remove("i_heart"); l.hr.push(64, Instant::now(), 1);
+        s.opts.insert("h_avg".into(), true.into()); assert_eq!(go("heart", &s, &l, true, false).unwrap(), "♡ 62 chillin 62 ᵃᵛᵍ".replace('♡', "♥")); s.opts.insert("h_fix".into(), 20.into()); s.opts.insert("h_avg".into(), false.into()); assert_eq!(go("heart", &s, &l, true, false).unwrap(), "♥ 82 ᵇᵖᵐ");
+    }
+}

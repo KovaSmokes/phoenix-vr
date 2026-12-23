@@ -1,0 +1,61 @@
+name: Release
+# Every time the version in Cargo.toml goes up on main, build the Windows app and publish it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - id: v
+        name: Is this a new version?
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; echo "v$version is already out"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.v.outputs.new == 'true'
+        name: Build tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-gnu
+          rustup default stable
+      - if: steps.v.outputs.new == 'true'
+        name: Test
+        run: cargo test --locked
+      - if: steps.v.outputs.new == 'true'
+        name: Build the Windows app
+        # The folder has to hold everything the app needs, so a new dependency on a compiler's own DLL stops the release.
+        run: |
+          cargo build --release --locked --target x86_64-pc-windows-gnu
+          mkdir -p "out/Phoenix VR"
+          cp target/x86_64-pc-windows-gnu/release/PhoenixVR.exe package/* "out/Phoenix VR/"
+          if x86_64-w64-mingw32-objdump -p "out/Phoenix VR/PhoenixVR.exe" | grep -iE 'DLL Name: (libgcc|libstdc|libwinpthread)'; then echo "::error::The app needs a DLL that isn't in the folder"; exit 1; fi
+          (cd out && zip -qr ../PhoenixVR.zip "Phoenix VR")
+          sha256sum PhoenixVR.zip | cut -d' ' -f1 > PhoenixVR.zip.sha256
+      # A record on GitHub that this download was built from this repository by this workflow.
+      - if: steps.v.outputs.new == 'true'
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: PhoenixVR.zip
+      - if: steps.v.outputs.new == 'true'
+        name: Publish
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: gh release create "v$VERSION" PhoenixVR.zip PhoenixVR.zip.sha256 --title "Phoenix VR v$VERSION" --target "$GITHUB_SHA" --generate-notes
+      # The first line of RELEASE_NOTES.md is the title and the rest is the description, in the format of
+      # .github/RELEASE_TEMPLATE.md. It's only used for the version it names.
+      - name: Description
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          title=$(head -n 1 RELEASE_NOTES.md | tr -d '\r' | sed 's/^# *//')
+          if [ "$title" = "Phoenix VR v$VERSION" ]; then tail -n +2 RELEASE_NOTES.md > notes.md; gh release edit "v$VERSION" --title "$title" --notes-file notes.md; else echo "RELEASE_NOTES.md is for another version, so it was left out"; fi
