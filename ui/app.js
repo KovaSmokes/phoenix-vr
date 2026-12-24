@@ -171,6 +171,8 @@ class App extends Component {
       if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); if (l.quest) this.schema = forQuest(this.schema, n.s || this.state.s); if (!l.quest) this.schema.splice(this.schema.findIndex((x) => x.id === 'away') + 1, 0, { id: 'hotkeys', name: 'Hotkeys', group: 'You', groups: [], feats: [] }); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
       this.setState(n);
     };
+    // The secret tab is only there until the app is closed, also when closing only sends it to the tray.
+    window.shut = () => this.setState({ found: false, lit: false, tab: this.state.tab === 'crew' ? 'blocks' : this.state.tab });
     send('ready');
   }
   o(k, s = this.state.s) { return s.opts[k] !== undefined ? s.opts[k] : this.def[k]; }
@@ -196,7 +198,7 @@ class App extends Component {
     dress(s);
     return html`<div class="shell">
       <nav class="nav" aria-label="Pages"><div class="brand" onClick=${() => this.tap()}><span class=${"art" + (this.state.lit ? " lit" : "")}><img src="logo.png" alt="" /></span><strong>Phoenix VR</strong></div>
-        ${(this.o('found') ? [...PAGES, SECRET] : PAGES).map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => { this.setState({ tab: id }); if (id === 'updates') send('update_tab'); }}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}${id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</nav>
+        ${(this.state.found ? [...PAGES, SECRET] : PAGES).map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => { this.setState({ tab: id }); if (id === 'updates') send('update_tab'); }}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}${id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</nav>
       <main class=${tab === 'options' ? 'page split' : 'page'} key=${tab}>${tab !== 'options' && html`<h1>${[...PAGES, SECRET].find((p) => p[0] === tab)[1]}${tab === 'heart' && html` <em class="beta">Beta</em>`}</h1>`}${tab === 'blocks' ? this.features(s, l) : tab === 'heart' ? this.heart(s, l) : tab === 'status' ? this.status(s, l) : tab === 'layouts' ? this.layouts(s, l) : tab === 'themes' ? this.themes(s) : tab === 'updates' ? this.updates(s, l) : tab === 'crew' ? this.crew() : this.options(s, l)}</main>
       ${this.side(s, l)}
       ${this.state.lit && html`<div class="egg" role="status"><${Svg} d=${FLAME} size=${20} w=${1.8} color="var(--accent)" />Secret tab found</div>`}
@@ -422,10 +424,10 @@ class App extends Component {
       <section class="row wrap"><span class="soft grow">Arrows, averages, sensor fixes and more are on the Options page.</span><button class="btn" onClick=${() => this.setState({ tab: 'options', sec: 'heart' })}>Heart rate options</button></section>`;
   }
   tap() {
-    if (this.o('found')) return;
+    if (this.state.found) return;
     const now = Date.now(); this.taps = now - (this.tapped || 0) < 1500 ? this.taps + 1 : 1; this.tapped = now;
     if (this.taps < 7) return;
-    this.setO('found', true); this.setState({ lit: true }); setTimeout(() => this.setState({ lit: false }), 5000);
+    this.taps = 0; this.setState({ found: true, lit: true }); setTimeout(() => this.setState({ lit: false }), 5000);
   }
   crew() {
     return html`

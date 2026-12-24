@@ -103,6 +103,8 @@ impl Settings {
         self.upgrade();
         if !self.theme.ok() { self.theme = Theme::default(); }
         self.my_themes.retain(|t| t.ok());
+        // 1.1.2 remembered the secret tab. Now it has to be found each time.
+        self.opts.remove("found");
         // Up to 0.2.2 the status had a single icon, kept with the options.
         if let Some(serde_json::Value::String(i)) = self.opts.remove("s_icon") { self.status_icons = if i.trim().is_empty() { vec![] } else { vec![i] }; }
         // Up to 0.2.7 rounding and totals were one switch for both kinds of memory.

@@ -77,7 +77,7 @@ pub fn run(sh: Shared) {
             Event::UserEvent(Ev::Show) => { win.set_visible(true); win.set_minimized(false); win.set_focus(); }
             Event::UserEvent(Ev::Quit) => { bye(&sh); *flow = ControlFlow::Exit; }
             Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { scale_factor, .. }, .. } => set_icons(&win, scale_factor),
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { if sh.settings.lock().unwrap().close_to_tray && _tray.is_some() { win.set_visible(false); } else { bye(&sh); *flow = ControlFlow::Exit; } }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { if sh.settings.lock().unwrap().close_to_tray && _tray.is_some() { win.set_visible(false); let _ = view.evaluate_script("window.shut&&window.shut()"); } else { bye(&sh); *flow = ControlFlow::Exit; } }
             _ => {}
         }
     });

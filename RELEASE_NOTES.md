@@ -1,11 +1,8 @@
-# Phoenix VR v1.1.2
-Adds hotkeys that work while you are in VRChat.
+# Phoenix VR v1.1.3
+A small change to the surprise from 1.1.2.
 
-### Added
-- Hotkeys: set your own keys for AFK, mic, next status, chatbox on or off, play or pause, and skip song. They work while you are in VRChat. Windows only.
-- Your own messages can each have a hotkey, and show for 30 seconds.
-- The AFK hotkey can also be set in the sidebar.
-- A small surprise for curious people.
+### Changed
+- The surprise from 1.1.2 now hides again when you close the app.
 
 ### Download
 | Platform | File |

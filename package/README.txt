@@ -1,4 +1,4 @@
-Phoenix VR 1.1.2
+Phoenix VR 1.1.3
 Your VRChat chatbox, live. Free.
 
 START
