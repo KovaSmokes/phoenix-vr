@@ -92,6 +92,9 @@ fn bar(k: f64, n: usize) -> String { let on = (k.clamp(0.0, 1.0) * n as f64).rou
 fn pieces(c: &Ctx, o: &Opts) -> Vals {
     let (m, i) = (&c.l.spot, &c.l.sp);
     let known = i.state == "on" && i.title == m.title;
+    // Without the connection, this PC still knows a few things about its own Spotify.
+    let here = !known && c.l.spot_win.as_ref().map(|w| w.title == m.title).unwrap_or(false);
+    let fav = o.b("sp_fav") && crate::song::is_fav(&c.s.favs, m);
     let (t, a) = clean_title(o, m, c.song.min(2), false);
     let mut v = Vals::new();
     let mut p = |k: &str, on: bool, x: String| { if on && !x.is_empty() { v.insert(k.into(), x); } };
@@ -102,8 +105,8 @@ fn pieces(c: &Ctx, o: &Opts) -> Vals {
     p("time", timed, format!("{}/{}", mmss(pos), mmss(m.dur))); p("time left", timed, format!("-{}", mmss((m.dur - pos).max(0.0)))); p("percent", timed, format!("{}%", n0(pos / m.dur.max(1.0) * 100.0)));
     p("progress bar", timed, bar(pos / m.dur.max(1.0), if c.song > 0 && o.b("sp_short") { 4 } else { BAR }));
     p("shuffle", m.shuffle, "🔀".into()); p("repeat", m.repeat > 0, if m.repeat == 1 { "🔂" } else { "🔁" }.into());
-    p("liked", known && i.liked.is_some(), o.s(if i.liked == Some(true) { "sp_il" } else { "sp_in" }).into()); p("explicit", known && i.explicit, o.s("sp_ie").into());
-    p("volume", known && !o.b("sp_nv"), i.volume.map(|x| format!("{x}% {}", o.lab("sp_sm", "vol"))).unwrap_or_default()); p("device", known && !o.b("sp_nd"), clip(&i.device, 24));
+    p("favorite", fav, o.s("sp_il").into()); p("liked", fav || (known && i.liked.is_some()), o.s(if fav || i.liked == Some(true) { "sp_il" } else { "sp_in" }).into()); p("explicit", if known { i.explicit } else { c.l.marked.1 && c.l.marked.0 == m.title }, o.s("sp_ie").into());
+    p("volume", (known || here) && !o.b("sp_nv"), if known { i.volume } else { c.l.mix }.map(|x| format!("{x}% {}", o.lab("sp_sm", "vol"))).unwrap_or_default()); p("device", (known || here) && !o.b("sp_nd"), if known { clip(&i.device, 24) } else if cfg!(feature = "quest") { "Quest".into() } else { "PC".into() });
     p("up next", known && !o.b("sp_ns") && c.song < 2, if i.next.is_empty() { String::new() } else { format!("{} {}", o.lab("sp_sm", "next"), i.next.iter().map(|x| clip(x, 20)).collect::<Vec<_>>().join(" / ")) });
     v
 }
@@ -125,7 +128,7 @@ fn spotify(c: &Ctx, o: &Opts, tpl: &str) -> Option<String> {
     let artist = artist.map(|a| if song.is_some() { format!("{} {a}", o.lab("sp_sm", "by")) } else { a });
     let prog = match o.s("sp_prog") { "Times" => get("time", all), "Small raised times" => get("time", all).map(|t| small(&t)), "Progress bar" => get("progress bar", all || (c.song == 1 && o.b("sp_short"))), "Time left" => get("time left", all), "Percent" => get("percent", all), _ => None };
     let marks = format!("{}{}", get("shuffle", all && o.b("sp_shuf")).unwrap_or_default(), get("repeat", all && o.b("sp_rep")).unwrap_or_default());
-    let head = join(vec![song, artist, get("liked", all && o.b("sp_like")), get("explicit", all && o.b("sp_exp")), prog, full(&marks)], " ");
+    let head = join(vec![song, artist, get("favorite", all).or(get("liked", all && o.b("sp_like"))), get("explicit", all && o.b("sp_exp")), prog, full(&marks)], " ");
     let sep = if o.s("sp_s").is_empty() { " ".to_string() } else { format!(" {} ", o.s("sp_s")) };
     let body = join(vec![head, get("album", all && o.b("sp_alb")), get("volume", all && o.b("sp_vol")), get("device", all && o.b("sp_dev")).map(|d| format!("{} {d}", o.lab("sp_sm", "on")))], &sep)?;
     join(vec![get("icon", true), Some(body)], " ")
@@ -437,6 +440,12 @@ mod tests {
         assert_eq!(mine(&s, &l, "{song} {album} {device} {progress bar}").unwrap(), "Night Drive City Lights My PC ▓▓▓▓░░░░"); l.spot.lyrics = vec![(100.0, "headlights".into())]; assert_eq!(mine(&s, &l, "{song} {lyric}").unwrap(), "Night Drive ♪ headlights");
         for k in ["sp_ns", "sp_nb", "sp_nd", "sp_nv"] { set(&mut s, k, true.into()); } assert_eq!(mine(&s, &l, "{song} {album} {device} {volume} {lyric} {up next} {artist}").unwrap(), "Someone"); assert_eq!(mine(&s, &l, "{icon} {song}"), None); assert!(!everything(&s, &l, now, false).text.contains("headlights"));
         set(&mut s, "sp_wh", "secret".into()); set(&mut s, "sp_hide", true.into()); assert_eq!(sp(&s, &l).unwrap(), "secret"); assert_eq!(mine(&s, &l, "{artist}").unwrap(), "secret"); assert_eq!(everything(&s, &l, now, false).text, "secret");
+        // A favorite gets its heart without the connection, and this PC knows its own volume.
+        { let mut s = Settings::default(); let mut l = Live::default(); for f in &mut s.features { f.on = f.id == "spotify"; }
+          l.spot = Media { title: "Night Drive".into(), artist: "Someone".into(), playing: true, at: Some(now), ..Default::default() }; assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone");
+          s.favs.push(crate::song::fav("Night Drive", "Someone")); assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone ♥"); assert_eq!(mine(&s, &l, "{song} {liked}{favorite}").unwrap(), "Night Drive ♥♥");
+          for k in ["sp_vol", "sp_dev", "sp_exp"] { set(&mut s, k, true.into()); } assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone ♥"); l.spot_win = Some(l.spot.clone()); l.mix = Some(40); l.marked = ("Night Drive".into(), true);
+          assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone ♥ 🅴 - 40% ᵛᵒˡ - ᵒⁿ PC"); l.marked.0 = "Before".into(); set(&mut s, "sp_nv", true.into()); set(&mut s, "sp_fav", false.into()); assert_eq!(sp(&s, &l).unwrap(), "🎧 Night Drive ᵇʸ Someone - ᵒⁿ PC"); }
         // One song at a time, unless both are wanted.
         let mut s = Settings::default(); for f in &mut s.features { f.on = ["spotify", "music"].contains(&f.id.as_str()); }
         l.media = Media { title: "A Video".into(), playing: true, at: Some(now), lyrics: vec![(0.0, "other words".into())], ..Default::default() }; let t = |s: &Settings, l: &Live| everything(s, l, now, false).text;

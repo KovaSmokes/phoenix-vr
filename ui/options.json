@@ -247,7 +247,7 @@
   "groups": [
    {
     "name": "What to show",
-    "help": "The ones marked with a star need Spotify connected.",
+    "help": "A star means it needs the extra setup above.",
     "items": [
      {
       "t": "check",
@@ -293,26 +293,32 @@
      },
      {
       "t": "check",
+      "k": "sp_fav",
+      "label": "A heart on your favorites",
+      "v": true
+     },
+     {
+      "t": "check",
       "k": "sp_like",
-      "label": "Whether you liked it ★",
+      "label": "Whether you liked it in Spotify ★",
       "v": true
      },
      {
       "t": "check",
       "k": "sp_exp",
-      "label": "Explicit mark ★",
+      "label": "Explicit mark",
       "v": false
      },
      {
       "t": "check",
       "k": "sp_vol",
-      "label": "Volume ★",
+      "label": "Volume",
       "v": false
      },
      {
       "t": "check",
       "k": "sp_dev",
-      "label": "Which speaker or phone ★",
+      "label": "Which speaker or phone",
       "v": false
      }
     ]
@@ -345,7 +351,7 @@
    },
    {
     "name": "Party mode",
-    "help": "For when you are picking the music. Shows what is up next, which needs Spotify connected.",
+    "help": "For when you are picking the music. Shows what is up next, which needs the extra setup above.",
     "items": [
      {
       "t": "check",

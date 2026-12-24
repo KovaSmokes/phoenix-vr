@@ -42,7 +42,7 @@ impl Shared {
                         let mut c = self.settings.lock().unwrap();
                         n.heart.address = c.heart.address.clone(); n.heart.name = c.heart.name.clone();
                         // Hotkeys only change once Windows has accepted them.
-                        n.keys = c.keys.clone(); for x in &mut n.says { x.keys = c.says.iter().find(|y| y.id == x.id).map(|y| y.keys.clone()).unwrap_or_default(); }
+                        n.favs = c.favs.clone(); n.keys = c.keys.clone(); for x in &mut n.says { x.keys = c.says.iter().find(|y| y.id == x.id).map(|y| y.keys.clone()).unwrap_or_default(); }
                         let (start, wx, set) = (n.start_windows != c.start_windows, n.weather != c.weather, n.status.active != c.status.active);
                         if start { crate::win::start_with_windows(n.start_windows); }
                         *c = n;
@@ -62,7 +62,9 @@ impl Shared {
             "spot_page" => crate::win::open("https://developer.spotify.com/dashboard"),
             "spot_connect" => { let id = self.settings.lock().unwrap().spotify_id.trim().to_string(); self.ask(crate::spotify::Ask::Connect(id)); }
             "spot_off" => self.ask(crate::spotify::Ask::Disconnect),
-            "spot_volume" => self.ask(crate::spotify::Ask::Volume(v["to"].as_u64().unwrap_or(0) as u32)),
+            "spot_volume" => { let to = v["to"].as_u64().unwrap_or(0).min(100) as u32; if self.live.lock().unwrap().sp.state == "on" { self.ask(crate::spotify::Ask::Volume(to)) } else if let Some(t) = self.media.lock().unwrap().as_ref() { let _ = t.send(format!("vol {to}")); } }
+            "fav" => { let k = { let l = self.live.lock().unwrap(); if l.spot.title.is_empty() { return; } crate::song::fav(&l.spot.title, &l.spot.artist) };
+                { let mut s = self.settings.lock().unwrap(); if let Some(i) = s.favs.iter().position(|x| *x == k) { s.favs.remove(i); } else { s.favs.push(k); if s.favs.len() > 5000 { s.favs.remove(0); } } } self.save_soon(); }
             // Windows can press the buttons for the Spotify app on this PC. Anything else goes through Spotify.
             "spot" => { let here = self.live.lock().unwrap().spot_win.is_some(); if here { if let Some(t) = self.media.lock().unwrap().as_ref() { let _ = t.send(format!("spot {}", s("do"))); } } else { self.ask(crate::spotify::Ask::Do(s("do"))); } }
             // Opening the tab again and again should not ask GitHub every time.
@@ -114,6 +116,7 @@ impl Shared {
             "next" => { let n = messages(&self.settings.lock().unwrap()).len().max(1); let mut l = self.live.lock().unwrap(); l.cur = (l.cur % n + 1) % n; l.icon = l.icon.wrapping_add(1); l.cur_at = Some(Instant::now()); }
             "send" => { { let mut s = self.settings.lock().unwrap(); s.sending = !s.sending; } self.save_soon(); *self.refresh_ui.lock().unwrap() = true; }
             "play" | "skip" => { let spot = { let l = self.live.lock().unwrap(); !l.spot.title.is_empty() && (l.media.title.is_empty() || (l.spot.playing && !l.media.playing)) }; self.command(&json!({"cmd": if spot { "spot" } else { "media" }, "do": if id == "play" { "play" } else { "next" }}).to_string()); }
+            "fav" => self.command("{\"cmd\":\"fav\"}"),
             _ => { let t = id.strip_prefix("say:").and_then(|i| self.settings.lock().unwrap().says.iter().find(|x| x.id == i).map(|x| x.text.clone())).unwrap_or_default(); if !t.trim().is_empty() { self.command(&json!({"cmd": "say", "text": t}).to_string()); } }
         }
     }
@@ -186,7 +189,7 @@ impl Ticker {
             "parts": b.parts.iter().map(|(i, t)| json!({"id": i, "text": t, "n": crate::compose::len(t)})).collect::<Vec<_>>(), "count": crate::compose::len(&b.text), "dropped": b.dropped, "notes": notes,
             "hr": { "state": h.state, "msg": h.msg, "found": found, "battery": h.battery, "bpm": if fresh { h.bpm(now, o.b("h_smooth"), o.n("h_fix")) } else { None }, "min": h.min, "max": h.max, "avg": h.avg(), "graph": h.graph(now) },
             "media": { "title": l.media.title, "artist": l.media.artist, "playing": l.media.playing, "lyrics": l.media.lyric_note, "has": !l.media.lyrics.is_empty() },
-            "spot": { "title": l.spot.title, "artist": l.spot.artist, "album": l.spot.album, "playing": l.spot.playing, "pos": l.spot.position(now).min(l.spot.dur.max(0.0)), "dur": l.spot.dur, "lyrics": l.spot.lyric_note, "has": !l.spot.lyrics.is_empty(), "state": l.sp.state, "msg": l.sp.msg, "volume": l.sp.volume, "device": l.sp.device, "liked": if l.sp.title == l.spot.title { l.sp.liked } else { None }, "back": crate::spotify::RETURN },
+            "spot": { "title": l.spot.title, "artist": l.spot.artist, "album": l.spot.album, "playing": l.spot.playing, "pos": l.spot.position(now).min(l.spot.dur.max(0.0)), "dur": l.spot.dur, "lyrics": l.spot.lyric_note, "has": !l.spot.lyrics.is_empty(), "state": l.sp.state, "msg": l.sp.msg, "volume": if l.sp.state == "on" { l.sp.volume } else { l.mix }, "device": if l.sp.state == "on" { l.sp.device.as_str() } else if l.spot_win.is_none() { "" } else if cfg!(feature = "quest") { "this headset" } else { "this PC" }, "fav": crate::song::is_fav(&s.favs, &l.spot), "liked": if l.sp.title == l.spot.title { l.sp.liked } else { None }, "back": crate::spotify::RETURN },
             "tiktok": l.tik.state(now), "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": crate::update::NOW, "update": l.update.state(),
         });
         let mut o = o_json;

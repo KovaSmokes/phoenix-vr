@@ -81,6 +81,38 @@ mod imp {
     }
     pub fn foreground_pid() -> u32 { let mut pid = 0; unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)); } pid }
     /// The program's own display name, falling back to its file name.
+    /// An app's own level in the Windows volume mixer, on whichever speakers or headset it plays through.
+    pub fn app_volume(app: &str, to: Option<u32>) -> Option<u32> {
+        use windows::{core::Interface, Win32::{Media::Audio::*, System::Com::*}};
+        let mut best: Option<(bool, u32)> = None;
+        unsafe {
+            let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+            let list = all.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
+            for d in 0..list.GetCount().ok()? {
+                let Ok(d) = list.Item(d) else { continue }; let Ok(m) = d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { continue };
+                let Ok(l) = m.GetSessionEnumerator() else { continue };
+                for i in 0..l.GetCount().unwrap_or(0) {
+                    let Ok(s) = l.GetSession(i) else { continue }; let Ok(c) = s.cast::<IAudioSessionControl2>() else { continue };
+                    let pid = c.GetProcessId().unwrap_or(0);
+                    if pid == 0 || !exe(pid).map(|n| n.eq_ignore_ascii_case(app)).unwrap_or(false) { continue; }
+                    let Ok(v) = s.cast::<ISimpleAudioVolume>() else { continue };
+                    if let Some(t) = to { let _ = v.SetMasterVolume(t.min(100) as f32 / 100.0, std::ptr::null()); }
+                    let now = (v.GetMasterVolume().unwrap_or(0.0) * 100.0).round() as u32; let on = s.GetState().map(|x| x == AudioSessionStateActive).unwrap_or(false);
+                    if best.map(|b| on && !b.0).unwrap_or(true) { best = Some((on, now)); }
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+    /// The name of a program's file, without .exe.
+    unsafe fn exe(pid: u32) -> Option<String> {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut b = vec![0u16; 1024]; let mut n = b.len() as u32;
+            let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(h); r.ok()?;
+            Some(std::path::Path::new(&String::from_utf16_lossy(&b[..n as usize])).file_stem()?.to_string_lossy().to_string())
+        }
+    }
     pub fn app_name(pid: u32) -> Option<String> {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

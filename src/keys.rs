@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 #[derive(Default, Clone)]
 pub struct Keys { pub msg: String, pub at: String, pub bad: Vec<String> }
 impl Keys { pub fn state(&self) -> Value { json!({ "msg": self.msg, "at": self.at, "bad": self.bad }) } }
-pub const ACTIONS: [&str; 6] = ["afk", "mic", "next", "send", "play", "skip"];
+pub const ACTIONS: [&str; 7] = ["afk", "mic", "next", "send", "play", "skip", "fav"];
 const ALT: u32 = 1; const CTRL: u32 = 2; const SHIFT: u32 = 4;
 /// Set while someone is picking keys, so the hotkeys they already have don't go off.
 static WAIT: Mutex<Option<Instant>> = Mutex::new(None);

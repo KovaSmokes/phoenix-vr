@@ -7,7 +7,7 @@ fn seconds(t: windows::Foundation::TimeSpan) -> f64 { t.Duration as f64 / 1e7 }
 fn now_ticks() -> i64 { (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() / 100) as i64 + 116_444_736_000_000_000 }
 pub fn run(sh: Shared, rx: Receiver<String>) {
     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
-    let mut warned = false;
+    let mut warned = false; let mut seen = None::<(Vec<String>, bool)>;
     loop {
         let m = match GlobalSystemMediaTransportControlsSessionManager::RequestAsync().and_then(|o| o.get()) {
             Ok(m) => m,
@@ -17,6 +17,7 @@ pub fn run(sh: Shared, rx: Receiver<String>) {
             // With the Spotify feature on, its songs stay out of Media player unless both were asked for.
             let apart = { let s = sh.settings.lock().unwrap(); crate::opts::Opts(&s.opts).s("sp_both") == "Spotify only" && s.features.iter().any(|f| f.id == "spotify" && f.on) };
             if let Ok(c) = rx.recv_timeout(Duration::from_millis(900)) {
+                if let Some(v) = c.strip_prefix("vol ") { let v = crate::win::app_volume("spotify", v.parse().ok()); sh.live.lock().unwrap().mix = v; continue; }
                 let (s, c) = match c.strip_prefix("spot ") { Some(c) => (spotify(&m), c.to_string()), None => (pick(&sh, &m, apart), c) };
                 if let Some(s) = s {
                     let r = match c.as_str() { "next" => s.TrySkipNextAsync(), "prev" => s.TrySkipPreviousAsync(), _ => s.TryTogglePlayPauseAsync() };
@@ -26,7 +27,11 @@ pub fn run(sh: Shared, rx: Receiver<String>) {
             }
             crate::song::update(&sh, crate::song::Which::Main, pick(&sh, &m, apart).and_then(|s| read(&s).ok()));
             let got = spotify(&m).and_then(|s| read(&s).ok()).filter(|x| !x.title.is_empty());
-            sh.live.lock().unwrap().spot_win = got;
+            // Only the players' names go in the log, never what is playing.
+            let now = { let mut n: Vec<String> = all(&m).iter().map(name).collect(); n.sort(); (n, got.is_some()) };
+            if seen.as_ref() != Some(&now) { crate::log::write(&format!("media players: {}{}", if now.0.is_empty() { "none".into() } else { now.0.join(", ") }, if now.1 { ", Spotify song found" } else { "" })); seen = Some(now); }
+            let mix = if got.is_some() { crate::win::app_volume("spotify", None) } else { None };
+            { let mut l = sh.live.lock().unwrap(); l.spot_win = got; l.mix = mix; }
             crate::song::spot(&sh);
         }
     }

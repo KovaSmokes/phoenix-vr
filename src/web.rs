@@ -54,6 +54,26 @@ pub fn clean(title: &str) -> String {
     if o.is_empty() { title.to_string() } else { o }
 }
 /// Looks in the person's own folder for "Artist - Song.lrc" or "Song.lrc".
+/// Looks a song up in Apple's and Deezer's public catalogs. Neither needs an account.
+pub fn explicit(title: &str, artist: &str) -> bool {
+    let (t, a) = (clean(title), artist.split([',', ';', '&']).next().unwrap_or("").trim().to_string());
+    if a.is_empty() { return false; }
+    let one = get("https://itunes.apple.com/search", &[("term", &format!("{a} {t}")), ("entity", "song"), ("limit", "10")]).map(|v| said(&v["results"], &t, &a)).unwrap_or(false);
+    one || get("https://api.deezer.com/search", &[("q", &format!("artist:\"{a}\" track:\"{t}\"")), ("limit", "10")]).map(|v| said(&v["data"], &t, &a)).unwrap_or(false)
+}
+/// Only counts a result with the same name and artist.
+fn said(v: &Value, title: &str, artist: &str) -> bool {
+    let k = |x: &str| clean(x).to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    v.as_array().map(|l| l.iter().any(|x| {
+        let t = x["trackName"].as_str().or(x["title"].as_str()).unwrap_or(""); let a = x["artistName"].as_str().or(x["artist"]["name"].as_str()).unwrap_or("");
+        k(t) == k(title) && k(a).contains(&k(artist)) && !k(artist).is_empty() && (x["trackExplicitness"] == "explicit" || x["explicit_lyrics"] == true)
+    })).unwrap_or(false)
+}
+#[cfg(test)]
+#[test] fn explicit_marks() {
+    let v = serde_json::json!([{"trackName":"Loud Song (feat. B)","artistName":"Some Band","trackExplicitness":"explicit"},{"title":"Calm Song","artist":{"name":"Some Band"},"explicit_lyrics":false},{"title":"Other","artist":{"name":"Some Band"},"explicit_lyrics":true}]);
+    assert!(said(&v, "Loud Song", "Some Band") && said(&v, "Other", "some band") && !said(&v, "Calm Song", "Some Band") && !said(&v, "Loud Song", "Nobody") && !said(&Value::Null, "x", "y"));
+}
 pub fn own_lyrics(dir: &str, title: &str, artist: &str) -> Option<Vec<(f64, String)>> {
     let t = clean(title).to_lowercase();
     let a = artist.trim_end_matches(" - Topic").to_lowercase();

@@ -82,7 +82,7 @@ pub struct Stats { pub cpu_name: String, pub cpu: Option<f32>, pub gpu_name: Str
 #[derive(Default, Clone)]
 pub struct Wx { pub temp: Option<f64>, pub feels: Option<f64>, pub sky: &'static str, pub icon: &'static str, pub wind: Option<f64>, pub humidity: Option<f64>, pub err: String }
 #[derive(Default)]
-pub struct Live { pub update: crate::update::Update, #[cfg(not(feature = "quest"))] pub keys: crate::keys::Keys, pub auto_at: Option<Instant>,
+pub struct Live { pub mix: Option<u32>, pub marked: (String, bool), pub update: crate::update::Update, #[cfg(not(feature = "quest"))] pub keys: crate::keys::Keys, pub auto_at: Option<Instant>,
     pub hr: Hr, pub media: Media, /// Spotify's song, and the two places it can come from.
     pub spot: Media, pub spot_win: Option<Media>, pub spot_api: Option<Media>, pub sp: crate::spotify::Info, pub stats: Stats, pub wx: Wx, pub app: String, pub title: String, pub seen_apps: Vec<String>, pub vr: bool, pub vrchat: bool, pub other: bool, pub idle: u64,
     pub away: bool, pub away_since: Option<Instant>, pub tick: u64, pub radar: crate::radar::Radar, pub tik: crate::tiktok::Tik, pub gear: Vec<(char, String, u8)>, pub fps: Option<(u32, u32, u32)>, pub vr_idle: Option<u64>, pub sound: Option<(String, Instant)>, pub sound_was: String, pub say: Option<(String, Instant)>, pub cur: usize, pub icon: usize, pub cur_at: Option<Instant>, pub towns: Vec<serde_json::Value>, pub town_msg: String,

@@ -47,7 +47,8 @@ fn one() -> u32 { 1 }
 pub struct Settings {
     #[serde(default = "one")] pub version: u32, pub opts: serde_json::Map<String, serde_json::Value>, pub apps: Vec<AppRule>, pub layout: Layout, pub my_layouts: Vec<Layout>, pub status_icons: Vec<String>, pub theme: Theme, pub my_themes: Vec<Theme>, pub mono_icons: bool,
     pub sending: bool, pub sep: String, pub scene: String, pub features: Vec<Feature>, pub heart: Heart, pub status: Status, pub away: Away, pub weather: Weather,
-    pub time24: bool, pub private_apps: Vec<String>, pub close_to_tray: bool, pub start_windows: bool, pub force_vr: bool, pub auto_update: bool, pub keys: std::collections::BTreeMap<String, String>, pub says: Vec<Say>, /// Not a secret. The sign-in itself is kept apart from the settings.
+    pub time24: bool, pub private_apps: Vec<String>, pub close_to_tray: bool, pub start_windows: bool, pub force_vr: bool, pub auto_update: bool, pub keys: std::collections::BTreeMap<String, String>, pub says: Vec<Say>, /// Songs the person gave a heart, by title and artist. They stay on this PC.
+    pub favs: Vec<String>, /// Not a secret. The sign-in itself is kept apart from the settings.
     pub spotify_id: String, pub osc_host: String, pub osc_port: u16,
 }
 pub fn default_features() -> Vec<Feature> {
@@ -66,7 +67,7 @@ pub const READY: [&str; 14] = ["status", "heart", "app", "music", "pc", "time", 
 impl Default for Settings {
     fn default() -> Self {
         Settings { version: 2, opts: Default::default(), apps: vec![], layout: Layout { id: "plain".into(), name: "Plain".into(), ..Default::default() }, my_layouts: vec![], status_icons: vec!["💬".into()], theme: Theme::default(), my_themes: vec![], mono_icons: false, sending: true, sep: "\n".into(), scene: "hang".into(), features: default_features(), heart: Heart::default(), status: Status::default(), away: Away::default(), weather: Weather::default(),
-            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, keys: Default::default(), says: vec![], spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000 }
+            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, keys: Default::default(), says: vec![], favs: vec![], spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000 }
     }
 }
 impl Settings {

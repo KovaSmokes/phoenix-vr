@@ -43,7 +43,7 @@ Shows what is playing on your PC, including Spotify and YouTube, with no sign-in
 
 **Spotify**
 
-Give Spotify its own line, with its own icons, wording, party mode and private pieces. Song, artist, album, shuffle, repeat and lyrics work with no sign-in. Connect it to add liked songs, what is up next, the device and the volume. Connecting needs Spotify Premium and a free app you make on Spotify's developer page. The steps are in the app.
+Give Spotify its own line, with its own icons, wording, party mode and private pieces. Song, artist, album, shuffle, repeat, lyrics, volume and your own favorites work with no sign-in. Connect it to add your real Spotify likes and what is up next. Connecting needs Spotify Premium and a free app you make on Spotify's developer page. The steps are in the app.
 
 **Layouts**
 
@@ -86,6 +86,7 @@ Voicemod is planned for a later version.
 
 - **Weather** sends your town to open-meteo.com.
 - **Lyrics** sends the song and artist to lrclib.net. Turn off Lyrics to stop it.
+- **The explicit mark**, if you turn it on, sends the song and artist to Apple's and Deezer's public song search.
 - **Spotify**, only if you connect it, is asked what you are playing. Your password never goes through Phoenix VR. The sign-in is kept on your PC, locked to your Windows account, and Disconnect deletes it.
 - **Updates** asks GitHub if there is a new version. Turn off Update automatically to only check when you open the Updates tab.
 - Nothing else leaves your PC, apart from the text shown in VRChat.

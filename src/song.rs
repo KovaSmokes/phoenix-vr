@@ -8,6 +8,19 @@ pub enum Which { Main, Spot }
 impl Live {
     pub fn song(&mut self, w: Which) -> &mut Media { if w == Which::Main { &mut self.media } else { &mut self.spot } }
 }
+/// How a favorite is remembered: the song and its first artist, without extras like "Remastered".
+pub fn fav(title: &str, artist: &str) -> String { format!("{}|{}", plain(title), plain(artist.split([',', ';', '&']).next().unwrap_or(""))) }
+fn plain(t: &str) -> String { let t = match t.rsplit_once(" - ") { Some((n, x)) if x.to_lowercase().contains("remaster") => n, _ => t }; crate::web::clean(t).to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect() }
+pub fn is_fav(favs: &[String], m: &Media) -> bool { !m.title.is_empty() && favs.contains(&fav(&m.title, &m.artist)) }
+/// Whether a song has explicit words, from two public song catalogs. Only asked when that mark is on.
+fn mark(sh: &Shared) {
+    let (t, a) = { let mut l = sh.live.lock().unwrap(); if l.sp.state == "on" || l.spot.title.is_empty() || l.marked.0 == l.spot.title { return; }
+        let wanted = { let s = sh.settings.lock().unwrap(); let o = Opts(&s.opts); s.features.iter().any(|f| f.id == "spotify" && f.on && (o.b("sp_exp") || f.tpl.contains("{explicit}") || (o.b("sp_party") && o.s("sp_pline").contains("{explicit}")))) };
+        if !wanted { return; }
+        l.marked = (l.spot.title.clone(), false); (l.spot.title.clone(), l.spot.artist.clone()) };
+    let sh = sh.clone();
+    std::thread::spawn(move || { let yes = crate::web::explicit(&t, &a); let mut l = sh.live.lock().unwrap(); if l.marked.0 == t { l.marked.1 = yes; } });
+}
 /// Windows and Spotify can write the artists a little differently, which doesn't make it another song.
 fn same(a: &Media, b: &Media) -> bool { a.title == b.title && (a.artist == b.artist || (!a.artist.is_empty() && !b.artist.is_empty() && (a.artist.contains(&b.artist) || b.artist.contains(&a.artist)))) }
 pub fn update(sh: &Shared, w: Which, got: Option<Media>) {
@@ -45,4 +58,13 @@ pub fn spot(sh: &Shared) {
         l.spot_win.as_ref().filter(live).or(l.spot_api.as_ref().filter(live)).or(l.spot_win.as_ref()).or(l.spot_api.as_ref()).cloned()
     };
     update(sh, Which::Spot, got);
+    mark(sh);
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn favorites() {
+        assert_eq!(fav("Night Drive - Remastered 2011", "Someone, Else"), fav("Night Drive", "Someone")); assert_ne!(fav("Night Drive", "Someone"), fav("Night Drive", "Other")); assert_eq!(fav("夜", "歌手"), "夜|歌手");
+        let m = Media { title: "Night Drive".into(), artist: "Someone".into(), ..Default::default() }; assert!(is_fav(&[fav("night drive", "SOMEONE")], &m) && !is_fav(&[], &m) && !is_fav(&["|".into()], &Media::default()));
+    }
 }
