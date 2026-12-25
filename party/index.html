@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Join a Phoenix VR party</title><meta name="description" content="A friend invited you to a Puffco party in Phoenix VR."><meta property="og:title" content="Join a Phoenix VR party"><meta property="og:description" content="A friend invited you to a Puffco party. For adults with a Peak Pro and Phoenix VR on a PC."><link rel="icon" href="../docs/icon.png">
+<style>
+@font-face{font-family:Geist;src:url(../docs/fonts/geist-400.woff2) format("woff2");font-weight:400;font-display:swap}@font-face{font-family:Geist;src:url(../docs/fonts/geist-700.woff2) format("woff2");font-weight:700;font-display:swap}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0a0c;color:#f6f2f0;font:400 18px/1.5 Geist,"Segoe UI",sans-serif}main{width:min(440px,calc(100vw - 40px));text-align:center;padding:32px 0}
+img{width:72px;height:72px}h1{font-size:32px;line-height:1.2;margin:20px 0 8px}p{color:#b9aeab;margin:0}a{display:block;margin:0 0 22px;background:#2b2427;color:#f6f2f0;font-weight:700;padding:16px;border-radius:12px;text-decoration:none}a#join{margin:26px 0 12px;background:#ff8a5c;color:#1a0d08}a:focus-visible{outline:3px solid #f6f2f0;outline-offset:3px}b{color:#f6f2f0;letter-spacing:.08em}[hidden]{display:none!important}.late{margin-top:26px}
+</style></head><body><main><img src="../docs/logo.png" alt=""><h1 id="title">Join a Phoenix VR party</h1><p id="text">Open the link your friend sent you, with the code at the end.</p>
+<a id="join" hidden>I'm 18 or older, join</a><a id="get" class="late" href="https://github.com/KovaSmokes/phoenix-vr/releases/latest">Get Phoenix VR</a><p id="help" hidden>Nothing happened? Type <b id="code"></b> in Phoenix VR, under My Puffco, Party.</p></main>
+<script>
+// The code sits behind the # in the link, so it is never sent to the website.
+function show() {
+  const code = location.hash.slice(1).toUpperCase(); const ok = /^[A-HJKMNP-Z2-9]{6}$/.test(code); const by = (id) => document.getElementById(id);
+  by('join').hidden = by('help').hidden = !ok; by('get').className = ok ? '' : 'late';
+  if (!ok) return;
+  by('title').textContent = "You're invited to a Puffco party"; by('text').textContent = 'You need a Peak Pro and Phoenix VR on a PC.'; by('code').textContent = code; by('join').href = 'phoenixvr://join/' + code;
+}
+addEventListener('hashchange', show); show();
+</script></body></html>
