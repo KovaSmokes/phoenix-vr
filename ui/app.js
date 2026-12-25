@@ -98,7 +98,7 @@ const tint = (id) => (look.mono ? look.accent : F[id] ? F[id][1] : look.accent);
 const PAGES = [['blocks', 'Features', 'M4 6h16M4 12h16M4 18h16'], ['heart', 'Heart rate', ICON.heart], ['status', 'Status', ICON.status], ['layouts', 'Layouts', 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z'], ['themes', 'Themes', 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M15 7.500h.01'], ['options', 'Options', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5'], ['updates', 'Updates', 'M20 11a8 8 0 0 0-14.300-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.300 4L20 15M20 20v-5h-5']];
 // The people who tried Phoenix VR first. The tab shows after seven clicks on the logo.
 const FLAME = 'M12 3c3.500 3 5.500 6 5.500 9.500a5.500 5.500 0 0 1-11 0C6.500 10.500 7.500 9 9 7.500c.3 1.700 1 2.700 2 3.200C10.700 8 11 5.500 12 3z';
-const CREW = [['swag1500', 'Early tester'], ['magicman', 'Early tester'], ['Wraith', 'Early tester']];
+const CREW = [['swag1500', 'Early tester'], ['magicman', 'Early tester'], ['Wraith', 'Early tester'], ['glitchedking', 'Early tester']];
 const SECRET = ['crew', 'First flight', FLAME];
 const HOT = [['afk', 'Go AFK', 'Press again to come back'], ['mic', 'Toggle mic', 'Mutes and unmutes you in VRChat'], ['next', 'Next status', 'Skips to your next status message'], ['send', 'Chatbox on or off', 'Stops sending to VRChat, or starts again'], ['play', 'Play or pause', 'Whatever is playing on your PC'], ['skip', 'Skip song', 'Goes to the next song'], ['fav', 'Favorite song', 'Adds or removes a heart on the song in Spotify']];
 // The names of keys, the same ones the program knows. Windows and the browser use the same numbers for them.
