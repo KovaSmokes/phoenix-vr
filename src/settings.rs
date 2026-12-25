@@ -24,6 +24,22 @@ pub struct Weather { pub label: String, pub lat: f64, pub lon: f64, pub metric: 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct AppRule { pub name: String, pub title: bool, pub private: bool, pub alias: String }
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Peak { /// Keeps a session out of the chatbox.
+    pub quiet: bool, /// The name in parties, whether the person said they are an adult, and how many seconds this Peak takes to heat up.
+    pub nick: String, /// Keeps the dab count out of a session's chatbox.
+    pub no_dabs: bool, pub adult: bool, pub warm: Option<f64>, pub alone: bool, pub on: bool, pub address: String, pub name: String, /// Lights and colors the person made and kept.
+    pub lights: Vec<serde_json::Value>, pub colors: Vec<String>, pub wrist: Wrist }
+/// The panel in VR, worn like a watch: which wrist, how wide, and where. Centimeters and degrees.
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Wrist { pub on: bool, pub right: bool, pub wide: f32, /// From the controller toward the elbow, off the skin, and across the arm toward the little finger.
+    pub arm: f32, pub off: f32, pub across: f32, /// Around the arm toward the thumb, and quarter turns of the picture.
+    pub roll: f32, pub turn: u8, /// How far in front of the other controller the touch point is.
+    pub reach: f32 }
+impl Default for Wrist { fn default() -> Self { Wrist { on: false, right: false, wide: 12.0, arm: 12.0, off: 5.0, across: 2.0, roll: 10.0, turn: 0, reach: 5.0 } } }
+impl Wrist { pub fn fix(&mut self) { let c = |v: &mut f32, a: f32, b: f32, d: f32| *v = if v.is_finite() { v.clamp(a, b) } else { d }; c(&mut self.wide, 6.0, 30.0, 12.0); c(&mut self.arm, -10.0, 30.0, 12.0); c(&mut self.off, 0.0, 20.0, 5.0); c(&mut self.across, -15.0, 15.0, 2.0); c(&mut self.roll, -180.0, 180.0, 10.0); c(&mut self.reach, 0.0, 15.0, 5.0); self.turn %= 4; } }
 /// A message with its own hotkey.
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -48,26 +64,27 @@ pub struct Settings {
     #[serde(default = "one")] pub version: u32, pub opts: serde_json::Map<String, serde_json::Value>, pub apps: Vec<AppRule>, pub layout: Layout, pub my_layouts: Vec<Layout>, pub status_icons: Vec<String>, pub theme: Theme, pub my_themes: Vec<Theme>, pub mono_icons: bool,
     pub sending: bool, pub sep: String, pub scene: String, pub features: Vec<Feature>, pub heart: Heart, pub status: Status, pub away: Away, pub weather: Weather,
     pub time24: bool, pub private_apps: Vec<String>, pub close_to_tray: bool, pub start_windows: bool, pub force_vr: bool, pub auto_update: bool, pub keys: std::collections::BTreeMap<String, String>, pub says: Vec<Say>, /// Songs the person gave a heart, by title and artist. They stay on this PC.
-    pub favs: Vec<String>, /// Not a secret. The sign-in itself is kept apart from the settings.
+    pub favs: Vec<String>, /// The Puffco page, which stays out of the way until somebody turns it on.
+    pub peak: Peak, /// Not a secret. The sign-in itself is kept apart from the settings.
     pub spotify_id: String, pub osc_host: String, pub osc_port: u16,
 }
 pub fn default_features() -> Vec<Feature> {
     let f = |id: &str, on: bool, vr: bool, desk: bool, tpl: &str| Feature { id: id.into(), on, vr, desk, hidden: false, tpl: tpl.into(), flags: vec![] };
     // A headset has no PC to read, so those features are left out there.
-    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, "")]; }
+    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, "")]; }
     vec![
         f("status", true, true, true, ""), f("heart", true, true, true, ""), f("app", true, true, true, ""), f("music", true, true, true, ""),
         f("spotify", false, true, true, ""), f("pc", true, true, true, ""), f("time", true, true, false, ""), f("weather", false, true, true, ""),
         f("world", false, true, true, ""), f("fps", false, true, true, ""), f("battery", false, true, true, ""), f("net", false, false, true, ""),
-        f("tiktok", false, true, true, ""), f("sound", false, true, true, ""), f("voice", false, true, true, ""),
+        f("tiktok", false, true, true, ""), f("sound", false, true, true, ""), f("dabs", false, true, true, ""), f("voice", false, true, true, ""),
     ]
 }
 /// Features that work in this build. The rest are shown as coming later.
-pub const READY: [&str; 14] = ["status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound", "tiktok", "spotify"];
+pub const READY: [&str; 15] = ["dabs", "status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound", "tiktok", "spotify"];
 impl Default for Settings {
     fn default() -> Self {
         Settings { version: 2, opts: Default::default(), apps: vec![], layout: Layout { id: "plain".into(), name: "Plain".into(), ..Default::default() }, my_layouts: vec![], status_icons: vec!["💬".into()], theme: Theme::default(), my_themes: vec![], mono_icons: false, sending: true, sep: "\n".into(), scene: "hang".into(), features: default_features(), heart: Heart::default(), status: Status::default(), away: Away::default(), weather: Weather::default(),
-            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, keys: Default::default(), says: vec![], favs: vec![], spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000 }
+            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, keys: Default::default(), says: vec![], favs: vec![], peak: Peak::default(), spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000 }
     }
 }
 impl Settings {
@@ -102,6 +119,7 @@ impl Settings {
     }
     pub fn normalize(&mut self) {
         self.upgrade();
+        self.peak.wrist.fix();
         if !self.theme.ok() { self.theme = Theme::default(); }
         self.my_themes.retain(|t| t.ok());
         // 1.1.2 remembered the secret tab. Now it has to be found each time.

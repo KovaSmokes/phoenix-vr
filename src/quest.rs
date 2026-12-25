@@ -43,6 +43,7 @@ pub fn command(sh: &Shared, v: &Value) -> bool {
         "q_zones" => *ZONES.lock().unwrap() = v["zones"].as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), (x[0].as_i64().unwrap_or(0), x[1].as_str().unwrap_or("").into()))).collect()),
         "q_dns" => { NAMES.lock().unwrap().get_or_insert_default().insert(t("host"), v["ips"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()?.parse().ok()).collect()).unwrap_or_default()); NEWS.notify_all(); }
         "q_gear" => sh.live.lock().unwrap().gear = v["list"].as_array().map(|a| a.iter().filter_map(|x| Some((x[0].as_str()?.chars().next()?, x[1].as_str()?.into(), x[2].as_u64()?.min(100) as u8))).collect()).unwrap_or_default(),
+        "q_perf" => { let mut l = sh.live.lock().unwrap(); l.warm = v["temp"].as_f64().filter(|t| *t > 0.0 && *t < 100.0); l.mem = v["mem"].as_f64().filter(|m| *m > 0.0); l.heat = v["heat"].as_u64().unwrap_or(0).min(6) as u8; }
         "q_still" => sh.live.lock().unwrap().vr_idle = v["secs"].as_u64(),
         "q_heart" => {
             let mut l = sh.live.lock().unwrap(); let (s, m) = (t("state"), t("msg"));

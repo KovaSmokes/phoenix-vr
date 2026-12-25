@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crate::hr::Cmd;
 pub struct Inner {
     pub settings: Mutex<Settings>, pub live: Mutex<Live>, pub media: Mutex<Option<Sender<String>>>, pub ask: Mutex<Option<Sender<crate::spotify::Ask>>>, pub osc: Osc,
-    #[cfg(windows)] pub hr: Mutex<Option<Sender<Cmd>>>,
+    #[cfg(windows)] pub hr: Mutex<Option<Sender<Cmd>>>, #[cfg(not(feature = "quest"))] pub peak: Mutex<Option<Sender<crate::peak::Do>>>, #[cfg(not(feature = "quest"))] pub party: Mutex<Option<Sender<crate::party::Ask>>>,
     pub dirty: Mutex<Option<Instant>>, pub refresh_ui: Mutex<bool>, pub poke: Mutex<u32>,
 }
 #[derive(Clone)]
@@ -20,12 +20,12 @@ impl std::ops::Deref for Shared { type Target = Inner; fn deref(&self) -> &Inner
 const SAY: Duration = Duration::from_secs(30);
 impl Shared {
     pub fn new(settings: Settings) -> Shared {
-        Shared(Arc::new(Inner { settings: Mutex::new(settings), live: Mutex::new(Live::default()), media: Mutex::new(None), ask: Mutex::new(None), osc: Osc::new(), #[cfg(windows)] hr: Mutex::new(None), dirty: Mutex::new(None), refresh_ui: Mutex::new(true), poke: Mutex::new(0) }))
+        Shared(Arc::new(Inner { settings: Mutex::new(settings), live: Mutex::new(Live::default()), media: Mutex::new(None), ask: Mutex::new(None), osc: Osc::new(), #[cfg(windows)] hr: Mutex::new(None), #[cfg(not(feature = "quest"))] peak: Mutex::new(None), #[cfg(not(feature = "quest"))] party: Mutex::new(None), dirty: Mutex::new(None), refresh_ui: Mutex::new(true), poke: Mutex::new(0) }))
     }
     pub fn wants_lyrics(&self, w: crate::song::Which) -> bool { let (id, k) = if w == crate::song::Which::Main { ("music", "l_on") } else { ("spotify", "sp_ly") }; let s = self.settings.lock().unwrap(); let l = Opts(&s.opts).b(k); s.features.iter().any(|f| f.id == id && f.on && (l || f.tpl.contains("{lyric}"))) }
     fn ask(&self, a: crate::spotify::Ask) { if let Some(t) = self.ask.lock().unwrap().as_ref() { let _ = t.send(a); } }
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn remember_heart(&self, a: &str, n: &str) { { let mut s = self.settings.lock().unwrap(); s.heart.address = a.into(); s.heart.name = n.into(); s.save(); } *self.refresh_ui.lock().unwrap() = true; }
+    pub fn remember_heart(&self, a: &str, n: &str) { { let mut s = self.settings.lock().unwrap(); if s.heart.address == a && s.heart.name == n { return; } s.heart.address = a.into(); s.heart.name = n.into(); s.save(); } *self.refresh_ui.lock().unwrap() = true; }
     pub fn save_soon(&self) { *self.dirty.lock().unwrap() = Some(Instant::now()); }
     #[cfg(windows)]
     fn hr_cmd(&self, c: Cmd) { if let Some(t) = self.hr.lock().unwrap().as_ref() { let _ = t.send(c); } }
@@ -42,7 +42,7 @@ impl Shared {
                         let mut c = self.settings.lock().unwrap();
                         n.heart.address = c.heart.address.clone(); n.heart.name = c.heart.name.clone();
                         // Hotkeys only change once Windows has accepted them.
-                        n.favs = c.favs.clone(); n.keys = c.keys.clone(); for x in &mut n.says { x.keys = c.says.iter().find(|y| y.id == x.id).map(|y| y.keys.clone()).unwrap_or_default(); }
+                        n.favs = c.favs.clone(); n.peak = c.peak.clone(); n.keys = c.keys.clone(); for x in &mut n.says { x.keys = c.says.iter().find(|y| y.id == x.id).map(|y| y.keys.clone()).unwrap_or_default(); }
                         let (start, wx, set) = (n.start_windows != c.start_windows, n.weather != c.weather, n.status.active != c.status.active);
                         if start { crate::win::start_with_windows(n.start_windows); }
                         *c = n;
@@ -55,6 +55,21 @@ impl Shared {
                 }
             }
             "say" => { let t = s("text").trim().to_string(); self.live.lock().unwrap().say = if t.is_empty() { None } else { Some((crate::compose::clip(&t, 144), Instant::now())) }; }
+            #[cfg(not(feature = "quest"))]
+            c if c.starts_with("party_") => {
+                use crate::party::Ask; let p = self.settings.lock().unwrap().peak.clone(); let ok = p.on && p.adult && !p.nick.trim().is_empty();
+                let a = match c { "party_new" if ok => Ask::New, "party_join" if ok => Ask::Join(s("code")), "party_leave" => Ask::Leave, "party_ready" => Ask::Ready(v["on"] == true), "party_preset" => Ask::Preset(v["i"].as_u64().unwrap_or(0) as usize), "party_set" => Ask::Set(v.clone()), "party_no" => Ask::NoLink, _ => return };
+                if let Some(t) = self.party.lock().unwrap().as_ref() { let _ = t.send(a); }
+            }
+            #[cfg(not(feature = "quest"))]
+            c if c.starts_with("peak_") => {
+                use crate::peak::Do;
+                let d = match c { "peak_connect" => Do::Connect, "peak_pick" => Do::Pick(s("address"), s("name")), "peak_read" => Do::Read, "peak_again" => Do::Repair, "peak_do" => Do::Act(v.clone()), _ => Do::Off };
+                if c == "peak_looks" { self.live.lock().unwrap().peak.looks = v["looks"].as_array().into_iter().flatten().take(200).map(|x| (crate::compose::clip(x["name"].as_str().unwrap_or(""), 30), x["colors"].as_array().into_iter().flatten().filter_map(|c| c.as_str()).take(32).map(String::from).collect(), x["light"].clone())).collect(); return; }
+                if c == "peak_keep" { { let mut s = self.settings.lock().unwrap(); if let Some(a) = v["lights"].as_array() { s.peak.lights = a.iter().filter(|x| x.is_object() && x.to_string().len() < 20000).take(500).cloned().collect(); } if let Ok(mut w) = serde_json::from_value::<crate::settings::Wrist>(v["wrist"].clone()) { w.fix(); s.peak.wrist = w; } if let Some(q) = v["quiet"].as_bool() { s.peak.quiet = q; } if let Some(q) = v["no_dabs"].as_bool() { s.peak.no_dabs = q; } if let Some(q) = v["alone"].as_bool() { s.peak.alone = q; } if let Some(q) = v["adult"].as_bool() { s.peak.adult = q; } if let Some(q) = v["nick"].as_str() { s.peak.nick = q.chars().filter(|c| !c.is_control()).take(24).collect::<String>(); } if let Some(a) = v["colors"].as_array() { s.peak.colors = a.iter().filter_map(|x| x.as_str()).filter(|x| x.len() == 7 && x.starts_with('#')).take(200).map(String::from).collect(); } } self.save_soon(); return; }
+                if c == "peak_show" { { let mut s = self.settings.lock().unwrap(); s.peak.on = v["on"] == true; } crate::win::party_links(v["on"] == true); if v["on"] != true { if let Some(t) = self.party.lock().unwrap().as_ref() { let _ = t.send(crate::party::Ask::Leave); } } self.save_soon(); *self.refresh_ui.lock().unwrap() = true; if v["on"] == true { return; } }
+                if let Some(t) = self.peak.lock().unwrap().as_ref() { let _ = t.send(d); }
+            }
             "away" => self.live.lock().unwrap().away = v["on"].as_bool().unwrap_or(false),
             "show" => { let mut l = self.live.lock().unwrap(); l.cur = v["i"].as_u64().unwrap_or(0) as usize; l.cur_at = Some(Instant::now()); }
             "media" => { if let Some(t) = self.media.lock().unwrap().as_ref() { let _ = t.send(s("do")); } }
@@ -136,6 +151,8 @@ impl Ticker {
     pub fn new() -> Ticker { Ticker { sent: String::new(), sent_at: None, was_vr: false, start: Instant::now(), saved: Instant::now() } }
     /// Works out the message, sends it when due, and returns what the window should show.
     pub fn tick(&mut self, sh: &Shared) -> Value {
+        // Taken before the settings are copied, so a change in between is sent next time instead of being lost.
+        let first = std::mem::take(&mut *sh.refresh_ui.lock().unwrap());
         let now = Instant::now();
         let s = sh.settings.lock().unwrap().clone();
         let mut l = sh.live.lock().unwrap();
@@ -164,7 +181,11 @@ impl Ticker {
         if clip != l.sound_was { if !clip.is_empty() { l.sound = Some((clip.clone(), now)); } l.sound_was = clip; } else if !clip.is_empty() { if let Some(x) = &mut l.sound { x.1 = now; } }
         let mut notes = serde_json::Map::new();
         { let c = Ctx { s: &s, l: &l, now, vr, short: false, song: 0, tight: 0 }; for f in s.features.iter().filter(|f| READY.contains(&f.id.as_str())) { if let Some(t) = line(f, &c) { notes.insert(f.id.clone(), json!(t)); } } }
-        let b = if away { alone(&s, "away", away_line(&Ctx { s: &s, l: &l, now, vr, short: false, song: 0, tight: 0 }, l.away_since.map(|t| now.duration_since(t).as_secs()).unwrap_or(0))) }
+        #[cfg(feature = "quest")] let session: Option<crate::compose::Built> = None;
+        // A running Peak takes over the chatbox, except from something the person just typed.
+        #[cfg(not(feature = "quest"))] let session = if s.peak.on && !s.peak.quiet { l.peak.session(&o, if s.peak.alone { None } else { l.party.size() }).map(|mut v| { let n = l.peak.dabs.last(crate::win::day(), 1); if !s.peak.no_dabs { match l.party.dabs().filter(|_| !s.peak.alone && l.party.size().is_some()) { Some(t) if t > 0 => v.push(format!("{t} {} together", if t == 1 { "dab" } else { "dabs" })), Some(_) => {} None if n > 0 => v.push(crate::lines::dabs(&o, n)), None => {} } } v }).or_else(|| if s.peak.alone { None } else { l.party.lines(&o, now) }).map(|v| match &l.say { Some(x) => alone(&s, "say", x.0.clone()), None => crate::lines::takeover(&s, "peak", &v) }) } else { None };
+        let running = session.is_some() && l.say.is_none();
+        let b = if let Some(x) = session { x } else if away { alone(&s, "away", away_line(&Ctx { s: &s, l: &l, now, vr, short: false, song: 0, tight: 0 }, l.away_since.map(|t| now.duration_since(t).as_secs()).unwrap_or(0))) }
             else if let Some(x) = &l.say { alone(&s, "say", x.0.clone()) } else { everything(&s, &l, now, vr) };
         // VRChat ignores messages that come too fast, and fades ones that are not repeated.
         let gap = self.sent_at.map(|t| now.duration_since(t)).unwrap_or(Duration::from_secs(99));
@@ -178,14 +199,13 @@ impl Ticker {
             if d.map(|t| t.elapsed() > Duration::from_millis(700)).unwrap_or(false) { *d = None; sh.settings.lock().unwrap().save(); }
         }
         if self.saved.elapsed() > Duration::from_secs(60) && l.hr.count > 0 { self.saved = Instant::now(); save_hearts(&l.hr.days); }
-        let first = std::mem::take(&mut *sh.refresh_ui.lock().unwrap());
         let h = &l.hr;
         let fresh = h.fresh(now, o.n("h_gone"));
         let mut found = h.found.clone();
         found.sort_by(|a, b| b.hr.cmp(&a.hr).then(b.signal.cmp(&a.signal)));
         found.truncate(20);
         let o_json = json!({
-            "quest": cfg!(feature = "quest"), "vr": vr, "vrchat": l.vrchat, "other": l.other, "away": away, "awayAuto": auto && !l.away, "say": l.say.as_ref().map(|x| x.0.clone()), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
+            "quest": cfg!(feature = "quest"), "vr": vr, "vrchat": l.vrchat, "other": l.other, "session": running, "away": away, "awayAuto": auto && !l.away, "say": l.say.as_ref().map(|x| x.0.clone()), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
             "parts": b.parts.iter().map(|(i, t)| json!({"id": i, "text": t, "n": crate::compose::len(t)})).collect::<Vec<_>>(), "count": crate::compose::len(&b.text), "dropped": b.dropped, "notes": notes,
             "hr": { "state": h.state, "msg": h.msg, "found": found, "battery": h.battery, "bpm": if fresh { h.bpm(now, o.b("h_smooth"), o.n("h_fix")) } else { None }, "min": h.min, "max": h.max, "avg": h.avg(), "graph": h.graph(now) },
             "media": { "title": l.media.title, "artist": l.media.artist, "playing": l.media.playing, "lyrics": l.media.lyric_note, "has": !l.media.lyrics.is_empty() },
@@ -193,8 +213,8 @@ impl Ticker {
             "tiktok": l.tik.state(now), "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": crate::update::NOW, "update": l.update.state(),
         });
         let mut o = o_json;
-        #[cfg(not(feature = "quest"))] { o["keys"] = l.keys.state(); }
-        #[cfg(feature = "quest")] { o["access"] = json!(crate::quest::access()); }
+        #[cfg(not(feature = "quest"))] { o["keys"] = l.keys.state(); if s.peak.on { o["peak"] = l.peak.json(); o["party"] = l.party.json(now); } }
+        #[cfg(feature = "quest")] { o["access"] = json!(crate::quest::access()); o["head"] = json!({ "temp": l.warm.map(|t| crate::lines::deg(t, crate::opts::Opts(&s.opts).s("g_unit"))), "mem": l.mem.map(|m| format!("{m:.1} GB")), "hot": l.heat >= crate::lines::HOT }); }
         if first { o["news"] = json!(crate::update::NEWS); o["schema"] = serde_json::from_str(crate::opts::SCHEMA).unwrap_or_default(); o["settings"] = serde_json::to_value(&s).unwrap_or_default(); }
         o
     }
@@ -227,7 +247,7 @@ mod tests {
     #[test] fn old_settings() {
         let mut s: Settings = serde_json::from_str(r#"{"features":[{"id":"time","on":true,"tpl":"{time} {zone}"},{"id":"junk"},{"id":"twitch","on":true},{"id":"weather","tpl":"{temp} {sky} {humidity}"},{"id":"app","tpl":"using {app}"},{"id":"music","tpl":"♪ {song} by {artist}","flags":["change"]}],"private_apps":["Discord"],"away":{"auto_min":0},"extra":1}"#).unwrap(); s.normalize();
         let o = crate::opts::Opts(&s.opts);
-        assert_eq!(s.features.len(), 15); assert_eq!(s.features[0].id, "time"); assert!(!s.features[1].on); assert!(o.b("t_z") && o.b("x_hum") && o.b("m_brief") && !o.b("l_on") && !o.b("a_on"));
+        assert_eq!(s.features.len(), 16); assert_eq!(s.features[0].id, "time"); assert!(!s.features[1].on); assert!(o.b("t_z") && o.b("x_hum") && o.b("m_brief") && !o.b("l_on") && !o.b("a_on"));
         assert_eq!(s.features.iter().find(|f| f.id == "app").unwrap().tpl, "using {app}"); assert!(s.features.iter().filter(|f| f.id != "app").all(|f| f.tpl.is_empty())); assert!(s.apps[0].private);
         let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap(); assert_eq!(again.version, 2);
     }

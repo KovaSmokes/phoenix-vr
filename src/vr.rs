@@ -2,16 +2,17 @@
 use crate::engine::Shared;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::time::{Duration, Instant};
-type P = *const *const c_void;
-struct Vr { lib: libloading::Library, sys: P, comp: P, apps: P }
-unsafe fn f<T: Copy>(t: P, i: usize) -> T { let p = *t.add(i); std::mem::transmute_copy::<*const c_void, T>(&p) }
+pub type P = *const *const c_void;
+pub struct Vr { lib: libloading::Library, pub sys: P, comp: P, apps: P, pub over: Option<P> }
+pub unsafe fn f<T: Copy>(t: P, i: usize) -> T { let p = *t.add(i); std::mem::transmute_copy::<*const c_void, T>(&p) }
 impl Vr {
-    unsafe fn open() -> Result<Vr, String> {
+    unsafe fn open(panel: bool) -> Result<Vr, String> {
         let path = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("openvr_api.dll"))).ok_or("no folder")?;
         let lib = libloading::Library::new(path).map_err(|e| format!("openvr_api.dll: {e}"))?;
         let init: libloading::Symbol<unsafe extern "C" fn(*mut i32, i32, *const c_char) -> u32> = lib.get(b"VR_InitInternal2\0").map_err(|e| e.to_string())?;
         let mut e = 0;
-        init(&mut e, 3, std::ptr::null());
+        // 3 only looks around in the background, 2 may also show a panel.
+        init(&mut e, if panel { 2 } else { 3 }, std::ptr::null());
         if e != 0 { return Err(format!("SteamVR said {e}")); }
         let get = |n: &str| -> Result<P, String> {
             let g: libloading::Symbol<unsafe extern "C" fn(*const c_char, *mut i32) -> isize> = lib.get(b"VR_GetGenericInterface\0").map_err(|e| e.to_string())?;
@@ -21,7 +22,8 @@ impl Vr {
             if e != 0 || p == 0 { Err(format!("{n} not available ({e})")) } else { Ok(p as P) }
         };
         let t = get("IVRSystem_026").and_then(|s| Ok((s, get("IVRCompositor_029")?, get("IVRApplications_008")?)));
-        match t { Ok((sys, comp, apps)) => Ok(Vr { lib, sys, comp, apps }), Err(e) => { if let Ok(s) = lib.get::<unsafe extern "C" fn()>(b"VR_ShutdownInternal\0") { s(); } Err(e) } }
+        let over = if panel { get("IVROverlay_029").map_err(|e| crate::log::write(&format!("wrist panel: {e}"))).ok() } else { None };
+        match t { Ok((sys, comp, apps)) => Ok(Vr { lib, sys, comp, apps, over }), Err(e) => { if let Ok(s) = lib.get::<unsafe extern "C" fn()>(b"VR_ShutdownInternal\0") { s(); } Err(e) } }
     }
     unsafe fn close(self) { if let Ok(s) = self.lib.get::<unsafe extern "C" fn()>(b"VR_ShutdownInternal\0") { s(); } }
     unsafe fn quitting(&self) -> bool {
@@ -72,25 +74,30 @@ impl Vr {
 pub fn tracker(kind: &str) -> String { let k = kind.rsplit("tracker_").next().unwrap_or("").replace('_', " "); if k.is_empty() || k == kind || k == "undefined" || k == "handed" { "tracker".into() } else { k } }
 pub fn run(sh: Shared) {
     let (mut vr, mut next, mut last_err, mut second) = (None::<Vr>, Instant::now(), String::new(), Instant::now());
-    let (mut was, mut still, mut auto) = (None::<((u32, u32, u32), Instant)>, Instant::now(), None::<bool>);
+    let (mut was, mut still, mut auto) = (None::<((u32, u32, u32), Instant)>, Instant::now(), None::<bool>); let mut wrist: Option<crate::wrist::Wrist> = None; let mut panel = false; let mut nap = 200;
+    // A game always comes first.
+    unsafe { use windows::Win32::System::Threading::*; let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); }
     loop {
-        std::thread::sleep(Duration::from_millis(200));
-        let running = sh.live.lock().unwrap().vr;
+        std::thread::sleep(Duration::from_millis(if wrist.is_some() { nap } else { 200 }));
+        let running = sh.live.lock().unwrap().vr; let want = { let s = sh.settings.lock().unwrap(); s.peak.on && s.peak.wrist.on };
+        if !want || vr.is_none() { sh.live.lock().unwrap().peak.wrist = if want { "steamvr" } else { "" }; }
+        if want != panel { if let Some(v) = vr.take() { drop(wrist.take()); unsafe { v.close(); } next = Instant::now(); } panel = want; }
         if vr.is_none() {
             { let mut l = sh.live.lock().unwrap(); l.gear = vec![]; l.fps = None; l.vr_idle = None; }
             if !running || Instant::now() < next { continue; }
-            match unsafe { Vr::open() } {
-                Ok(v) => { crate::log::write("connected to SteamVR"); vr = Some(v); was = None; auto = None; still = Instant::now(); last_err.clear(); }
+            match unsafe { Vr::open(panel) } {
+                Ok(v) => { crate::log::write("connected to SteamVR"); vr = Some(v); was = None; auto = None; still = Instant::now(); last_err.clear(); wrist = vr.as_ref().filter(|_| panel).and_then(|v| match unsafe { crate::wrist::Wrist::new(v) } { Ok(w) => { crate::log::write("wrist panel ready"); Some(w) } Err(e) => { crate::log::write(&format!("wrist panel: {e}")); sh.live.lock().unwrap().peak.wrist = "error"; None } }); }
                 Err(e) => { if e != last_err { crate::log::write(&format!("SteamVR: {e}")); last_err = e; } next = Instant::now() + Duration::from_secs(10); continue; }
             }
         }
         let v = vr.as_ref().unwrap();
         if unsafe { v.quitting() } || !running {
-            crate::log::write("SteamVR closed");
+            crate::log::write("SteamVR closed"); drop(wrist.take());
             unsafe { vr.take().unwrap().close(); }
             next = Instant::now() + Duration::from_secs(20);
             continue;
         }
+        if let Some(w) = wrist.as_mut() { nap = unsafe { w.tick(v, &sh) }; }
         if second.elapsed() < Duration::from_secs(1) { continue; }
         second = Instant::now();
         unsafe {

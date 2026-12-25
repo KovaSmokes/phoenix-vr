@@ -1,4 +1,4 @@
-Phoenix VR 1.1.5
+Phoenix VR 1.1.7
 Your VRChat chatbox, live. Free.
 
 START
@@ -29,6 +29,19 @@ HOTKEYS
 Set your own keys under Options, Hotkeys. They work while you are in VRChat.
 The AFK hotkey is also in the sidebar, under Away.
 
+MY PUFFCO (BETA)
+For a Puffco Peak Pro. It is off until you turn on "Show the My Puffco page, for a
+Peak Pro" under Options, Phoenix VR. For adults only. It uses Bluetooth, so close
+the Puffco app on your phone first. You can heat up and stop, edit presets, make
+your own lights, and show the session in the chatbox.
+Never leave your Peak unattended while it is hot, and keep it within reach
+when you heat it from here. If Phoenix VR and your Peak lose each other, stop it
+with the button on the Peak.
+Wrist panel: puts the page on your wrist in VR. It needs SteamVR, and only you see it.
+Party: heat up together with friends. You share a link, everybody presses I'm in,
+and after a countdown everybody's own Peak heats up. Nobody can heat your Peak
+unless you pressed I'm in for that round.
+
 UPDATING
 Open the Updates tab. If there is a new version, Phoenix VR downloads it, replaces
 the old one and opens again. Your messages, layouts, themes and settings are kept.
@@ -44,6 +57,11 @@ Your password never goes through Phoenix VR. The sign-in is kept on this PC,
 locked to your Windows account, and Disconnect deletes it.
 Updates: Phoenix VR asks GitHub if there is a new version. Turn off Update
 automatically to only check when you open the Updates tab.
+Puffco party: only while you are in one, your party name, preset, temperatures,
+heat-up time, dab count, whether you are in and what your Peak is doing go to the
+Phoenix VR party server, hosted by Cloudflare. The others in the party see them,
+apart from the heat-up time. The host's party settings and light go too. Your
+VRChat name and chatbox text do not. Leaving the party stops it.
 Nothing else leaves your PC, apart from the text shown in VRChat.
 
 GOOD TO KNOW

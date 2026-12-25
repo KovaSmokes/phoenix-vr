@@ -19,8 +19,8 @@ const HEART: GUID = sig(0x180d);
 const MEASURE: GUID = sig(0x2a37);
 const BATTERY: GUID = sig(0x180f);
 const LEVEL: GUID = sig(0x2a19);
-fn mac(a: u64) -> String { (0..6).rev().map(|i| format!("{:02X}", (a >> (i * 8)) & 255)).collect::<Vec<_>>().join(":") }
-fn bytes(b: &IBuffer) -> windows::core::Result<Vec<u8>> { let r = DataReader::FromBuffer(b)?; let mut v = vec![0; r.UnconsumedBufferLength()? as usize]; r.ReadBytes(&mut v)?; Ok(v) }
+pub fn mac(a: u64) -> String { (0..6).rev().map(|i| format!("{:02X}", (a >> (i * 8)) & 255)).collect::<Vec<_>>().join(":") }
+pub fn bytes(b: &IBuffer) -> windows::core::Result<Vec<u8>> { let r = DataReader::FromBuffer(b)?; let mut v = vec![0; r.UnconsumedBufferLength()? as usize]; r.ReadBytes(&mut v)?; Ok(v) }
 struct Link { device: BluetoothLEDevice, service: GattDeviceService, ch: GattCharacteristic, token: i64 }
 impl Drop for Link {
     fn drop(&mut self) {
@@ -61,12 +61,12 @@ impl Scan {
     }
 }
 /// Plain words for why Bluetooth can't be used, if it can't.
-fn bluetooth_problem() -> Option<String> {
+pub fn bluetooth_problem() -> Option<String> {
     let a = match BluetoothAdapter::GetDefaultAsync().and_then(|o| o.get()) { Ok(a) => a, Err(_) => return Some("This PC has no Bluetooth. A USB Bluetooth adapter will fix that.".into()) };
-    if !a.IsLowEnergySupported().unwrap_or(false) { return Some("This PC's Bluetooth is too old for heart rate sensors.".into()); }
+    if !a.IsLowEnergySupported().unwrap_or(false) { return Some("This PC's Bluetooth is too old for this. It needs Bluetooth 4 or newer.".into()); }
     match a.GetRadioAsync().and_then(|o| o.get()).and_then(|r| r.State()) { Ok(RadioState::On) | Err(_) => None, Ok(_) => Some("Bluetooth is off. Turn it on in Windows settings.".into()) }
 }
-fn pair(d: &BluetoothLEDevice) -> windows::core::Result<bool> {
+pub fn pair(d: &BluetoothLEDevice) -> windows::core::Result<bool> {
     let p = d.DeviceInformation()?.Pairing()?;
     if p.IsPaired()? { return Ok(true); }
     let c = p.Custom()?;

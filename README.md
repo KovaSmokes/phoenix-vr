@@ -15,6 +15,8 @@ A free Windows app that shows your status messages, heart rate (beta), music wit
 
 Close any other chatbox app first, or the two will keep replacing each other. For Windows 10 and 11.
 
+On a Quest without a PC, install `PhoenixVR-Quest.apk` from the same release, with SideQuest for example.
+
 ## Updating
 
 Open the Updates tab. Phoenix VR finds the new version, installs it and opens again. It also checks each time it opens, unless you turn that off. From version 1.0.0, close Phoenix VR and unzip the new version over the old folder this once. Your messages, layouts, themes and settings are kept.
@@ -73,6 +75,7 @@ Press **Go AFK**, or let it notice when you stop moving. Your away message shows
 
 - VRChat radar: the world you are in, how many people are there, and who joins or leaves
 - VR performance and gear battery, read from SteamVR
+- My Puffco (beta), for adults with a Puffco Peak Pro: heat up, edit presets, make your own lights, use it from your wrist in SteamVR, and heat up together in a party. Off until you turn it on under Options
 - Window activity, with private apps and your own names for them
 - TikTok live: your viewers, gifts and new followers, read from the free [TikFinity](https://tikfinity.zerody.one/) desktop app
 - Weather, time zones, network speed and Soundpad
@@ -89,6 +92,7 @@ Voicemod is planned for a later version.
 - **The explicit mark**, if you turn it on, sends the song and artist to Apple's and Deezer's public song search.
 - **Spotify**, only if you connect it, is asked what you are playing. Your password never goes through Phoenix VR. The sign-in is kept on your PC, locked to your Windows account, and Disconnect deletes it.
 - **Updates** asks GitHub if there is a new version. Turn off Update automatically to only check when you open the Updates tab.
+- **Puffco party**, only while you are in one, sends your party name, preset, temperatures, heat-up time, dab count, whether you are in and what your Peak is doing to the Phoenix VR party server, hosted by Cloudflare. The others in the party see them, apart from the heat-up time. The host's party settings and light go too. Your VRChat name and chatbox text do not. Leaving the party stops it.
 - Nothing else leaves your PC, apart from the text shown in VRChat.
 
 ## Rules for contributors and AI agents

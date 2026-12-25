@@ -167,6 +167,15 @@ mod imp {
             let _ = RegCloseKey(k);
         }
     }
+    /// Lets Windows open party links with Phoenix VR, for this person only.
+    pub fn party_links(on: bool) {
+        unsafe {
+            if !on { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, w!("Software\\Classes\\phoenixvr")); return; }
+            let put = |path: &str, name: PCWSTR, v: &str| { let (p, v) = (wide(path), wide(v)); RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(p.as_ptr()), name, REG_SZ.0, Some(v.as_ptr() as _), (v.len() * 2) as u32).is_ok() };
+            let ok = put("Software\\Classes\\phoenixvr", PCWSTR::null(), "URL:Phoenix VR party") && put("Software\\Classes\\phoenixvr", w!("URL Protocol"), "") && put("Software\\Classes\\phoenixvr\\shell\\open\\command", PCWSTR::null(), &format!("\"{}\" \"%1\"", std::env::current_exe().unwrap_or_default().display()));
+            if !ok { crate::log::write("could not set up party links"); }
+        }
+    }
     pub fn alert(text: &str) { let t = wide(text); unsafe { MessageBoxW(None, PCWSTR(t.as_ptr()), w!("Phoenix VR"), MB_OK | MB_ICONINFORMATION); } }
     /// False when another copy is already open; that copy is brought forward.
     /// Asks Windows for a hotkey that works in every app. False when another app has it.
@@ -260,6 +269,7 @@ mod other {
     pub fn idle_secs() -> u64 { std::env::var("PHOENIX_IDLE").ok().and_then(|v| v.parse().ok()).unwrap_or(0) }
     pub fn foreground_pid() -> u32 { 1 }
     pub fn app_name(_: u32) -> Option<String> { Some("Blender".into()) }
+    pub fn party_links(_: bool) {}
     pub fn start_with_windows(_: bool) {}
     // A pretend Windows for tests. Another app has Ctrl + Shift + S.
     static HOT: std::sync::Mutex<Vec<(i32, u32, u32)>> = std::sync::Mutex::new(Vec::new());

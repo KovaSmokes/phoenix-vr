@@ -87,7 +87,7 @@ fn music(c: &Ctx, o: &Opts) -> Option<String> {
 /// Media player waits while the Spotify feature shows a song, so there is only ever one.
 fn yields(c: &Ctx, o: &Opts) -> bool { o.s("sp_both") == "Spotify only" && c.l.spot.playing && c.s.features.iter().any(|f| f.id == "spotify" && f.on && if c.vr { f.vr } else { f.desk }) }
 const BAR: usize = 8;
-fn bar(k: f64, n: usize) -> String { let on = (k.clamp(0.0, 1.0) * n as f64).round() as usize; "▓".repeat(on) + &"░".repeat(n - on) }
+pub fn bar(k: f64, n: usize) -> String { let on = (k.clamp(0.0, 1.0) * n as f64).round() as usize; "▓".repeat(on) + &"░".repeat(n - on) }
 /// Every piece a Spotify line can hold. Pieces marked private are left out here, so no line can show them.
 fn pieces(c: &Ctx, o: &Opts) -> Vals {
     let (m, i) = (&c.l.spot, &c.l.sp);
@@ -224,7 +224,16 @@ fn radar(c: &Ctx, o: &Opts) -> Option<String> {
     if let Some((k, t, at)) = &r.event { if c.now.duration_since(*at).as_secs_f64() < o.n("r_secs") && o.b(match k { 'j' => "r_j", 'l' => "r_l", _ => "r_p" }) { return Some(format!("{} {}", match k { 'j' => "👋", 'l' => "🚪", _ => "📸" }, clip(t, 50))); } }
     join(vec![Some(format!("🌐 {}", clip(&r.world, if c.short { 24 } else { 40 }))), some(o.b("r_n") && !r.people.is_empty(), || format!("{} {}", r.people.len(), o.lab("r_sm", "here"))), some(o.b("r_t"), || r.kind.clone()), some(o.b("r_reg"), || r.region.clone()), some(o.b("r_s") && !c.short, || format!("{} {}, {} {}", r.worlds, o.lab("r_sm", "worlds"), r.met.len(), o.lab("r_sm", "met")))], " ¦ ")
 }
+/// How a standalone headset is doing. Android only shares the frame rate of a game with that game, so it is not here.
+fn headset(c: &Ctx, o: &Opts) -> Option<String> {
+    let hot = c.l.heat >= HOT;
+    if o.b("g_quiet") && !hot { return None; }
+    join(vec![if o.b("g_temp") { c.l.warm.map(|x| format!("{} {}", o.lab("g_sm", "temp"), deg(x, o.s("g_unit")))) } else { None }, if o.b("g_mem") { c.l.mem.map(|x| format!("{} {}{}", o.lab("g_sm", "ram"), n1(x), if o.b("g_sm") { o.l("gb") } else { " GB".into() })) } else { None }, some(o.b("g_hot") && hot, || "🔥 running hot".into())], " ¦ ")
+}
+/// The level where Android starts to slow the headset down.
+pub const HOT: u8 = 2;
 fn fps(c: &Ctx, o: &Opts) -> Option<String> {
+    if cfg!(feature = "quest") { return headset(c, o); }
     let (n, drop, hz) = c.l.fps?;
     if o.b("g_quiet") && drop == 0 && (hz == 0 || n as f64 >= hz as f64 * 0.9) { return None; }
     join(vec![some(o.b("g_fps"), || format!("{n} {}", o.lab("g_sm", "fps"))), some(o.b("g_drop"), || format!("{drop} {}", o.lab("g_sm", "dropped")))], " ¦ ")
@@ -234,6 +243,9 @@ fn battery(c: &Ctx, o: &Opts) -> Option<String> {
     #[cfg(feature = "quest")] let front = "🔋 "; #[cfg(not(feature = "quest"))] let front = "";
     join(c.l.gear.iter().filter(|g| o.b(match g.0 { 'h' => "g_hmd", 'c' => "g_con", _ => "g_trk" }) && (!o.b("g_lowonly") || (g.2 as f64) < low)).map(|g| Some(format!("{}{} {}{}", if (g.2 as f64) < low { "🪫" } else { "" }, o.lab("g_sm", &g.1), g.2, o.lab("g_sm", "%")))).collect(), " ").map(|t| format!("{}{t}", if t.starts_with("🪫") { "" } else { front }))
 }
+/// How many dabs today, for the normal chatbox and for a session.
+#[cfg(not(feature = "quest"))]
+pub fn dabs(o: &Opts, n: u32) -> String { format!("💨 {n} {}", o.l(if n == 1 { "dab today" } else { "dabs today" })) }
 /// The feature's line, or nothing when it has nothing to say.
 pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
     let o = Opts(&c.s.opts);
@@ -245,6 +257,8 @@ pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
         "music" | "spotify" => { let m = song_line(&f.id, c, &o); let y = if m.is_some() && sung(c, &o, &f.id) { lyric(c, &o, &f.id, 90) } else { None }; join(vec![m, y], &c.s.sep) }
         "pc" => pc(c, &o), "net" => net(c, &o), "weather" => weather(c, &o), "world" => radar(c, &o), "fps" => fps(c, &o), "battery" => battery(c, &o), "tiktok" => tiktok(c, &o),
         "time" => { let (t, z) = clock(c, &o); join(vec![full(o.s("t_lab")).map(|w| o.lab("t_sm", &w)), Some(t), some(o.b("t_z") && matches!(c.tight, 0 | 4), || o.lab("t_sm", &z))], " ") }
+        #[cfg(not(feature = "quest"))]
+        "dabs" => { let n = c.l.peak.dabs.last(crate::win::day(), 1); (c.s.peak.on && n > 0).then(|| dabs(&o, n)) }
         "sound" => c.l.sound.as_ref().filter(|x| c.now.duration_since(x.1) < Duration::from_secs_f64(o.n("k_secs"))).and_then(|x| join(vec![full(o.s("k_icon")), full(o.s("k_words")).map(|w| o.lab("k_sm", &w)), Some(clip(&x.0, 40))], " ")),
         _ => None,
     };
@@ -282,6 +296,13 @@ fn rows(t: &str, sep: &str, room: f64) -> String {
     out.join("\n")
 }
 fn fits(text: &str, spare: usize) -> bool { len(text) + spare <= LIMIT && text.lines().count() <= crate::compose::LINES }
+/// A few lines that take over the whole chatbox, inside the layout when there is room.
+#[cfg(not(feature = "quest"))]
+pub fn takeover(s: &Settings, id: &str, lines: &[String]) -> Built {
+    let items: Vec<_> = lines.iter().map(|t| (id.to_string(), t.clone())).collect();
+    let (parts, text) = thinner(s).iter().map(|y| render(&items, y, "\n")).find(|r| fits(&r.1, 0)).unwrap_or_else(|| render(&items, &Layout::default(), "\n"));
+    Built { text, parts, dropped: vec![] }
+}
 /// One message on its own, like an away message, inside the layout when there is room.
 pub fn alone(s: &Settings, id: &str, text: String) -> Built {
     let items = vec![(id.to_string(), clip(&text, LIMIT))];
@@ -345,7 +366,7 @@ pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
                 let probe = draw(&with_lyric(&v, "x".into()), y).1;
                 let used = len(&probe) - 1 + spare(&v);
                 if used + want > LIMIT || !fits(&probe, 0) { continue; }
-                let v = match lyric(&ctx, &o, lead, LIMIT - used) { Some(t) => with_lyric(&v, caps(&o, t)), None => match title { Some(t) => with_lyric(&v, clip(&t, LIMIT - used)), None => v.clone() } };
+                let v = match lyric(&ctx, &o, lead, LIMIT - used) { Some(t) => with_lyric(&v, clip(&caps(&o, t), LIMIT - used)), None => match title { Some(t) => with_lyric(&v, clip(&t, LIMIT - used)), None => v.clone() } };
                 let r = draw(&v, y);
                 return Built { text: r.1, parts: r.0, dropped: vec![] };
             }
@@ -374,6 +395,7 @@ pub fn values(id: &str, c: &Ctx) -> Vals {
         "weather" => { let (w, u) = (&l.wx, o.s("x_unit")); p("temp", w.temp.map(|x| deg(x, u))); p("feels like", w.feels.map(|x| deg(x, u))); p("sky", full(w.sky)); p("icon", full(w.icon)); p("humidity", w.humidity.map(|x| format!("{}%", n0(x)))); p("wind", w.wind.map(|x| if u == "Celsius" { format!("{} km/h", n0(x)) } else { format!("{} mph", n0(x * 0.6214)) })); }
         "net" => { p("down", l.stats.down.map(|x| format!("{} Mbps", n1(x)))); p("up", l.stats.up.map(|x| format!("{} Mbps", n1(x)))); }
         "world" => if l.vrchat && !l.radar.world.is_empty() { p("world", Some(l.radar.world.clone())); p("people", Some(l.radar.people.len().to_string())); p("type", Some(l.radar.kind.clone())); p("region", Some(l.radar.region.clone())); },
+        "fps" if cfg!(feature = "quest") => { p("temp", l.warm.map(|x| deg(x, o.s("g_unit")))); p("memory", l.mem.map(|x| format!("{} GB", n1(x)))); }
         "fps" => { p("fps", l.fps.map(|x| x.0.to_string())); p("dropped", l.fps.map(|x| x.1.to_string())); }
         "battery" => { for g in &l.gear { p(&g.1, Some(format!("{}%", g.2))); } }
         "tiktok" => if l.tik.live(c.now) {
@@ -391,6 +413,11 @@ mod tests {
     use super::*;
     use serde_json::Value;
     fn go(id: &str, s: &Settings, l: &Live, vr: bool, short: bool) -> Option<String> { line(&Feature { id: id.into(), ..Default::default() }, &Ctx { s, l, now: Instant::now(), vr, short, song: 0, tight: 0 }) }
+    #[test] fn standalone() {
+        let mut s = Settings::default(); let mut l = Live::default(); let go = |s: &Settings, l: &Live| headset(&Ctx { s, l, now: Instant::now(), vr: true, short: false, song: 0, tight: 0 }, &Opts(&s.opts));
+        assert_eq!(go(&s, &l), None); l.warm = Some(38.5); l.mem = Some(5.12); assert_eq!(go(&s, &l).unwrap(), "ᵗᵉᵐᵖ 101°F ¦ ʳᵃᵐ 5.1ᵍᵇ");
+        s.opts.insert("g_quiet".into(), true.into()); assert_eq!(go(&s, &l), None); l.heat = 3; s.opts.insert("g_unit".into(), "Celsius".into()); s.opts.insert("g_sm".into(), false.into()); assert_eq!(go(&s, &l).unwrap(), "temp 39°C ¦ ram 5.1 GB ¦ 🔥 running hot");
+    }
     #[test] fn looks() {
         let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now();
         let set = |s: &mut Settings, k: &str, v: Value| { s.opts.insert(k.into(), v); };

@@ -1598,6 +1598,39 @@
      },
      {
       "t": "check",
+      "k": "g_temp",
+      "label": "Headset temperature",
+      "v": true,
+      "q": true
+     },
+     {
+      "t": "sel",
+      "k": "g_unit",
+      "label": "Temperature in",
+      "v": "Fahrenheit",
+      "opts": [
+       "Fahrenheit",
+       "Celsius",
+       "Both"
+      ],
+      "q": true
+     },
+     {
+      "t": "check",
+      "k": "g_mem",
+      "label": "Memory in use",
+      "v": true,
+      "q": true
+     },
+     {
+      "t": "check",
+      "k": "g_hot",
+      "label": "Warn when the headset is running hot",
+      "v": true,
+      "q": true
+     },
+     {
+      "t": "check",
       "k": "g_quiet",
       "label": "Only show it when something is wrong",
       "v": false

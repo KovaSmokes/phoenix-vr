@@ -1,5 +1,6 @@
 package com.kovasmokes.phoenixvr;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -274,6 +275,27 @@ public class EngineService extends Service {
         } catch (Exception e) { Log.e(TAG, "battery", e); }
     }
 
+    /** What Android tells any app about the headset. The answers it does not have are left out. */
+    private void perf() {
+        try {
+            JSONObject o = new JSONObject().put("cmd", "q_perf");
+            Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int t = b == null ? 0 : b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+            if (t > 0) o.put("temp", t / 10.0);
+            ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+            ((ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
+            if (m.totalMem > 0) o.put("mem", (m.totalMem - m.availMem) / 1073741824.0);
+            // Newer than the kit this is compiled with.
+            int h = 0;
+            if (Build.VERSION.SDK_INT >= 29) try { h = (Integer) PowerManager.class.getMethod("getCurrentThermalStatus").invoke(getSystemService(POWER_SERVICE)); } catch (Exception e) { Log.w(TAG, "heat", e); }
+            o.put("heat", h);
+            if (!told) { told = true; note("headset: " + o); }
+            send(o);
+        } catch (Exception e) { Log.e(TAG, "performance", e); }
+    }
+    private boolean told;
+    private int beat;
+
     private final Runnable minute = new Runnable() { public void run() { zones(); gear(); main.postDelayed(this, 60000); } };
 
     private final Runnable second = new Runnable() { public void run() {
@@ -282,6 +304,7 @@ public class EngineService extends Service {
             boolean on = ((PowerManager) getSystemService(POWER_SERVICE)).isInteractive();
             if (on) asleepSince = 0; else if (asleepSince == 0) asleepSince = SystemClock.elapsedRealtime();
             send(new JSONObject().put("cmd", "q_still").put("secs", on ? 0 : (SystemClock.elapsedRealtime() - asleepSince) / 1000));
+            if (beat++ % 5 == 0) perf();
             MusicService.report(EngineService.this);
         } catch (Exception e) { Log.e(TAG, "second", e); }
         main.postDelayed(this, 1000);
