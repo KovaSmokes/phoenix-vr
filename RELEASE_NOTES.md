@@ -1,4 +1,4 @@
-# Phoenix VR v1.9.3
+# Phoenix VR v1.9.4
 A small update to the surprise from 1.1.2. Everything from 1.9.1 is listed here too.
 
 ### Changed
