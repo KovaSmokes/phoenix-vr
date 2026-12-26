@@ -1,4 +1,4 @@
-Phoenix VR 1.9.2
+Phoenix VR 1.9.3
 Your VRChat chatbox, live. Free.
 
 START

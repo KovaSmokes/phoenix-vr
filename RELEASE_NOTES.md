@@ -1,8 +1,8 @@
-# Phoenix VR v1.9.2
+# Phoenix VR v1.9.3
 A small update to the surprise from 1.1.2. Everything from 1.9.1 is listed here too.
 
 ### Changed
-- The surprise from 1.1.2 has some new names in it.
+- The surprise from 1.1.2 has more new names in it.
 
 ### Added in 1.9.1
 - New Home page, a Simple mode with fewer choices, a search for every page and option, and short guides.

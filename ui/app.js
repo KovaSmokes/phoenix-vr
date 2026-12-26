@@ -106,7 +106,7 @@ const dress = (s) => {
 const tint = (id) => (look.mono ? look.accent : F[id] ? F[id][1] : look.accent);
 // The people who tried Phoenix VR first. The tab shows after seven clicks on the logo.
 const FLAME = 'M12 3c3.500 3 5.500 6 5.500 9.500a5.500 5.500 0 0 1-11 0C6.500 10.500 7.500 9 9 7.500c.3 1.700 1 2.700 2 3.200C10.700 8 11 5.500 12 3z';
-const CREW = [['swag1500', 'Early tester'], ['magicman', 'Early tester'], ['Wraith', 'Early tester'], ['glitchedking', 'Early tester'], ['drew710', 'Early tester'], ['MRWEED', 'Early tester'], ['Valkoz', 'Early tester']];
+const CREW = [['swag1500', 'Early tester'], ['magicman', 'Early tester'], ['Wraith', 'Early tester'], ['glitchedking', 'Early tester'], ['drew710', 'Early tester'], ['MRWEED', 'Early tester'], ['Valkoz', 'Early tester'], ['Ｐｒｏｐｈｅｔ', 'Early tester']];
 const mmss = (n) => Math.floor(n / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0');
 // Colors and lights for the Puffco page.
 const RG = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
