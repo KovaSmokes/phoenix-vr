@@ -59,6 +59,7 @@ Last.fm: only if you connect it, your Last.fm name and key go to Last.fm to read
 your listening numbers.
 Translate: only if you turn it on, the text you translate goes to the LibreTranslate
 address you typed in.
+Talk to type uses the recognizer that comes with Windows. Your voice stays on your PC.
 Updates: Phoenix VR asks GitHub if there is a new version. Turn off Update
 automatically to only check when you open the Updates tab.
 Puffco party: only while you are in one, your party name, preset, temperatures,

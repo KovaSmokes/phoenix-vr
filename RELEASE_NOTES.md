@@ -1,26 +1,35 @@
 # Phoenix VR v1.9.1
-A big update with a new look, many new pages for VR, and more ways to style your chatbox.
+A new design with new pages, full body for people without trackers, and more ways to use a Puffco Peak Pro.
 
 ### Added
-- Home: a start page with a search box, help answers and a check for common problems.
-- Appearance: frames, ready-made looks, bold and big text, and dividers for your chatbox.
-- Chatbox: presets that change by hand, game, world, person or time, plus messages that send themselves, quick phrases, counters and a countdown.
-- Music: more ways to show the song, an equalizer, and listening numbers from Last.fm.
-- Full body (beta): legs for people without trackers.
-- Glide and posture: pull yourself through a world, fly, and count your steps. Windows only.
-- Watch and alerts: a watch on your wrist, and small cards for people who join, new worlds and low batteries. Windows only.
-- My VR: your time in the headset, with reminders to stretch and drink. Windows only.
-- Voice and sounds: read messages aloud, play sound clips, talk to type, and translate with LibreTranslate. Windows only.
-- Game overlay: your chatbox over the game on your screen, and a quick panel in SteamVR. Windows only.
-- Photos and worlds: your VRChat photos next to the worlds you took them in. Windows only.
-- Themes: a background picture or GIF, and moving scenes.
-- My Puffco: pictures of the Peak Pro colors.
+- New Home page, a Simple mode with fewer choices, a search for every page and option, and short guides.
+- Chatbox: saved chatboxes that can switch by themselves, messages that send themselves, a pinned line, counters, games and typing dots.
+- Appearance: looks, frames, borders, big text, text effects, and choices for what happens when a message does not fit.
+- Music: your own song line, more bars and lyric styles, and Last.fm numbers.
+- Themes: pictures, moving scenes and share codes. Add-ons: an activity log, a backup of your settings, and more hotkeys.
+- Full body (beta): hips, legs and feet worked out from your head and hands, sent to VRChat. No trackers needed.
+- My VR: your time in the headset, with reminders for breaks and water. Windows only.
+- Watch and alerts (beta): a watch on your wrist, and small cards in your headset. Windows with SteamVR.
+- Glide and posture: pull yourself through a world, fly, and count your steps. Windows with SteamVR.
+- Voice and sounds: read aloud, a soundboard, talk to type and translate. Windows only.
+- Game overlay: your chatbox over the game, and a panel in SteamVR. Windows only.
+- Photos and worlds: your photos matched to the worlds you were in, and the worlds you visited. It stays on your PC.
+- My Puffco: a list of every Peak you connected, each with its own settings. Switch between them, or add another one.
+- My Puffco: a badge in the color of your Peak, or your own photo of it, on the page and on the wrist panel.
+- My Puffco: pick one of your last three Peaks on the wrist panel.
+- My Puffco: pictures of the Peak Pro colors, built into the app.
 
 ### Changed
-- The app has a new layout, with its pages grouped in the sidebar.
+- Bluetooth lists show everything nearby and can be scrolled. Peaks and heart rate devices come first.
+- The search for a new Peak stays open for 5 minutes when something was found.
 
 ### Fixed
-- My Puffco: the pictures from 1.9.0 went missing when the app updated itself. They are now part of the app.
+- Devices in the Bluetooth lists kept changing places while you tried to pick one, for heart rate and for a Peak.
+- There was no way to connect a second Peak after the first one.
+- Connect could join a different Peak when that was the only one nearby.
+- The wrist panel only offered ready-made lights, not the ones saved on your Peak.
+- When the settings file could not be read, Phoenix VR started over with empty settings. It now goes back to the last good copy.
+- Opening Phoenix VR while it was already open could show a window that did not close.
 
 ### Download
 | Platform | File |
@@ -28,4 +37,4 @@ A big update with a new look, many new pages for VR, and more ways to style your
 | Windows 10 and 11 | `PhoenixVR.zip` |
 | Quest | `PhoenixVR-Quest.apk` |
 
-*To update, open the Updates tab in Phoenix VR. From 1.0.0, close it and unzip the new version over the old folder this once. Your settings are kept.*
+*To update, open the Updates tab in Phoenix VR, or close it and unzip the new version over the old folder. Your settings are kept.*
