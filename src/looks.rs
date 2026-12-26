@@ -97,9 +97,14 @@ fn derby(step: u64) -> String {
         format!("{}{a}{}{}", "·".repeat(at), "·".repeat(8 - at), if t == 10 && i == first { "🏆" } else { "🏁" })
     }).collect::<Vec<_>>().join("\n")
 }
+/// "Artist - Song" that does not fit whole says the song, unless what follows only tells which version it is.
+fn song_name(t: &str, n: usize) -> &str {
+    if len(t) <= n { return t; }
+    match t.split_once(" - ") { Some((a, b)) if !b.trim().is_empty() => { let low = b.to_lowercase(); if ["remaster", "live", "edit", "version", "remix", "mix", "acoustic", "single", "from "].iter().any(|w| low.contains(w)) { a.trim() } else { b.trim() } } _ => t }
+}
 /// Draws one look with names and titles cut to n letters. Nothing when it has nothing to show.
 fn draw(id: &str, d: &Data, n: usize) -> Option<String> {
-    let cut = |t: &str| clip(t, n);
+    let cut = |t: &str| clip(song_name(t, n), n);
     let title = || d.song.as_ref().map(|s| cut(&s.title)); let part = || d.song.as_ref().and_then(|s| s.at);
     let name = || if d.name.is_empty() { None } else { Some(cut(&d.name)) };
     let clock = format!("{}:{}{}", d.hour, d.min, d.half);
@@ -199,18 +204,18 @@ fn sized(id: &str, d: &Data, (n, pinch): (usize, u8)) -> Option<String> { draw(i
 pub fn stand(c: &Ctx, pinch: u8) -> Option<String> { sized(&c.s.x.looks.id, &data(c), SIZES[if pinch > 0 { 2 + pinch.min(3) as usize } else { c.song.min(2) as usize }]) }
 /// The chatbox with a look on it. A song look gets its room before the rest is fitted around it.
 pub fn whole(s: &crate::settings::Settings, l: &crate::live::Live, now: Instant, vr: bool, free: (usize, usize), pin: impl Fn(Built) -> Built) -> Built {
-    let c = Ctx { s, l, now, vr, short: false, song: 0, tight: 0 }; let plain = pin(crate::lines::everything_in(s, l, now, vr, free));
+    let c = Ctx { s, l, now, vr, short: false, song: 0, tight: 0 }; use crate::lines::Look; let plain = pin(crate::lines::everything_in(s, l, now, vr, free));
     // Only where the song line shows, and never at the price of another part.
     if sings(&s.x.looks.id) && plain.parts.iter().any(|p| p.0 == "music" || p.0 == "spotify") && stand(&c, 0).is_some() {
         // Room for the longest status that still leaves room for the look. One very long message must not hide it for all the others.
-        let b = pin(crate::lines::spares(s, l).into_iter().find_map(|k| crate::lines::built(s, l, now, vr, free, Some(k))).unwrap());
+        let b = pin([false, true].into_iter().flat_map(|small| crate::lines::spares(s, l).into_iter().map(move |keep| Look { keep, small })).find_map(|k| crate::lines::built(s, l, now, vr, free, Some(k))).unwrap());
         if b.dropped.len() <= plain.dropped.len() { let b = wear(b, &c); if b.parts.iter().any(|p| p.0 == "look") { return b; } }
     }
     wear(plain, &c)
 }
 /// Puts the look where its part was. The rest of the chatbox stays as it is. Without what it needs, or without room, nothing changes.
 pub fn wear(b: Built, c: &Ctx) -> Built {
-    let id = c.s.x.looks.id.as_str(); if id.is_empty() { return b; } let (n, h) = free(c); let mine = covers(id); let sep = c.s.sep.as_str();
+    let id = c.s.x.looks.id.as_str(); if id.is_empty() { return b; } let (n, h) = free(c); let n = if b.close { n + crate::frame::gives(c.s) } else { n }; let mine = covers(id); let sep = c.s.sep.as_str();
     let rows = |t: &str| crate::compose::rows(t); let at = b.parts.iter().position(|p| mine.contains(&p.0.as_str()));
     // Takes the parts it covers out of the text, and leaves a mark where the first one was.
     // A song look that already has its room keeps the size it got there.
@@ -222,7 +227,7 @@ pub fn wear(b: Built, c: &Ctx) -> Built {
     let text = text.trim_matches('\n').to_string(); let extra = if lyric.is_empty() { 0 } else { len(&lyric) + 1 }; let room = (n.saturating_sub(len(&text) - 1 + extra), h.saturating_sub(rows(&text) - 1 + if lyric.is_empty() { 0 } else { rows(&lyric) }));
     let Some(mut t) = ready.filter(|t| len(t) <= room.0 && rows(t) <= room.1).or_else(|| fitted(id, &d, room)) else { return b }; if !lyric.is_empty() { t = format!("{t}\n{lyric}"); }
     let mut parts: Vec<(String, String)> = vec![]; for (i, p) in b.parts.into_iter().enumerate() { if Some(i) == at { parts.push(("look".into(), t.clone())); } else if !mine.contains(&p.0.as_str()) { parts.push(p); } } if at.is_none() { let k = usize::from(parts.first().is_some_and(|p| p.0 == "pin")); parts.insert(k, ("look".into(), t.clone())); }
-    Built { text: text.replace(HERE, &t), parts, dropped: b.dropped }
+    Built { text: text.replace(HERE, &t), parts, dropped: b.dropped, close: b.close }
 }
 #[cfg(test)]
 mod tests {
@@ -284,15 +289,15 @@ mod tests {
     }
     #[test] fn pinned_line_stays() {
         let now = soon(); let (s, l) = (with("derby"), full(now)); let c = Ctx { s: &s, l: &l, now, vr: false, short: false, song: 0, tight: 0 }; let p = |a: &str, b: &str| (a.to_string(), b.to_string());
-        let b = wear(Built { text: "hey\nrow".into(), parts: vec![p("pin", "hey"), p("time", "row")], dropped: vec![] }, &c); assert!(b.text.starts_with("hey\n") && b.text.ends_with("row") && b.parts.len() == 3 && has(&b));
-        let b = wear(Built { text: "row\nhey".into(), parts: vec![p("time", "row"), p("pin", "hey")], dropped: vec![] }, &c); assert!(b.text.ends_with("\nhey"));
+        let b = wear(Built { text: "hey\nrow".into(), parts: vec![p("pin", "hey"), p("time", "row")], dropped: vec![], close: false }, &c); assert!(b.text.starts_with("hey\n") && b.text.ends_with("row") && b.parts.len() == 3 && has(&b));
+        let b = wear(Built { text: "row\nhey".into(), parts: vec![p("time", "row"), p("pin", "hey")], dropped: vec![], close: false }, &c); assert!(b.text.ends_with("\nhey"));
     }
     /// What went wrong for a tester: a song look has to change the song and nothing else.
     #[test] fn only_touches_its_own_part() {
         let now = soon(); let l = full(now); let p = |a: &str, b: &str| (a.to_string(), b.to_string()); let s = with("smallsong"); let c = Ctx { s: &s, l: &l, now, vr: false, short: false, song: 0, tight: 0 };
-        let go = |sep: &str| { let parts = vec![p("status", "hey"), p("music", &format!("🎵 Night Drive{sep}♪ headlights")), p("time", "9:30")]; let mut s2 = s.clone(); s2.sep = sep.into(); let c = Ctx { s: &s2, ..c }; wear(Built { text: parts.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(sep), parts, dropped: vec![] }, &c).text };
+        let go = |sep: &str| { let parts = vec![p("status", "hey"), p("music", &format!("🎵 Night Drive{sep}♪ headlights")), p("time", "9:30")]; let mut s2 = s.clone(); s2.sep = sep.into(); let c = Ctx { s: &s2, ..c }; wear(Built { text: parts.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(sep), parts, dropped: vec![], close: false }, &c).text };
         let t = go("\n"); let v: Vec<&str> = t.lines().collect(); assert_eq!((v[0], v[3], v[4], v.len()), ("hey", "♪ headlights", "9:30", 5), "{t}"); assert!(v[1].starts_with("♪ ")); let t = go(" | "); assert!(t.starts_with("hey\n♪ ") && t.ends_with("\n9:30"), "{t}");
-        let b = wear(Built { text: "a\nb".into(), parts: vec![p("status", "a"), p("time", "b")], dropped: vec![] }, &c); assert!(b.text.ends_with("a\nb") && has(&b));
+        let b = wear(Built { text: "a\nb".into(), parts: vec![p("status", "a"), p("time", "b")], dropped: vec![], close: false }, &c); assert!(b.text.ends_with("a\nb") && has(&b));
     }
     /// From a recording: with the status changing, the title was cut, and the bar came and went.
     #[test] fn holds_still_while_messages_rotate() {
@@ -319,6 +324,20 @@ mod tests {
             // The long one keeps the bar too, unless that would cost another part.
             assert!(seen[..4].iter().all(|x| x.0) && (seen[4].0 || give && seen[4].1.is_empty()), "{app} {title} give={give} lyrics={lyrics}: no bar {:?}", seen.iter().map(|x| x.0).collect::<Vec<_>>()); assert!(seen[..4].iter().all(|x| *x == seen[0] && x.1.is_empty()), "{app} {title} give={give} lyrics={lyrics}: changes or drops"); assert!(seen[4].1.len() <= 1);
         } } }
+    }
+    /// From a recording of 1.9.6: the title was cut to the artist, while the frame kept all its gaps.
+    #[test] fn song_name_shows_inside_a_frame() {
+        let now = soon(); step(now); let all = ["Come Smoke with me~", "Just vibing~", "Good company only~", "Bong rips?", "Rest in peace grandma...", "Dont Like My Avatar? TURN IT OFF THEN"];
+        for title in ["TSE Vic - Posted Up", "Gettin' It"] {
+            let mut s = with("times"); s.sep = "\n".into(); s.x.frame.id = "sparkle".into(); s.status.sets[0].messages = all.iter().map(|x| x.to_string()).collect(); assert_eq!(crate::frame::gives(&s), 8);
+            let want = ["status", "app", "music", "pc", "counter"]; s.features.retain(|f| want.contains(&f.id.as_str())); for f in s.features.iter_mut() { f.on = true; f.desk = true; f.hidden = false; f.tpl.clear(); } s.features.sort_by_key(|f| want.iter().position(|w| *w == f.id));
+            for (k, v) in [("w_vrc", true), ("p_co", true), ("p_go", true), ("p_cpu", true), ("p_gpu", true), ("p_vram", true), ("p_ram", true), ("p_temp", false)] { s.opts.insert(k.into(), v.into()); }
+            s.x.talk.counters = vec![serde_json::from_value(j!({"name": "Bong rips today", "icon": "", "n": 0})).unwrap()];
+            let mut l = full(now); l.app = "VRChat".into(); l.media.title = title.into(); l.media.artist = "Some Channel".into(); l.media.dur = 82.0; l.media.pos = 41.0; let t = &mut l.stats; t.cpu = Some(28.0); t.gpu = Some(17); t.cpu_name = "Ryzen 5 3600X".into(); t.gpu_name = "GTX 1080 Ti".into(); t.vram = Some(3.2); t.ram = Some(15.8);
+            let mut seen = vec![]; for k in 0..all.len() { l.cur = k; let b = at(&s, &l, now); println!("== frame {k} {:?} {} ==\n{}", b.dropped, len(&b.text), b.text); assert!(len(&b.text) <= LIMIT && b.dropped.is_empty() && b.text.contains('✨') && b.text.contains('◆') && b.text.contains("Bong rips today")); assert!(b.text.contains(title.rsplit(" - ").next().unwrap()), "{}", b.text); seen.push(b.parts.into_iter().filter(|p| p.0 != "status").collect::<Vec<_>>()); }
+            assert!(seen[..4].iter().all(|x| *x == seen[0]), "changes with the status");
+        }
+        assert_eq!(song_name("Night Drive - Remastered 2011", 12), "Night Drive"); assert_eq!(song_name("Artist - Song", 24), "Artist - Song"); assert_eq!(crate::frame::close("My Club"), "My Club");
     }
     /// Every symbol the looks bring along is one VRChat has a picture for.
     #[test] fn vrchat_draws_them() {

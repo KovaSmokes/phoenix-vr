@@ -317,7 +317,7 @@ mod tests {
         let b = full(&s, &l); assert_eq!(b.text, format!("hold on\n{plain}")); assert_eq!(b.parts[0].0, "pin"); s.x.talk.pin_at = "bottom".into(); let b = full(&s, &l); assert_eq!(b.text, format!("{plain}\nhold on")); assert_eq!(b.parts.last().unwrap().0, "pin");
         for n in [10, 60, 135, 144, 300] { for low in [false, true] { for pin in ["x".to_string(), "p".repeat(60)] { s.status.sets[0].messages = vec!["m".repeat(n)]; s.x.talk.pin = pin.clone(); s.x.talk.pin_at = if low { "bottom" } else { "top" }.into();
             let b = full(&s, &l); assert!(len(&b.text) <= LIMIT, "{}", len(&b.text)); assert!(if low { b.text.ends_with(&format!("\n{pin}")) } else { b.text.starts_with(&format!("{pin}\n")) }, "{}", b.text); for p in &b.parts { assert!(b.text.contains(&p.1)); } } } }
-        let many = Built { text: (0..9).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n"), parts: (0..9).map(|i| (format!("p{i}"), format!("line{i}"))).collect(), dropped: vec![] }; let b = pin(many, &s, &l, Instant::now()); assert_eq!(b.text.lines().count(), 9); assert_eq!(b.dropped, vec!["p8"]);
+        let many = Built { text: (0..9).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n"), parts: (0..9).map(|i| (format!("p{i}"), format!("line{i}"))).collect(), dropped: vec![], close: false }; let b = pin(many, &s, &l, Instant::now()); assert_eq!(b.text.lines().count(), 9); assert_eq!(b.dropped, vec!["p8"]);
         for f in &mut s.features { f.on = false; } assert_eq!(full(&s, &l).text, s.x.talk.pin); s.x.talk.pin = "{song}".into(); assert_eq!(full(&s, &l).text, "");
     }
     #[test] fn blanks() {

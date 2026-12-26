@@ -169,7 +169,7 @@ fn around(b: Built, a: &Art, c: &Cfg, lefty: bool) -> Built {
             let own_lines = b.parts.iter().map(|p| p.1.as_str()).collect::<Vec<_>>().join("\n") == b.text;
             let mut parts: Vec<_> = b.parts.into_iter().map(|(i, t)| if own_lines { let t = inside(&t, a, sides, way); (i, t) } else { (i, t) }).collect();
             if !top.is_empty() { parts.insert(0, ("top".into(), top)); } if !bot.is_empty() { parts.push(("bot".into(), bot)); }
-            return Built { text, parts, dropped: b.dropped };
+            return Built { text, parts, dropped: b.dropped, close: b.close };
         }
     } }
     b
@@ -261,7 +261,7 @@ const HELLO: &str = "come say hi~";
 pub fn json(t: &State, c: &Cfg) -> Value {
     let step = step(Instant::now()); let plain = Cfg { top: c.top.clone(), side: c.side.clone(), ..Default::default() };
     let show = |id: &str, name: &str, a: Option<Art>, own: bool| {
-        let b = Built { text: HELLO.into(), parts: vec![], dropped: vec![] }; let p = match a { Some(a) => around(b, &a, &plain, false).text, None => HELLO.into() };
+        let b = Built { text: HELLO.into(), parts: vec![], dropped: vec![], close: false }; let p = match a { Some(a) => around(b, &a, &plain, false).text, None => HELLO.into() };
         j!({"id": id, "name": name, "cost": len(&p) - len(HELLO), "preview": p, "moves": MOVING.contains(&id), "own": own})
     };
     let list: Vec<Value> = READY.iter().map(|r| show(r.0, r.1, art(r.0, &plain, step), false)).chain(c.mine.iter().map(|m| show(&m.id, &m.name, Some(own(m)).filter(|a| !a.plain()), true))).collect();
@@ -288,6 +288,14 @@ pub fn command(sh: &Shared, what: &str, v: &Value) {
     }
 }
 pub fn run(_: Shared) {}
+/// A line of signs without the gaps between them. Words keep theirs.
+pub fn close(t: &str) -> String { if t.chars().any(|c| c.is_ascii_alphanumeric()) { t.into() } else { t.split_whitespace().collect() } }
+fn closed(id: &str, a: Art) -> Art { let f = |x: Line| if x.fill.is_empty() { Line { l: close(&x.l), ..x } } else { x }; if ready(id) { Art { top: f(a.top), bot: f(a.bot), ..a } } else { a } }
+/// How many letters the frame can still give back when the chatbox is too full.
+pub fn gives(s: &Settings) -> usize {
+    let c = &s.x.frame; let ends = |a: &Art| len(&a.top.draw(SHORT)) + len(&a.bot.draw(SHORT));
+    match (art(&c.id, c, 0), art(&c.id, c, 0)) { (Some(a), Some(b)) => ends(&a).saturating_sub(ends(&closed(&c.id, b))), _ => 0 }
+}
 /// Letters and lines the frame needs. Lining up is left out, because it only happens where there is room.
 pub fn room(s: &Settings) -> (usize, usize) {
     let c = &s.x.frame; let Some(a) = art(&c.id, c, 0) else { return (0, 0) };
@@ -300,13 +308,13 @@ pub fn room(s: &Settings) -> (usize, usize) {
 pub fn wrap(b: Built, s: &Settings, now: Instant) -> Built {
     let c = &s.x.frame; if c.id.is_empty() { return b; }
     // Lining up the whole text is the text style's job, so the frame then stays as it is.
-    match art(&c.id, c, step(now)) { Some(a) => around(b, &a, c, c.align == "left" && s.x.style.align == "center"), None => b }
+    match art(&c.id, c, step(now)) { Some(a) => { let a = if b.close { closed(&c.id, a) } else { a }; around(b, &a, c, c.align == "left" && s.x.style.align == "center") }, None => b }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
-    fn built(p: &[(&str, &str)]) -> Built { Built { text: p.iter().map(|x| x.1).collect::<Vec<_>>().join("\n"), parts: p.iter().map(|x| (x.0.into(), x.1.into())).collect(), dropped: vec!["pc".into()] } }
+    fn built(p: &[(&str, &str)]) -> Built { Built { text: p.iter().map(|x| x.1).collect::<Vec<_>>().join("\n"), parts: p.iter().map(|x| (x.0.into(), x.1.into())).collect(), dropped: vec!["pc".into()], close: false } }
     fn with(f: impl FnOnce(&mut Cfg)) -> Settings { let mut s = Settings::default(); s.normalize(); f(&mut s.x.frame); s.x.frame.fix(); s }
     fn go(s: &Settings, t: &str) -> String { wrap(built(&[("status", t)]), s, Instant::now()).text }
     /// The letters VRChat can draw, from the list the window uses.

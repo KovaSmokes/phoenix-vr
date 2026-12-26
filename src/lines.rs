@@ -303,13 +303,13 @@ fn fits_in(text: &str, spare: usize, free: (usize, usize)) -> bool { len(text) +
 pub fn takeover(s: &Settings, id: &str, lines: &[String]) -> Built {
     let items: Vec<_> = lines.iter().map(|t| (id.to_string(), t.clone())).collect();
     let (parts, text) = thinner(s).iter().map(|y| render(&items, y, "\n")).find(|r| fits(&r.1, 0)).unwrap_or_else(|| render(&items, &Layout::default(), "\n"));
-    Built { text, parts, dropped: vec![] }
+    Built { text, parts, dropped: vec![], close: false }
 }
 /// One message on its own, like an away message, inside the layout when there is room.
 pub fn alone(s: &Settings, id: &str, text: String) -> Built {
     let items = vec![(id.to_string(), clip(&text, LIMIT))];
     let (parts, text) = thinner(s).iter().map(|y| render(&items, y, &s.sep)).find(|r| fits(&r.1, 0)).unwrap_or_else(|| render(&items, &Layout::default(), &s.sep));
-    Built { text, parts, dropped: vec![] }
+    Built { text, parts, dropped: vec![], close: false }
 }
 /// Fits everything into one message. The song and lyrics give way first, then wording gets shorter,
 /// and only then is a feature left out.
@@ -321,10 +321,22 @@ pub fn everything_in(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usiz
 /// How many letters longer the other statuses are than the one that shows, longest first and ending in 0.
 /// Room kept for the longest means nothing else moves while messages rotate.
 pub fn spares(s: &Settings, l: &Live) -> Vec<usize> { let m = messages(s); let now = m.get(l.cur % m.len().max(1)).map(|m| len(m)).unwrap_or(0); let mut v: Vec<usize> = m.iter().map(|m| len(m).saturating_sub(now)).chain([0]).collect(); v.sort_unstable_by(|a, b| b.cmp(a)); v.dedup(); v }
+/// How a song look is fitted in: letters kept for longer statuses, and whether its title may be cut really short.
+#[derive(Clone, Copy)]
+pub struct Look { pub keep: usize, pub small: bool }
+/// Your choices, but shorter: one degree instead of both, then no words for the sky, then the PC stats one by one.
+fn shorter(s: &Settings, level: u8) -> Settings {
+    let mut s = s.clone(); let has = |s: &Settings, k: &str| Opts(&s.opts).b(k);
+    if level >= 1 { for k in ["p_unit", "x_unit"] { if Opts(&s.opts).s(k) == "Both" { s.opts.insert(k.into(), "Fahrenheit".into()); } } }
+    if level >= 2 { for k in ["x_sky", "x_feel", "x_wind"] { s.opts.insert(k.into(), false.into()); } }
+    // CPU or GPU always stays, so the line itself never goes this way.
+    if has(&s, "p_cpu") || has(&s, "p_gpu") { for (k, at) in [("p_fan", 4), ("p_watt", 5), ("p_temp", 5), ("p_ram", 6), ("p_vram", 7)] { if level >= at { s.opts.insert(k.into(), false.into()); } } }
+    s
+}
 /// With `look`, the song line is the song look that is worn, so its room is kept from the start, and so are that many
 /// letters for longer statuses. Nothing when that does not fit. Without letters to keep it always gives something.
-pub fn built(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usize, usize), look: Option<usize>) -> Option<Built> {
-    let (keep, look) = (look.unwrap_or(0), look.is_some());
+pub fn built(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usize, usize), look: Option<Look>) -> Option<Built> {
+    let (keep, small, look) = (look.map_or(0, |x| x.keep), look.map_or(true, |x| x.small), look.is_some());
     let limit = LIMIT - free.0;
     let o = Opts(&s.opts);
     let shown = on_now(s, vr);
@@ -338,29 +350,32 @@ pub fn built(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usize, usize
     let (hide, whole) = (o.s("l_title") == "Hide the song name", o.s("l_title") == "Always keep the full song");
     let room = o.n("l_room").max(8.0) as usize;
     // The lyric is added afterwards, so ask for the song line alone.
-    let gather = |(short, song, tight): (bool, u8, u8)| -> Vec<(String, String)> {
+    let gather_as = |s: &Settings, (short, song, tight): (bool, u8, u8)| -> Vec<(String, String)> {
+        let o = Opts(&s.opts);
         // Past the usual steps a song look gets smaller itself, with thinner gaps around it.
         let pinch = tight.saturating_sub(5); let c = Ctx { s, l, now, vr, short, song, tight: if pinch > 0 { 3 } else { tight } };
         shown.iter().filter_map(|f| { let t = if look && (f.id == "music" || f.id == "spotify") { if f.id == lead { crate::looks::stand(&c, pinch) } else { None } } else if (f.id == "music" || f.id == "spotify") && f.tpl.trim().is_empty() { song_line(&f.id, &c, &o).map(|t| caps(&o, t)) } else { line(f, &c) }; let t = match f.id.as_str() { "pc" if pinch > 0 && !o.s("p_sep").trim().is_empty() => t.map(|t| t.replace(&format!(" {} ", o.s("p_sep")), &format!("{} ", o.s("p_sep")))), "status" if pinch > 1 && o.b("s_ic") => t.map(|t| s.status_icons.get(l.icon % s.status_icons.len().max(1)).and_then(|i| t.strip_prefix(&format!("{i} "))).map(String::from).unwrap_or(t)), _ => t }; t.map(|t| (f.id.clone(), t)) }).collect()
     };
+    let gather = |step| gather_as(s, step);
     let psep = format!(" {} ", o.s("p_sep"));
+    let tsep = format!("{} ", o.s("p_sep"));
     let draw = |v: &[(String, String)], y: &Layout| {
         if s.sep != "\n" || (y.l.trim().is_empty() && y.r.trim().is_empty()) { return render(v, y, &s.sep); }
-        let v: Vec<_> = v.iter().map(|x| if x.0 == "pc" { (x.0.clone(), rows(&x.1, &psep, ROW - width(&y.l) - width(&y.r))) } else { x.clone() }).collect();
+        let v: Vec<_> = v.iter().map(|x| if x.0 == "pc" { (x.0.clone(), rows(&x.1, if x.1.contains(&psep) { &psep } else { &tsep }, ROW - width(&y.l) - width(&y.r))) } else { x.clone() }).collect();
         render(&v, y, &s.sep)
     };
     // Measured with the longest status, so the layout holds still while messages rotate.
     let spare = if look { keep } else { spares(s, l)[0] };
     // One digit percentages count as two, so a layout doesn't come and go with the numbers.
     let digits = |t: &str| { let c: Vec<char> = t.chars().collect(); (1..c.len()).filter(|&i| (c[i] == '%' || c[i] == '﹪') && c[i - 1].is_ascii_digit() && (i < 2 || !c[i - 2].is_ascii_digit())).count() };
-    let spare = |v: &[(String, String)]| if v.iter().any(|x| x.0 == "status") { spare } else { 0 } + v.iter().filter(|x| x.0 == "pc").map(|x| digits(&x.1)).sum::<usize>();
+    let spare_now = spare; let spare = |v: &[(String, String)]| (if v.iter().any(|x| x.0 == "status") { spare_now } else { 0 }) + v.iter().filter(|x| x.0 == "pc").map(|x| digits(&x.1)).sum::<usize>();
     let with_lyric = |v: &[(String, String)], t: String| -> Vec<(String, String)> {
         let mut v = v.to_vec();
         match v.iter_mut().find(|x| x.0 == lead) { Some(x) => x.1 = format!("{}{}{t}", x.1, s.sep), None => { let i = shown.iter().take_while(|f| f.id != lead).filter(|f| v.iter().any(|x| x.0 == f.id)).count(); v.insert(i, (lead.into(), t)); } }
         v
     };
     // The first five keep lines as people know them. The rest save a few letters where it shows least.
-    let steps = [(false, 0, 0), (false, 1, 0), (false, 2, 0), (true, 2, 0), (true, 3, 0), (true, 3, 4), (true, 3, 1), (true, 3, 5), (true, 4, 0), (true, 4, 5), (true, 3, 2), (true, 3, 3), (true, 4, 3), (true, 3, 6), (true, 3, 7), (true, 3, 8)];
+    let steps = [(false, 0, 0), (false, 1, 0), (false, 2, 0), (true, 2, 0), (true, 3, 0), (true, 3, 4), (true, 3, 1), (true, 3, 5), (true, 4, 0), (true, 4, 5), (true, 3, 2), (true, 3, 3), (true, 4, 3)];
     let layouts = thinner(s);
     let snug = Layout { l: s.layout.l.trim().into(), r: s.layout.r.trim().into(), ..s.layout.clone() };
     let last = layouts.len() - 1;
@@ -370,35 +385,41 @@ pub fn built(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usize, usize
     if sings { for (i, y) in layouts.iter().enumerate() { tries.extend([(y, room.max(34), 5), (y, room, 5)]); if i == 0 { tries.push((&snug, room, 10)); } tries.push((y, room, if i == 1 && last == 2 { 13 } else { 10 })); } }
     if sings { tries.push((&layouts[last], room, 13)); }
     for (i, y) in layouts.iter().enumerate() { if i == 0 { tries.extend([(y, 0, 5), (&snug, 0, 10)]); } tries.push((y, 0, if i == last { 13 } else { 10 })); }
-    let close = |t: &str| t.split_whitespace().collect::<String>(); let thin = Layout { top: close(&layouts[last].top), bot: close(&layouts[last].bot), ..layouts[last].clone() };
-    if look { if sings { tries.push((&thin, room, 16)); } tries.push((&thin, 0, 16)); }
     for (y, want, most) in tries {
-        for step in if most > 13 { &steps[13..] } else { &steps[..most] } {
+        for step in &steps[..most] {
             if (whole && want > 0 && step.1 > 0) || (look && step.1 == 4) { continue; }
             // Step 4 for the song: its lyric takes the title's place, or without lyrics the title is cut to 20 letters.
             let mut v = gather((step.0, step.1.min(3), step.2));
             let title = if step.1 == 4 || (hide && want > 0 && !look) { v.iter().position(|x| x.0 == lead).map(|i| v.remove(i).1) } else { None };
             {
-                if want == 0 { let v = match &title { Some(t) => with_lyric(&v, clip(t, 20)), None => v.clone() }; let r = draw(&v, y); if fits_in(&r.1, spare(&v), free) { return Some(Built { text: r.1, parts: r.0, dropped: vec![] }); } continue; }
+                if want == 0 { let v = match &title { Some(t) => with_lyric(&v, clip(t, 20)), None => v.clone() }; let r = draw(&v, y); if fits_in(&r.1, spare(&v), free) { return Some(Built { text: r.1, parts: r.0, dropped: vec![], close: false }); } continue; }
                 let probe = draw(&with_lyric(&v, "x".into()), y).1;
                 let used = len(&probe) - 1 + spare(&v);
                 if used + want > limit || !fits_in(&probe, 0, free) { continue; }
                 let v = match lyric(&ctx, &o, lead, limit.saturating_sub(used)) { Some(t) => with_lyric(&v, clip(&caps(&o, crate::tunes::lyric(t, &ctx)), limit.saturating_sub(used))), None => match title { Some(t) => with_lyric(&v, clip(&t, limit.saturating_sub(used))), None => v.clone() } };
                 let r = draw(&v, y); let r = if s.x.tunes.ly_split && !fits_in(&r.1, 0, free) { draw(&crate::tunes::flat(v, lead), y) } else { r };
-                return Some(Built { text: r.1, parts: r.0, dropped: vec![] });
+                return Some(Built { text: r.1, parts: r.0, dropped: vec![], close: false });
             }
         }
     }
-    if keep > 0 { return None; }
-    let y = if look { &thin } else { layouts.last().unwrap() };
-    let (mut v, mut dropped) = (gather((true, 3, if look { 8 } else { 3 })), vec![]);
+    // Still too much. Wording, gaps and small extras go before a whole part does, and a frame gives up its gaps.
+    let close = crate::frame::close; let thin = Layout { top: close(&layouts[last].top), bot: close(&layouts[last].bot), ..layouts[last].clone() };
+    let give = crate::frame::gives(s); let wide = (free.0.saturating_sub(give), free.1);
+    let ways: Vec<Vec<(String, String)>> = (0..8u8).map(|n| gather_as(&shorter(s, n), (true, 3, match (look, n) { (true, 0..=3) if small => 8, (true, _) | (_, 3..) => 7, _ => 6 }))).collect();
+    let all = gather((true, 3, 3)).len(); let whole = |v: &[(String, String)]| v.len() == all;
+    let done = |v: &[(String, String)], hold: usize, dropped: &[String]| { let r = draw(v, &thin); fits_in(&r.1, hold, wide).then(|| Built { close: give > 0, text: r.1, parts: r.0, dropped: dropped.to_vec() }) };
+    // The same for as many statuses as possible, so nothing moves while they rotate.
+    let more = |v: &[(String, String)], k: usize| { let st = v.iter().any(|x| x.0 == "status"); spare(v) - if st { spare_now } else { 0 } + if st { k } else { 0 } };
+    for k in if look { vec![keep] } else { spares(s, l) } { for v in ways[..4].iter().filter(|v| whole(v)) { if let Some(b) = done(v, more(v, k), &[]) { return Some(b); } } }
+    if keep > 0 || !small { return None; }
+    for v in ways[4..].iter().filter(|v| whole(v)) { if let Some(b) = done(v, 0, &[]) { return Some(b); } }
+    // Only now a part is left out, from the end, and the rest gets as much of its wording back as fits.
+    let mut dropped: Vec<String> = vec![];
     loop {
-        // With one part less, a song look may not need its smallest size.
-        if look { for step in [(true, 3, 3), (true, 3, 6), (true, 3, 7)] { let mut v = gather(step); v.truncate(v.len().saturating_sub(dropped.len())); let r = draw(&v, y); if !v.is_empty() && fits_in(&r.1, 0, free) { return Some(Built { text: r.1, parts: r.0, dropped }); } } }
-        let r = draw(&v, y);
-        if v.len() <= 1 && !fits_in(&r.1, 0, free) { let mut b = alone(s, v.first().map(|x| x.0.as_str()).unwrap_or(""), v.first().map(|x| x.1.clone()).unwrap_or_default()); b.dropped = dropped; return Some(b); }
-        if fits_in(&r.1, 0, free) { return Some(Built { text: r.1, parts: r.0, dropped }); }
-        dropped.insert(0, v.pop().unwrap().0);
+        let base = gather((true, 3, if look { 7 } else { 3 })); let left = base.len().saturating_sub(dropped.len());
+        for v in std::iter::once(&base).chain(&ways) { if left > 0 && v.len() == base.len() { if let Some(b) = done(&v[..left], 0, &dropped) { return Some(b); } } }
+        if left <= 1 { let mut b = alone(s, base.first().map(|x| x.0.as_str()).unwrap_or(""), base.first().map(|x| x.1.clone()).unwrap_or_default()); b.dropped = dropped; return Some(b); }
+        dropped.insert(0, base[left - 1].0.clone());
     }
 }
 fn caps(o: &Opts, t: String) -> String { if o.b("caps") { t.to_uppercase() } else { t } }
@@ -561,6 +582,16 @@ mod tests {
         l.app = "OBS Studio".into(); assert_eq!(go("app", &s, &l, false, false).unwrap(), "On desktop ⁱⁿ 'OBS Studio'"); set(&mut s, "w_sm", false.into()); assert_eq!(go("app", &s, &l, false, false).unwrap(), "On desktop in 'OBS Studio'");
         set(&mut s, "small", false.into()); assert!(pc(&s, &l, false).contains("5080 61%"));
         let mut s: Settings = serde_json::from_str(r#"{"version":2,"opts":{"p_round":true,"p_tot":true}}"#).unwrap(); s.normalize(); let o = Opts(&s.opts); assert!(o.b("p_vr") && o.b("p_rr") && o.b("p_vt") && o.b("p_rt") && !s.opts.contains_key("p_tot"));
+    }
+    /// From a recording: the weather, the clock and the PC stats came and went with the length of the status message.
+    #[test] fn parts_do_not_come_and_go() {
+        let mut s = Settings::default(); let mut l = Live::default(); let now = Instant::now(); let want = ["status", "app", "music", "pc", "time", "weather"];
+        s.features.retain(|f| want.contains(&f.id.as_str())); for f in &mut s.features { f.on = true; f.desk = true; } s.features.sort_by_key(|f| want.iter().position(|w| *w == f.id)); assert_eq!(s.features.len(), 6);
+        let all = ["SUNDAYZZ!", "Phoenix Squadron!", "Happy New Year!", "Car Enthusiast.", "Aethelgard.", "#1 Dream car: Bugatti Chiron.", "Jax Hartfelt | Dec 22, 2005 - Apr ??, 2025."]; s.status.sets[0].messages = all.iter().map(|x| x.to_string()).collect();
+        for (k, v) in [("w_vrc", true), ("p_co", true), ("p_go", true), ("p_temp", true), ("p_fan", true), ("p_vram", true), ("p_ram", true), ("t_24", true), ("x_ic", true), ("x_sky", true)] { s.opts.insert(k.into(), v.into()); } for k in ["p_unit", "x_unit"] { s.opts.insert(k.into(), "Both".into()); } s.opts.insert("m_play".into(), "🎧".into());
+        l.app = "VRChat".into(); l.stats = crate::live::Stats { cpu_name: "i5-8400".into(), cpu: Some(89.0), gpu_name: "GTX 1050 Ti".into(), gpu: Some(62), gpu_temp: Some(76), gpu_fan: Some(45), vram: Some(3.2), ram: Some(10.1), ..Default::default() }; l.wx.temp = Some(3.0); l.wx.sky = "clear"; l.wx.icon = "☀"; l.media = crate::live::Media { title: "The Traveler".into(), artist: "Someone".into(), playing: true, at: Some(now), ..Default::default() };
+        let mut seen = vec![]; for cur in 0..all.len() { l.cur = cur; let b = everything(&s, &l, now, false); println!("-- weather {cur} {} {:?}\n{}", len(&b.text), b.dropped, b.text); assert!(len(&b.text) <= LIMIT); seen.push((b.dropped.clone(), b.parts.into_iter().filter(|p| p.0 != "status").collect::<Vec<_>>())); }
+        assert!(seen.iter().all(|x| x.0.is_empty() && x.1.len() == 5), "something is missing"); assert!(seen[..6].iter().all(|x| *x == seen[0]), "changes with the status"); assert!(seen.iter().all(|x| x.1.iter().any(|p| p.0 == "weather" && p.1.contains("37°F"))));
     }
     /// The 2:46 AM video: names stay put with and without lyrics, and nothing is cut to the bone.
     #[test] fn names_hold_still() {

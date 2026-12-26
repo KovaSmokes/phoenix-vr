@@ -155,7 +155,7 @@ fn in_front(pid: u32, me: u32, name: impl Fn(u32) -> Option<String>, title: impl
     name(pid).map(|n| (n, title()))
 }
 /// Something said for a moment. Big text and the like come as they are, the rest gets the frame and style.
-fn shown(s: &Settings, x: &crate::x::Show, now: Instant) -> crate::compose::Built { if x.raw { crate::compose::Built { text: x.text.clone(), parts: vec![("say".into(), x.text.clone())], dropped: vec![] } } else { crate::x::dress(alone(s, "say", x.text.clone()), s, now) } }
+fn shown(s: &Settings, x: &crate::x::Show, now: Instant) -> crate::compose::Built { if x.raw { crate::compose::Built { text: x.text.clone(), parts: vec![("say".into(), x.text.clone())], dropped: vec![], close: false } } else { crate::x::dress(alone(s, "say", x.text.clone()), s, now) } }
 pub struct Ticker { sent: String, sent_at: Option<Instant>, was_vr: bool, start: Instant, saved: Instant }
 impl Ticker {
     pub fn new() -> Ticker { Ticker { sent: String::new(), sent_at: None, was_vr: false, start: Instant::now(), saved: Instant::now() } }

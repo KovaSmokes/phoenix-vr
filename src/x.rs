@@ -100,11 +100,11 @@ mod tests {
         #[cfg(not(feature = "quest"))] { { let mut l = sh.live.lock().unwrap(); l.away = false; l.say = None; l.party.state = "in".into(); l.party.ready = true; } sh.settings.lock().unwrap().peak.on = true; crate::preset::pretend(&sh, "by itself"); assert!(text().contains("Puffco party")); crate::preset::look(&sh); assert!(sh.live.lock().unwrap().x.show.is_none()); show(&sh, "hey", 5.0, false); assert!(text().contains("hey")); }
     }
     #[test] fn empty_rows_count() {
-        let b = Built { text: "a\n".repeat(9), parts: vec![], dropped: vec![] }; assert_eq!(crate::compose::rows(&b.text), 10); assert_eq!(limits(b).text.split('\n').count(), 9);
+        let b = Built { text: "a\n".repeat(9), parts: vec![], dropped: vec![], close: false }; assert_eq!(crate::compose::rows(&b.text), 10); assert_eq!(limits(b).text.split('\n').count(), 9);
         let mut s = Settings::default(); s.normalize(); s.x.talk.pin_on = true; s.x.talk.pin = "pinned".into(); s.x.talk.pin_at = "bottom".into(); s.status.sets[0].messages = vec!["1\n2\n3\n4\n5\n6\n7".into()]; for f in &mut s.features { f.on = ["status", "blank", "blank2"].contains(&f.id.as_str()); } s.features.sort_by_key(|f| f.id.starts_with("blank"));
         let t = everything(&s, &Live::default(), Instant::now(), false).text; assert!(t.ends_with("pinned") && t.split('\n').count() <= LINES, "{t:?}");
         // A row that moves by does not count as empty because it starts at an empty part.
         s.x.style.long = "ticker".into(); s.x.talk.pin_on = false; s.status.sets[0].messages = vec!["a long one ".repeat(13)]; s.features.iter_mut().for_each(|f| f.on |= f.id == "app"); s.features.sort_by_key(|f| !f.id.starts_with("blank")); for k in 0..60 { let t = everything(&s, &Live::default(), Instant::now() + Duration::from_secs(k), false).text; assert!(!t.trim().is_empty(), "{k}"); }
     }
-    #[test] fn never_too_long() { let b = limits(Built { text: "x\n".repeat(200), parts: vec![], dropped: vec![] }); assert!(b.text.lines().count() <= LINES && len(&b.text) <= LIMIT); }
+    #[test] fn never_too_long() { let b = limits(Built { text: "x\n".repeat(200), parts: vec![], dropped: vec![], close: false }); assert!(b.text.lines().count() <= LINES && len(&b.text) <= LIMIT); }
 }

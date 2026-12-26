@@ -38,7 +38,8 @@ pub fn clip(s: &str, max: usize) -> String {
     for c in s.chars() { let w = c.len_utf16(); if n + w > max - 1 { break; } n += w; o.push(c); }
     format!("{}…", o.trim_end())
 }
-pub struct Built { pub text: String, pub parts: Vec<(String, String)>, pub dropped: Vec<String> }
+pub struct Built { pub text: String, pub parts: Vec<(String, String)>, pub dropped: Vec<String>, /// The frame around it has to do without its gaps.
+    pub close: bool }
 #[cfg(test)]
 mod tests {
     use super::*;

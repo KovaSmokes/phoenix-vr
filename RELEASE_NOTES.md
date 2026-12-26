@@ -1,10 +1,20 @@
-# Phoenix VR v1.9.6
-Brings back the song bar in full chatboxes. Everything from 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.9.7
+Full chatboxes keep more of their lines, and hold still. Everything from 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Changed
-- Song looks: in a very full chatbox the bar gets shorter and the gaps around it get smaller, so it still fits.
+- Chatbox: when everything does not fit, the wording gets shorter before a whole line is left out. Temperatures show only °F instead of both, the word for the sky goes, and then small PC stats like the fan.
+- Frames: the gaps in the top and bottom rows close when the chatbox is too full.
+- Song looks: when "Artist - Song" does not fit, the song name shows instead of the artist.
 
 ### Fixed
+- Chatbox: the weather, the clock and the PC stats disappeared and came back as your status message changed.
+- Song looks: the title was cut very short in a full chatbox with a frame.
+- Song looks: words in the top and bottom lines of your own layout could lose their spaces in a very full chatbox. This came with 1.9.6.
+
+### Changed in 1.9.6
+- Song looks: in a very full chatbox the bar gets shorter and the gaps around it get smaller, so it still fits.
+
+### Fixed in 1.9.6
 - Song looks: one long status message hid the time bar for all your other messages. This came with 1.9.5.
 
 ### Added in 1.9.5

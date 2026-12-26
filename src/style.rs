@@ -268,7 +268,7 @@ pub fn flows(s: &Settings) -> bool { let c = &s.x.style; c.long != "fit" || c.lo
 fn fits(t: &str, room: (usize, usize)) -> bool { len(t) <= room.0 && t.split('\n').count() <= room.1 }
 /// The decoration as picked, then without its sides, then none.
 fn layouts(s: &Settings) -> Vec<Layout> { let y = s.layout.clone(); if crate::opts::Opts(&s.opts).b("give") { vec![y.clone(), Layout { l: String::new(), r: String::new(), ..y }, Layout::default()] } else { vec![y, Layout::default()] } }
-fn whole(v: &Parts, s: &Settings, room: (usize, usize)) -> Option<Built> { layouts(s).iter().map(|y| render(v, y, &s.sep)).find(|r| fits(&r.1, room)).map(|r| Built { text: r.1, parts: r.0, dropped: vec![] }) }
+fn whole(v: &Parts, s: &Settings, room: (usize, usize)) -> Option<Built> { layouts(s).iter().map(|y| render(v, y, &s.sep)).find(|r| fits(&r.1, room)).map(|r| Built { text: r.1, parts: r.0, dropped: vec![], close: false }) }
 /// The sign a part begins with, and the rest of it.
 fn icon(t: &str) -> (&str, &str) { match t.split_once(' ') { Some((a, b)) if !a.is_empty() && !words(a) && !b.trim().is_empty() && !a.chars().any(|c| "▓░█▒".contains(c)) => (a, b.trim_start()), _ => ("", t) } }
 /// Where a moving text may begin: at words, at least `by` letters apart.
@@ -319,13 +319,13 @@ pub fn flow(v: Parts, s: &Settings, l: &Live, now: Instant, room: (usize, usize)
             // The lines are inside the layout already, so its sides are taken off and put back around each row.
             let n = each(&b.parts, |x| match x.strip_prefix(&s.layout.l).and_then(|y| y.strip_suffix(&s.layout.r)) { Some(y) if sides > 0.0 && c.long_line != "fit" => line(&vec![(String::new(), y.into())])[0].1.split('\n').map(|y| format!("{}{y}{}", s.layout.l, s.layout.r)).collect::<Vec<_>>().join("\n"), _ => line(&vec![(String::new(), if c.squeeze { squeezed(x) } else { x.into() })])[0].1.clone() });
             let all = |v: &Parts| v.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join("\n"); let t = all(&n);
-            if fits(&t, room) && b.text == all(&b.parts) { Built { text: t, parts: n, dropped: b.dropped } } else { b }
+            if fits(&t, room) && b.text == all(&b.parts) { Built { text: t, parts: n, dropped: b.dropped, close: b.close } } else { b }
         }
     }
 }
 /// A text that was cut at the end, with the parts that are still in it.
 fn bare(v: Parts, text: String, sep: &str) -> Built {
-    let mut o = Built { text, parts: vec![], dropped: vec![] }; let mut from = 0;
+    let mut o = Built { text, parts: vec![], dropped: vec![], close: false }; let mut from = 0;
     for (id, t) in v { let end = from + t.len(); if from >= o.text.len() { o.dropped.push(id); } else { let mut e = end.min(o.text.len()); while !o.text.is_char_boundary(e) { e += 1; } let mut a = from; while !o.text.is_char_boundary(a) { a -= 1; } o.parts.push((id, o.text[a..e].to_string())); } from = end + sep.len(); }
     o
 }
@@ -346,7 +346,7 @@ fn shorten(v: Parts, s: &Settings, room: (usize, usize)) -> Built {
     loop {
         if let Some(b) = whole(&v, s, room) { return Built { dropped, ..b }; }
         let longest = v.iter().flat_map(|x| x.1.split('\n')).map(len).max().unwrap_or(0);
-        for n in (6..longest).rev() { let t = each(&v, |l| clip(l, n)); let r = render(&t, &Layout::default(), &s.sep); if fits(&r.1, room) { return Built { text: r.1, parts: r.0, dropped }; } }
+        for n in (6..longest).rev() { let t = each(&v, |l| clip(l, n)); let r = render(&t, &Layout::default(), &s.sep); if fits(&r.1, room) { return Built { text: r.1, parts: r.0, dropped, close: false }; } }
         if v.len() < 2 { let t = cut(v.first().map(|x| x.1.as_str()).unwrap_or(""), room); return Built { dropped, ..bare(v, t, &s.sep) }; }
         dropped.insert(0, v.pop().unwrap().0);
     }
@@ -370,7 +370,7 @@ fn ticker(v: &Parts, s: &Settings, room: (usize, usize), i: usize) -> Built {
         let mut o: Parts = still.iter().map(|(id, t)| (id.clone(), { let t = t.replace('\n', " "); let mut n = len(&t); while width(&clip(&t, n)) > w && n > 6 { n -= 1; } clip(&t, n) })).collect();
         o.insert(place.min(o.len()), moved(w)); if let Some(b) = whole(&o, s, room) { return b; }
     }
-    let (id, t) = moved(ROW); let t = cut(&t, room); Built { text: t.clone(), parts: vec![(id, t)], dropped: still.into_iter().map(|x| x.0).collect() }
+    let (id, t) = moved(ROW); let t = cut(&t, room); Built { text: t.clone(), parts: vec![(id, t)], dropped: still.into_iter().map(|x| x.0).collect(), close: false }
 }
 /// A page at a time, broken between lines and only inside a line when it is longer than a page.
 fn pages(v: &Parts, s: &Settings, room: (usize, usize), i: usize) -> Built {
@@ -393,7 +393,7 @@ fn pages(v: &Parts, s: &Settings, room: (usize, usize), i: usize) -> Built {
     out.retain(|p| !p.is_empty()); let n = out.len().max(1); let k = i % n;
     let mut p = out.get(k).cloned().unwrap_or_default(); let dropped = v.iter().filter(|x| !p.iter().any(|y| y.0 == x.0)).map(|x| x.0.clone()).collect();
     if c.count && n > 1 { if let Some(l) = p.last_mut() { l.1 += &format!(" ({}/{n})", k + 1); } }
-    let r = render(&p, &y, &s.sep); if fits(&r.1, room) { Built { text: r.1, parts: r.0, dropped } } else { let t = render(&p, &Layout::default(), &s.sep).1; Built { dropped, ..bare(p, cut(&t, room), &s.sep) } }
+    let r = render(&p, &y, &s.sep); if fits(&r.1, room) { Built { text: r.1, parts: r.0, dropped, close: false } } else { let t = render(&p, &Layout::default(), &s.sep).1; Built { dropped, ..bare(p, cut(&t, room), &s.sep) } }
 }
 #[cfg(test)]
 mod tests {
@@ -427,7 +427,7 @@ mod tests {
     #[test] fn moves_one_step_at_a_time() {
         for e in ["rainbow", "sparkle", "stars", "neon", "wave", "bounce"] { let c = cfg(j!({"effect": e})); let t: Vec<String> = (0..12).map(|i| styled("night drive home", &c, "\n", i).0).collect(); assert!((1..12).all(|i| t[i] != t[i - 1]), "{e}: {t:?}"); assert!(t.iter().all(|x| len(x) <= 40)); }
         let s = set(j!({"effect": "stars", "speed": "fast"})); let t0 = Instant::now(); let mut last = String::new(); let mut n = 0;
-        for k in 0..160 { let b = dress(Built { text: "hey".into(), parts: vec![], dropped: vec![] }, &s, t0 + Duration::from_millis(k * 100)); if b.text != last { n += 1; last = b.text; } } assert!((10..=11).contains(&n), "{n}");
+        for k in 0..160 { let b = dress(Built { text: "hey".into(), parts: vec![], dropped: vec![], close: false }, &s, t0 + Duration::from_millis(k * 100)); if b.text != last { n += 1; last = b.text; } } assert!((10..=11).contains(&n), "{n}");
     }
     #[test] fn lines_up() {
         let t = st("Night Drive\nhey", j!({"align": "left"})); assert_eq!(t.lines().next(), Some("Night Drive")); let l = t.lines().nth(1).unwrap(); assert!(l.starts_with("hey\u{2003}") && l.ends_with(HOLD)); assert!((width(l.trim_end_matches(HOLD)) - width("Night Drive")).abs() < 0.3);
@@ -453,13 +453,13 @@ mod tests {
             let (r, _) = styled(t, &c, " | ", i); assert!(len(&r) <= LIMIT && r.split('\n').count() <= LINES, "{e} {a}: {r}");
         } } } } }
     }
-    #[test] fn untouched_by_default() { let s = Settings::default(); assert!(!flows(&s) && room(&s) == (0, 0)); let b = dress(Built { text: "a  b\n".into(), parts: vec![], dropped: vec!["x".into()] }, &s, Instant::now()); assert_eq!(b.text, "a  b\n"); assert_eq!(b.dropped, ["x"]); }
+    #[test] fn untouched_by_default() { let s = Settings::default(); assert!(!flows(&s) && room(&s) == (0, 0)); let b = dress(Built { text: "a  b\n".into(), parts: vec![], dropped: vec!["x".into()], close: false }, &s, Instant::now()); assert_eq!(b.text, "a  b\n"); assert_eq!(b.dropped, ["x"]); }
     #[test] fn examples_change_nothing() {
         let sh = Shared::new(Settings::default()); crate::x::command(&sh, &j!({"m": "style", "do": "preview", "id": "a", "text": "hey", "cfg": {"effect": "wide", "junk": 1}}));
         assert!(sh.settings.lock().unwrap().x.style == Cfg::default()); assert_eq!(sh.live.lock().unwrap().x.style.preview.as_ref().unwrap().1, "ｈｅｙ");
         crate::x::command(&sh, &j!({"m": "style", "cfg": {"effect": "wide"}})); assert_eq!(sh.settings.lock().unwrap().x.style.effect, "wide");
     }
-    #[test] fn parts_follow() { let b = dress(Built { text: "a\nb\nc".into(), parts: parts(&[("x", "a\nb"), ("y", "c")]), dropped: vec![] }, &set(j!({"effect": "wide", "divider": "all"})), Instant::now()); assert_eq!(b.parts, parts(&[("x", "ａ\nｂ"), ("y", "ｃ")])); }
+    #[test] fn parts_follow() { let b = dress(Built { text: "a\nb\nc".into(), parts: parts(&[("x", "a\nb"), ("y", "c")]), dropped: vec![], close: false }, &set(j!({"effect": "wide", "divider": "all"})), Instant::now()); assert_eq!(b.parts, parts(&[("x", "ａ\nｂ"), ("y", "ｃ")])); }
     /// Through the whole way a message goes, with real parts.
     #[test] fn whole_way() {
         let now = Instant::now(); let mut l = Live::default(); l.vrchat = true; l.app = "Blender".into(); l.hr.push(84, now, 1); l.stats.cpu_name = "i9 14900K".into(); l.stats.cpu = Some(7.0); l.stats.ram = Some(18.3); l.stats.ram_total = Some(32.0);
