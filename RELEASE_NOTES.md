@@ -1,7 +1,10 @@
-# Phoenix VR v1.9.1
-A new design with new pages, full body for people without trackers, and more ways to use a Puffco Peak Pro.
+# Phoenix VR v1.9.2
+A small update to the surprise from 1.1.2. Everything from 1.9.1 is listed here too.
 
-### Added
+### Changed
+- The surprise from 1.1.2 has some new names in it.
+
+### Added in 1.9.1
 - New Home page, a Simple mode with fewer choices, a search for every page and option, and short guides.
 - Chatbox: saved chatboxes that can switch by themselves, messages that send themselves, a pinned line, counters, games and typing dots.
 - Appearance: looks, frames, borders, big text, text effects, and choices for what happens when a message does not fit.
@@ -19,11 +22,11 @@ A new design with new pages, full body for people without trackers, and more way
 - My Puffco: pick one of your last three Peaks on the wrist panel.
 - My Puffco: pictures of the Peak Pro colors, built into the app.
 
-### Changed
+### Changed in 1.9.1
 - Bluetooth lists show everything nearby and can be scrolled. Peaks and heart rate devices come first.
 - The search for a new Peak stays open for 5 minutes when something was found.
 
-### Fixed
+### Fixed in 1.9.1
 - Devices in the Bluetooth lists kept changing places while you tried to pick one, for heart rate and for a Peak.
 - There was no way to connect a second Peak after the first one.
 - Connect could join a different Peak when that was the only one nearby.

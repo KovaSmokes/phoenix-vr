@@ -14,7 +14,7 @@ mod imp {
     use windows::Win32::UI::WindowsAndMessaging::*;
     pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
     pub fn stamp() -> String { let t = unsafe { GetLocalTime() }; format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond) }
-    pub fn clock() -> (u16, u16) { let t = unsafe { GetLocalTime() }; (t.wHour, t.wMinute) }
+    pub fn clock() -> (u16, u16) { if cfg!(test) { return (0, 12); } let t = unsafe { GetLocalTime() }; (t.wHour, t.wMinute) }
     pub fn zone() -> String {
         let mut z = TIME_ZONE_INFORMATION::default();
         let r = unsafe { GetTimeZoneInformation(&mut z) };
