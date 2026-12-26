@@ -66,9 +66,8 @@ pub fn line(id: &str, c: &Ctx) -> Option<String> { match id { "date" | "countdow
 /// Order: parts, pinned line, look, frame, text style, then the limits.
 pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
     let free = room(s, l, now);
-    let b = if crate::style::flows(s) { let v = crate::lines::whole(s, l, now, vr); crate::style::flow(v, s, l, now, (LIMIT - free.0, LINES - free.1)) } else { crate::lines::everything_in(s, l, now, vr, free) };
-    let b = crate::talk::pin(b, s, l, now);
-    let b = crate::looks::wear(b, &Ctx { s, l, now, vr, short: false, song: 0, tight: 0 });
+    let pin = |b| crate::talk::pin(b, s, l, now);
+    let b = if crate::style::flows(s) { let v = crate::lines::whole(s, l, now, vr); let b = crate::style::flow(v, s, l, now, (LIMIT - free.0, LINES - free.1)); crate::looks::wear(pin(b), &Ctx { s, l, now, vr, short: false, song: 0, tight: 0 }) } else { crate::looks::whole(s, l, now, vr, free, pin) };
     dress(b, s, now)
 }
 /// The frame and the text style, for anything that is shown.

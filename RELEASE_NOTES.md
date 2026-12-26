@@ -1,8 +1,23 @@
-# Phoenix VR v1.9.4
-A small update to the surprise from 1.1.2. Everything from 1.9.1 is listed here too.
+# Phoenix VR v1.9.5
+Smoother full body movement, and song looks that hold still. Everything from 1.9.1 is listed here too.
+
+### Added
+- Full body (beta): a pose for being on your hands and knees.
 
 ### Changed
-- The surprise from 1.1.2 has more new names in it.
+- Full body (beta): your feet can correct a step in mid-air, small steps stay low, and feet roll from heel to toe.
+- Full body (beta): knees open a little in a squat, and legs are further apart when you sit.
+- Full body (beta): changing from one pose to another is slower and smoother.
+- Song looks: a very full chatbox shortens other parts a little while a song plays, so the title and the bar have room.
+
+### Fixed
+- Full body (beta): feet closed into a point or crossed when you shifted your weight or walked sideways.
+- Full body (beta): swaying in place made your feet take steps.
+- Full body (beta): hips and legs floated above the floor when you leaned on an arm while lying down.
+- Full body (beta): looking down while sitting low could count as lying on your stomach.
+- Full body (beta): sitting on the floor put your hips and knees too low, and the sitting pose could flicker between two kinds.
+- Song looks: the title was cut and the time bar came and went each time your status message changed.
+- Media player: the song could go missing while a paused player, like a video in another tab, was still open.
 
 ### Added in 1.9.1
 - New Home page, a Simple mode with fewer choices, a search for every page and option, and short guides.

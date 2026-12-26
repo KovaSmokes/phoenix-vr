@@ -55,13 +55,14 @@ fn read(s: &Session) -> windows::core::Result<Media> {
     let repeat = match info.AutoRepeatMode().and_then(|v| v.Value()) { Ok(MediaPlaybackAutoRepeatMode::Track) => 1, Ok(MediaPlaybackAutoRepeatMode::List) => 2, _ => 0 };
     Ok(Media { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), album: p.AlbumTitle().map(|a| a.to_string()).unwrap_or_default(), shuffle, repeat, playing, pos, dur, at: Some(Instant::now()), from: crate::tunes::source(&name(s)), can: info.Controls().and_then(|c| c.IsShuffleEnabled()).unwrap_or(false), ..Default::default() })
 }
-/// The player to follow: Windows' own choice, unless a kind of player was picked and one is playing.
+/// The player to follow: Windows' own choice while it plays, then any that plays, unless a kind of player was picked and one is playing.
 fn pick(sh: &Shared, m: &GlobalSystemMediaTransportControlsSessionManager, apart: bool) -> Option<Session> {
     let who = { let s = sh.settings.lock().unwrap(); crate::opts::Opts(&s.opts).s("m_who").to_string() };
     let names: &[&str] = match who.as_str() { "Spotify first" => &["spotify"], "Browser first" => &["chrome", "msedge", "firefox", "opera", "brave", "vivaldi"], _ => &[] };
     let ok = |s: &Session| !apart || !name(s).contains("spotify");
     if !names.is_empty() { if let Some(s) = all(m).into_iter().find(|s| ok(s) && names.iter().any(|n| name(s).contains(n)) && playing(s)) { return Some(s); } }
-    if let Some(s) = m.GetCurrentSession().ok().filter(|s| ok(s)) { return Some(s); }
+    // Windows can keep pointing at a paused player, like a video in another tab, while music plays somewhere else.
+    let own = m.GetCurrentSession().ok().filter(|s| ok(s)); if own.as_ref().is_some_and(playing) { return own; }
     let l: Vec<Session> = all(m).into_iter().filter(|s| ok(s)).collect();
-    l.iter().find(|s| playing(s)).or(l.first()).cloned()
+    l.iter().find(|s| playing(s)).cloned().or(own).or(l.first().cloned())
 }

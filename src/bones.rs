@@ -50,7 +50,7 @@ impl Kind {
     pub fn lies(self) -> bool { matches!(self, Back | Left | Right | Front) }
 }
 #[derive(Clone, Copy, Default)]
-struct Foot { at: V, yaw: f64, from: V, from_yaw: f64, to: V, to_yaw: f64, t: f64, moving: bool }
+struct Foot { at: V, yaw: f64, from: V, from_yaw: f64, to: V, to_yaw: f64, t: f64, moving: bool, long: f64, far: f64, gap: f64 }
 #[derive(Clone, Copy)]
 struct Act { id: usize, t: f64, side: usize }
 pub const MOVES: [&str; 6] = ["kick", "high", "spin", "stomp", "ankles", "kneel"];
@@ -58,9 +58,9 @@ const LONG: [f64; 6] = [0.7, 0.9, 0.8, 0.55, 3.0, 3.0];
 pub struct Body {
     pub at: [V; N], pub rot: [Q; N], pub kind: Kind, pub ready: bool, /// Steps taken in the room, and meters walked there.
     pub steps: u32, pub far: f64, pub locked: Option<V>, pub walking: bool, pub crouch: bool,
-    pub yaw: f64, feet: [Foot; 2], want: (Kind, f64), off: [V; N], off_t: f64, last: V, drift: V, phase: f64, gait: f64, time: f64, sway: f64, tap: f64, low: f64, beat: f64, was_low: bool, side: f64, dip: f64, fly: f64, flew: bool, act: Option<Act>, grab: [Option<(V, V)>; 2], held: [i32; 2], hold: [f64; 2], lock_ready: [bool; 2], still: f64, floor: V,
+    pub yaw: f64, feet: [Foot; 2], want: (Kind, f64), off: [V; N], off_t: f64, last: V, drift: V, phase: f64, gait: f64, time: f64, sway: f64, tap: f64, low: f64, beat: f64, was_low: bool, side: f64, dip: f64, fly: f64, flew: bool, act: Option<Act>, grab: [Option<(V, V)>; 2], held: [i32; 2], hold: [f64; 2], lock_ready: [bool; 2], still: f64, floor: V, rest: f64, fours: f64,
 }
-impl Default for Body { fn default() -> Self { Body { at: [[0.0; 3]; N], rot: [[1.0, 0.0, 0.0, 0.0]; N], kind: Stand, ready: false, steps: 0, far: 0.0, locked: None, walking: false, crouch: false, yaw: 0.0, feet: Default::default(), want: (Stand, 0.0), off: [[0.0; 3]; N], off_t: 1.0, last: [0.0; 3], drift: [0.0; 3], phase: 0.0, gait: 0.0, time: 0.0, sway: 0.0, tap: 0.0, low: 0.0, beat: 0.0, was_low: false, side: 1.0, dip: 0.0, fly: 0.0, flew: false, act: None, grab: [None; 2], held: [0; 2], hold: [0.0; 2], lock_ready: [true; 2], still: 0.0, floor: [0.0; 3] } } }
+impl Default for Body { fn default() -> Self { Body { at: [[0.0; 3]; N], rot: [[1.0, 0.0, 0.0, 0.0]; N], kind: Stand, ready: false, steps: 0, far: 0.0, locked: None, walking: false, crouch: false, yaw: 0.0, feet: Default::default(), want: (Stand, 0.0), off: [[0.0; 3]; N], off_t: 1.0, last: [0.0; 3], drift: [0.0; 3], phase: 0.0, gait: 0.0, time: 0.0, sway: 0.0, tap: 0.0, low: 0.0, beat: 0.0, was_low: false, side: 1.0, dip: 0.0, fly: 0.0, flew: false, act: None, grab: [None; 2], held: [0; 2], hold: [0.0; 2], lock_ready: [true; 2], still: 0.0, floor: [0.0; 3], rest: 0.0, fours: 0.0 } } }
 /// Which way the head faces along the floor, also when looking straight up or down.
 fn facing(q: Q) -> f64 { let (f, u) = (turn(q, [0.0, 0.0, 1.0]), turn(q, UP)); let v = at(f, u, -f[1]); v[0].atan2(v[2]).to_degrees() }
 /// One way of walking: step length, lift, width, toes out, bounce, hip swing, pace.
@@ -73,15 +73,18 @@ impl Body {
     pub fn plant(&mut self) { self.ready = false; self.locked = None; }
     pub fn lock(&mut self) { self.locked = if self.locked.is_some() { None } else { Some(self.last) }; }
     /// What somebody is doing when nobody has said it. Low and still for a moment is sitting.
-    fn guess(&self, h: f64, n: V, q: Q, c: &Cfg) -> Kind {
+    fn guess(&self, h: f64, n: V, q: Q, c: &Cfg, crawl: bool) -> Kind {
+        if crawl { return Kneel; }
         let r = n[1] / (0.936 * h - 0.05); let (f, u, s) = (turn(q, [0.0, 0.0, 1.0]), turn(q, UP), turn(q, [1.0, 0.0, 0.0]));
-        if r < 0.5 && u[1] < 0.5 { return if s[1] > 0.55 { Left } else if s[1] < -0.55 { Right } else if f[1] < -0.5 { Front } else { Back }; }
+        if r < 0.5 && u[1] < 0.5 { return if s[1] > 0.55 { Left } else if s[1] < -0.55 { Right } else if f[1] < -0.5 { if r > 0.4 && self.kind != Front { return if self.kind == Stand && self.still < 0.9 { Stand } else if matches!(self.kind, Chair | Kneel | Lounge) { self.kind } else { Cross }; } Front } else { Back }; }
         if !c.spine { return Stand; }
         let calm = self.still > 0.9; let sat = matches!(self.kind, Chair | Cross | Kneel | Lounge);
         let hi = if sat { 0.88 } else { 0.84 };
         if r > hi || !(calm || sat) { return Stand; }
         if u[1] < 0.8 && f[1] > 0.45 && r < 0.75 { return Lounge; }
-        if r > 0.66 { Chair } else if r > 0.585 { Kneel } else { Cross }
+        // What somebody already does counts a little more, so the edge between two poses doesn't flicker.
+        let edge = |x: f64, above: bool| if above { x - 0.025 } else if sat { x + 0.025 } else { x };
+        if r > edge(0.66, self.kind == Chair) { Chair } else if r > edge(0.585, matches!(self.kind, Chair | Kneel)) { Kneel } else { Cross }
     }
     pub fn step(&mut self, i: &In, c: &Cfg, pick: Kind) {
         let Some((head, q)) = i.head else { return }; let dt = i.dt.clamp(0.001, 0.1); let h = c.height.clamp(100.0, 230.0) / 100.0; self.time += dt; let adv = c.adv;
@@ -89,18 +92,22 @@ impl Body {
         if !self.ready { self.yaw = look; self.last = n; self.drift = [0.0; 3]; self.low = n[1]; }
         let go = mul(sub(n, self.last), 1.0 / dt); self.last = n; if size(go) < 8.0 { self.drift = mix(self.drift, go, ease(dt, 7.0)); }
         let pace = size(flat(self.drift)); if size(self.drift) < 0.16 { self.still += dt; } else if size(self.drift) > 0.35 { self.still = 0.0; }
+        // Really standing still, not only swaying slowly.
+        if pace < 0.07 { self.rest += dt; } else if pace > 0.12 { self.rest = 0.0; }
         // The stick moves the avatar, not the room.
         let v = flat(i.vel); let ride = size(v); let steer = c.stick && ride > 0.3; self.walking = pace > 0.35 || ride > 0.3;
         // Which way the body faces: it follows the head once that has turned far enough, and leans toward where the hands are.
         let mut aim = look; if let [Some(l), Some(r)] = i.hands { let d = flat(sub(r.0, l.0)); if size(d) > 0.3 && !self.kind.lies() { let y = (-d[2]).atan2(d[0]).to_degrees(); let x = wrap(y - look); if x.abs() < 80.0 { aim = look + x * 0.35; } } }
         let gap = wrap(aim - self.yaw); let free = if self.walking || steer { 4.0 } else { 28.0 }; if gap.abs() > free { self.yaw = wrap(self.yaw + (gap - free * gap.signum()) * ease(dt, 7.0)); } else if self.still < 1.5 { self.yaw = wrap(self.yaw + gap * ease(dt, 0.8)); }
         // What pose. A new one has to last a moment, except getting up.
-        let mut kind = pick; if pick == Stand { let g = self.guess(h, n, q, c); if g != self.want.0 { self.want = (g, 0.0); } self.want.1 += dt; let wait = if g == Stand { 0.12 } else if g.lies() { 0.4 } else { 0.5 }; kind = if self.want.1 >= wait { g } else if matches!(self.kind, Own(_)) { Stand } else { self.kind }; }
+        let crawl = c.spine && pick == Stand && match i.hands { [Some(l), Some(r)] => { let low = l.0[1].max(r.0[1]) / h; let tall = n[1] / h; if self.fours > 0.5 { low < 0.2 && (0.24..0.66).contains(&tall) } else { low < 0.14 && (0.27..0.6).contains(&tall) && turn(q, UP)[1] < 0.87 } } _ => false };
+        self.fours += (crawl as u8 as f64 - self.fours) * ease(dt, 7.0);
+        let mut kind = pick; if pick == Stand { let g = self.guess(h, n, q, c, crawl); if g != self.want.0 { self.want = (g, 0.0); } self.want.1 += dt; let wait = if g == Stand { 0.12 } else if crawl { 0.2 } else if g.lies() { 0.4 } else { 0.5 }; kind = if self.want.1 >= wait { g } else if matches!(self.kind, Own(_)) { Stand } else { self.kind }; }
         if steer && !matches!(kind, Own(_)) { kind = Stand; }
         if let Some(a) = self.act { if a.id == 5 && kind == Stand { kind = Kneel; } }
         let changed = kind != self.kind; self.kind = kind; let own = match kind { Own(x) => c.own.get(x), _ => None };
         let base = own.map(|o| Kind::ALL.iter().find(|k| k.0 == o.base).map(|k| k.1).unwrap_or(Stand)).unwrap_or(kind);
-        let mut p = if base == Stand { self.on_feet(dt, h, n, q, c, i, own, steer, ride, v) } else { self.gait = 0.0; self.walking = steer; seated(base, h, n, q, self.yaw, c, own) };
+        let mut p = if base == Stand { self.on_feet(dt, h, n, q, c, i, own, steer, ride, v) } else { self.gait = 0.0; self.walking = steer; seated(base, h, n, q, self.yaw, c, own, self.fours, i.hands.iter().flatten().map(|x| x.0[1]).reduce(f64::min)) };
         if base != Stand { for k in 0..2 { self.feet[k] = Foot { at: flat(p.feet[k]), yaw: self.yaw, ..Default::default() }; } }
         let side = cross(p.up, p.front); self.extras(dt, h, c, i, base, &mut p, side);
         // Moving the body from where it was worked out to be.
@@ -113,7 +120,7 @@ impl Body {
         let up = unit(sub(n, a[CHEST]), p.up); let twist = if adv && c.hips { c.twist / 50.0 * c.hips_k / 100.0 + 1.0 - c.hips_k / 100.0 } else { 1.0 }; let cf = if base == Stand { dir(self.yaw + wrap(look - self.yaw).clamp(-60.0, 60.0) * 0.35 * twist) } else { p.front }; r[CHEST] = stand(up, cf);
         for k in 0..2 {
             let sg = [-1.0, 1.0][k]; let j = at(p.hip, side, sg * 0.05 * h); let mut foot = p.feet[k]; let d = sub(foot, j); let most = thigh + shin - 0.01; if size(d) > most { foot = at(j, unit(d, [0.0, -1.0, 0.0]), most); }
-            let knee = bend(j, foot, thigh, shin, p.pole[k]); a[FOOT + k] = foot; a[KNEE + k] = knee; r[KNEE + k] = stand(sub(j, knee), p.pole[k]); r[FOOT + k] = stand(p.sole[k], p.toes[k]);
+            let mut knee = bend(j, foot, thigh, shin, p.pole[k]); knee[1] = knee[1].max(if base == Cross { 0.085 } else { 0.04 } * h); a[FOOT + k] = foot; a[KNEE + k] = knee; r[KNEE + k] = stand(sub(j, knee), p.pole[k]); r[FOOT + k] = stand(p.sole[k], p.toes[k]);
             if let Some((w, wq)) = i.hands[k] { let sh = add(at(mix(p.hip, n, 0.86), side, sg * 0.1 * h), [0.0; 3]); let e = bend(sh, w, 0.172 * h, 0.157 * h, add(add(mul(p.up, -1.0), mul(side, sg * 0.5)), mul(p.front, -0.45))); a[ELBOW + k] = e; r[ELBOW + k] = stand(sub(sh, e), cross(sub(w, e), side)); a[HAND + k] = w; r[HAND + k] = wq; }
         }
         for k in [HIP, FOOT, FOOT + 1] { a[k][1] = a[k][1].max(0.02); }
@@ -123,7 +130,7 @@ impl Body {
         // A new pose flows in instead of jumping.
         if !self.ready { self.at = a; self.rot = r; self.off_t = 1.0; self.ready = true; return; }
         if changed { for k in 0..N { self.off[k] = sub(self.at[k], a[k]); } self.off_t = 0.0; }
-        self.off_t = (self.off_t + dt / 0.45).min(1.0); let left = 1.0 - soft(self.off_t); let (kp, kr) = (ease(dt, 34.0), ease(dt, 20.0));
+        self.off_t = (self.off_t + dt / if base == Stand { 0.5 } else { 0.65 }).min(1.0); let left = 1.0 - soft(self.off_t); let (kp, kr) = (ease(dt, 34.0), ease(dt, 20.0));
         for k in 0..N { let to = if (CHEST..=KNEE + 1).contains(&k) { at(a[k], self.off[k], left) } else { a[k] }; self.at[k] = if size(sub(to, self.at[k])) > 1.5 { to } else { mix(self.at[k], to, kp) }; self.rot[k] = blend(self.rot[k], r[k], kr); }
     }
     /// Standing, crouching, walking.
@@ -140,18 +147,30 @@ impl Body {
         let mut hip = [n[0] - to[0] * back, y, n[2] - to[2] * back]; if self.ready && !steer { let w = 0.2 * dial(c.lean); if size(lean) < 0.5 { hip = at(hip, lean, -w.min(0.6)); } }
         hip = add(hip, add(mul(UP, own_k(|o| o.up)), mul(f, own_k(|o| o.fwd))));
         // Feet stay where they are until the body has gone too far from them.
-        let width = 0.056 * h * dial(c.stance) + own_k(|o| o.apart) / 2.0; let out = 8.0 * dial(c.angle); let ground = mix(flat(hip), flat(n), 0.5); let ideal = |k: usize, lead: f64| at(at(ground, s, [-1.0, 1.0][k] * width * (1.0 + 0.5 * (drop / h).max(0.0))), flat(self.drift), lead);
+        let width = 0.06 * h * dial(c.stance) + own_k(|o| o.apart) / 2.0; let out = 8.0 * dial(c.angle); let ground = mix(flat(hip), flat(n), 0.5); let ideal = |k: usize, lead: f64| at(at(ground, s, [-1.0, 1.0][k] * width * (1.0 + 0.5 * (drop / h).max(0.0))), flat(self.drift), lead);
         if !self.ready { for k in 0..2 { self.feet[k] = Foot { at: ideal(k, 0.0), yaw: self.yaw + [-1.0, 1.0][k] * out, ..Default::default() }; } }
-        let quick = (size(flat(self.drift)) * 0.35).min(0.5); let long = 0.30 / (c.speed / 100.0).max(0.3) * (1.0 - quick);
-        for k in 0..2 { if self.feet[k].moving { let g = &mut self.feet[k]; g.t += dt / long; let t = soft(g.t); g.at = mix(g.from, g.to, t); g.yaw = g.from_yaw + wrap(g.to_yaw - g.from_yaw) * t; if g.t >= 1.0 { g.moving = false; g.at = g.to; } } }
+        // A foot never comes closer to the other one than this, sideways, so the legs can't close or cross while stepping.
+        let least = (1.5 * width).max(0.05 * h); let sg = [-1.0, 1.0]; let across = |k: usize, x: V, other: V| dot(sub(x, other), s) * sg[k]; let clear = |k: usize, x: V, other: V, min: f64| at(x, s, sg[k] * (min - across(k, x, other)).max(0.0));
+        // Where a foot should land: under where the body will be by then. Hardly ahead of it sideways, or it ends up on the other foot.
+        let speed = size(flat(self.drift)).min(1.6); let stride = c.length / 100.0; let land = |k: usize, left: f64, other: V| { let d = flat(self.drift); let x = dot(d, s); let l = left + 0.12 * stride; let side = (x * l).clamp(-0.07 * h, 0.07 * h); clear(k, at(at(ideal(k, 0.0), at(d, s, -x), l), s, side), other, least) };
+        for k in 0..2 { if self.feet[k].moving { let other = self.feet[1 - k].at; let mut g = self.feet[k]; g.t += dt / g.long; let left = (1.0 - g.t).max(0.0) * g.long;
+            // The body may slow down or turn while the foot is in the air.
+            if g.t < 0.7 { g.to = mix(g.to, land(k, left, other), ease(dt, 10.0)); g.to_yaw = g.to_yaw + wrap(self.yaw + sg[k] * out - g.to_yaw) * ease(dt, 10.0); }
+            let t = soft(g.t); g.at = clear(k, mix(g.from, g.to, t), other, g.gap + (least - g.gap).max(0.0) * t); g.yaw = g.from_yaw + wrap(g.to_yaw - g.from_yaw) * t; if g.t >= 1.0 { g.moving = false; } self.feet[k] = g; } }
         if !self.feet[0].moving && !self.feet[1].moving && !steer {
-            let need = |k: usize| { let g = &self.feet[k]; size(sub(ideal(k, 0.0), g.at)) / ((0.15 + 0.2 * size(flat(self.drift)).min(1.4)) * c.length.max(30.0) / 100.0).max(0.06) + wrap(self.yaw + [-1.0, 1.0][k] * out - g.yaw).abs() / 38.0 };
-            let k = if need(0) > need(1) { 0 } else { 1 }; let much = need(k); if much > 1.0 || self.still > 1.2 && much > 0.45 { let g = self.feet[k]; let to = ideal(k, 0.46 * c.length / 100.0); let d = size(sub(to, g.at)); if d > 1.2 { for j in 0..2 { self.feet[j].at = ideal(j, 0.0); self.feet[j].moving = false; } } else { self.feet[k] = Foot { at: g.at, yaw: g.yaw, from: g.at, from_yaw: g.yaw, to, to_yaw: self.yaw + [-1.0, 1.0][k] * out, t: 0.0, moving: true }; if d > 0.17 && size(flat(self.drift)) > 0.25 { self.steps += 1; self.far += size(sub(ground, self.floor)).min(1.0); self.floor = ground; } } }
+            let gap = across(1, self.feet[1].at, self.feet[0].at); let side = dot(self.drift, s);
+            let need = |k: usize| { let g = &self.feet[k]; let d = sub(ideal(k, 0.0), g.at);
+                // Moving sideways, the leading foot goes first, and the other one only follows once there is room.
+                let turn_ = if side.abs() < 0.12 { 0.0 } else if side * sg[k] > 0.0 { 0.15 } else if gap < 2.4 * width { -0.5 } else { 0.0 };
+                size(d) / ((0.19 - 0.05 * speed.min(1.0) + 0.12 * speed.min(1.4)) * c.length.max(30.0) / 100.0).max(0.06) + wrap(self.yaw + sg[k] * out - g.yaw).abs() / 38.0 + if gap < 0.7 * least { 1.0 } else { 0.0 } + turn_ };
+            let k = if need(0) > need(1) { 0 } else { 1 }; let much = need(k); if much > 1.0 || self.rest > 0.8 && much > 0.4 { let g = self.feet[k]; let other = self.feet[1 - k].at; let guess = land(k, 0.3, other); let d = size(sub(guess, g.at)); if d > 1.2 { for j in 0..2 { self.feet[j].at = ideal(j, 0.0); self.feet[j].moving = false; } } else {
+                // A long step takes longer than a small one.
+                let long = (0.26 + 0.14 * d.min(0.8)) * (1.0 - 0.18 * speed) / (c.speed / 100.0).max(0.3); self.feet[k] = Foot { at: g.at, yaw: g.yaw, from: g.at, from_yaw: g.yaw, to: land(k, long, other), to_yaw: self.yaw + sg[k] * out, t: 0.0, moving: true, long, far: d, gap: across(k, g.at, other).min(least) }; if d > 0.17 && speed > 0.25 { self.steps += 1; self.far += size(sub(ground, self.floor)).min(1.0); self.floor = ground; } } }
         }
         if size(sub(ground, self.floor)) > 2.0 { self.floor = ground; }
         // Sole height: the ankle sits a little above the floor.
-        let sole = 0.045 * h; let up = 0.075 * c.lift / 100.0; let mut feet = [[0.0; 3]; 2]; let mut toes = [f; 2]; let mut soles = [UP; 2]; let mut pole = [f; 2]; let apart = if c.adv && c.hips { c.knees / 100.0 * k * (drop / (0.3 * h)).clamp(0.0, 1.0) * 1.2 } else { 0.0 } + own_k(|o| o.knees) * 2.0;
-        for k in 0..2 { let sg = [-1.0, 1.0][k]; let g = &self.feet[k]; let l = if g.moving { (g.t.clamp(0.0, 1.0) * std::f64::consts::PI).sin() } else { 0.0 }; feet[k] = add(at(g.at, UP, sole + l * up), mul(f, own_k(|o| o.feet))); let tip = l * 0.35; let d = dir(g.yaw); toes[k] = at(d, UP, -tip); soles[k] = at(UP, d, tip); pole[k] = unit(add(d, mul(s, sg * apart)), f); }
+        let sole = 0.045 * h; let up = 0.075 * c.lift / 100.0; let mut feet = [[0.0; 3]; 2]; let mut toes = [f; 2]; let mut soles = [UP; 2]; let mut pole = [f; 2]; let apart = if c.adv && c.hips { c.knees / 100.0 * k * (drop / (0.3 * h)).clamp(0.0, 1.0) * 1.2 } else { 0.0 } + 0.35 * (drop / (0.3 * h)).clamp(0.0, 1.0) + own_k(|o| o.knees) * 2.0;
+        for k in 0..2 { let sg = [-1.0, 1.0][k]; let g = &self.feet[k]; let l = if g.moving { (g.t.clamp(0.0, 1.0) * std::f64::consts::PI).sin() } else { 0.0 }; feet[k] = add(at(g.at, UP, sole + l * up), mul(f, own_k(|o| o.feet))); let big = (0.3 + g.far / 0.4).min(1.0); let l = l * big; let roll = (g.t.clamp(0.0, 1.0) * std::f64::consts::PI).cos(); let tip = l * if roll > 0.0 { 0.45 } else { 0.25 } * roll; let d = dir(g.yaw); toes[k] = at(d, UP, -tip); soles[k] = at(UP, d, tip); pole[k] = unit(add(d, mul(s, sg * apart)), f); }
         // Walking with the stick happens on the spot, because the world moves instead.
         self.gait += ((steer && !i.air) as u8 as f64 - self.gait) * ease(dt, 8.0);
         if self.gait > 0.01 {
@@ -160,7 +179,7 @@ impl Body {
             let d = unit(add(mul(s, v[0]), mul(f, v[2])), f); let bob = (self.phase * 4.0 * std::f64::consts::PI).cos() * w[4] * if run { 1.6 } else { 1.0 };
             hip = at(at(hip, UP, bob * self.gait), s, (self.phase * 2.0 * std::f64::consts::PI).sin() * w[5] * self.gait);
             for k in 0..2 { let t = (self.phase + k as f64 * 0.5) % 1.0; let (x, l) = if t < 0.5 { (1.0 - 4.0 * t, 0.0) } else { let u = (t - 0.5) * 2.0; (-1.0 + 2.0 * soft(u), (u * std::f64::consts::PI).sin()) };
-                let g = at(at(ground, s, [-1.0, 1.0][k] * width * w[2]), d, x * reach); let high = l * (0.085 * w[1] * c.lift / 100.0 + if run { 0.14 } else { 0.0 }); let yaw = dir(self.yaw + [-1.0, 1.0][k] * (out + w[3])); let tip = if t >= 0.5 { (0.9 - (t - 0.5) * 2.6) * 0.8 } else { (0.5 - x.abs()).min(0.0) * x.signum() * 0.3 };
+                let g = at(at(ground, s, [-1.0, 1.0][k] * width * w[2]), d, x * reach); let high = l * (0.085 * w[1] * c.lift / 100.0 + if run { 0.14 } else { 0.0 }); let yaw = dir(self.yaw + [-1.0, 1.0][k] * (out + w[3])); let tip = if t >= 0.5 { 0.42 - 0.57 * soft((t - 0.5) * 2.0) } else { 0.42 * soft((t - 0.34) / 0.16) - 0.15 * (1.0 - soft(t / 0.1)) };
                 feet[k] = mix(feet[k], at(g, UP, sole + high), self.gait); toes[k] = mix(toes[k], at(yaw, UP, -tip), self.gait); soles[k] = mix(soles[k], at(UP, yaw, tip), self.gait); }
             if !steer { for k in 0..2 { if !self.feet[k].moving { self.feet[k].at = mix(self.feet[k].at, ideal(k, 0.0), 0.3); } } }
         } else { self.phase = 0.0; }
@@ -200,25 +219,30 @@ impl Body {
     fn gestures(&mut self, dt: f64, i: &In, c: &Cfg) { for k in 0..2 { let on = c.adv && c.lock_g[k] > 0 && i.gest[k] == c.lock_g[k]; if !on { self.hold[k] = 0.0; self.lock_ready[k] = true; continue; } self.hold[k] += dt; if self.hold[k] > 0.7 && self.lock_ready[k] { self.lock_ready[k] = false; self.lock(); } } }
 }
 /// Sitting, kneeling and lying. The hips hang from the neck, the legs follow.
-fn seated(kind: Kind, h: f64, n: V, q: Q, yaw: f64, c: &Cfg, own: Option<&Own>) -> Plan {
+fn seated(kind: Kind, h: f64, n: V, q: Q, yaw: f64, c: &Cfg, own: Option<&Own>, fours: f64, low: Option<f64>) -> Plan {
     let (f, s) = (dir(yaw), dir(yaw + 90.0)); let spine = 0.368 * h; let floor = 0.045 * h; let sg = [-1.0, 1.0]; let o = own.cloned().unwrap_or_default(); let (ou, of, oe, oa, ok) = (o.up / 100.0, o.fwd / 100.0, o.feet / 100.0, o.apart / 200.0, o.knees / 50.0);
     let mut p = if kind.lies() {
         // The top of the head points away from the feet, unless somebody picked this while sitting up.
         let u = turn(q, UP); let a = if size(flat(u)) > 0.5 { mul(unit(flat(u), f), -1.0) } else { f }; let up = mul(a, -1.0);
-        let front = match kind { Back => UP, Front => mul(UP, -1.0), Left => cross(UP, up), _ => cross(mul(UP, -1.0), up) }; let right = cross(up, front); let mut hip = at(n, a, spine); hip[1] = (n[1] - 0.03).max(0.09 * h);
-        let bent = kind == Back && c.bed == "bent"; let feet = |k: usize| { let j = at(hip, right, sg[k] * (0.055 * h + oa)); let mut x = match kind { Back if bent => add(at(j, a, 0.27 * h), [0.0; 3]), Back | Front => at(j, a, 0.475 * h), _ => at(at(j, a, 0.40 * h), front, -0.03 * h - 0.05 * h * k as f64) }; if matches!(kind, Back | Front) { x[1] = hip[1] - 0.05 * h; } x };
+        let mut hip; let flat_ = (n[1] - 0.03).max(0.09 * h);
+        // Propped up on an arm, only the back slopes up: the hips and legs stay on the floor or the bed. How far shows in the head and in the lower hand.
+        let sit = soft((u[1] - 0.08) / 0.4) * 0.9; let arm = low.map(|y| ((n[1] - y - 0.12) / spine).clamp(0.0, 0.9) * soft((u[1] + 0.25) / 0.3)).unwrap_or(0.0); let slope = sit.max(arm); hip = at(n, a, spine * (1.0 - slope * slope).sqrt()); hip[1] = (n[1] - 0.03 - spine * slope).clamp(0.09 * h, flat_); let up = unit(sub(n, hip), up); let front = |x: V| unit(sub(x, mul(up, dot(x, up))), x);
+        let front = match kind { Back => front(UP), Front => front(mul(UP, -1.0)), Left => unit(cross(UP, up), f), _ => unit(cross(mul(UP, -1.0), up), f) }; let right = cross(up, front); let bent = kind == Back && c.bed == "bent"; let feet = |k: usize| { let j = at(hip, right, sg[k] * (0.055 * h + oa)); let mut x = match kind { Back if bent => add(at(j, a, 0.27 * h), [0.0; 3]), Back | Front => at(j, a, 0.475 * h), _ => at(at(j, a, 0.40 * h), front, -0.03 * h - 0.05 * h * k as f64) }; if matches!(kind, Back | Front) { x[1] = hip[1] - 0.05 * h; } x };
         let toes = match kind { Back if bent => a, Back => at(UP, a, 0.5), Front => at(a, UP, -0.4), _ => at(front, a, 0.6) }; let sole = match kind { Back if bent => UP, Back => at(up, UP, 0.5), Front => at(UP, up, 0.4), _ => at(up, front, 0.6) };
         Plan { hip, up, front, feet: [feet(0), feet(1)], pole: [add(front, mul(right, -0.12 - ok)), add(front, mul(right, 0.12 + ok))], toes: [toes; 2], sole: [sole; 2] }
     } else {
-        let tilt = match kind { Lounge => 0.75, Chair => 0.03, _ => 0.05 }; let down = (1.0f64 - tilt * tilt).sqrt(); let mut hip = add(n, add(mul(UP, -spine * down), mul(f, if kind == Lounge { spine * tilt } else { -spine * tilt }))); hip[1] = hip[1].max(0.06 * h); let up = unit(sub(n, hip), UP);
+        let tilt = match kind { Lounge => 0.75, Chair => 0.03, _ => 0.05 }; let down = (1.0f64 - tilt * tilt).sqrt(); let mut hip = add(n, add(mul(UP, -spine * down), mul(f, if kind == Lounge { spine * tilt } else { -spine * tilt }))); hip[1] = hip[1].max(0.085 * h);
+        // On hands and knees the back lies flat and the hips stay above the knees.
+        if kind == Kneel && fours > 0.01 { let y = (0.285 * h).min(n[1] + 0.05 * h); let d = n[1] - y; let mut x = at(n, f, -(spine * spine - d * d).max(0.0).sqrt()); x[1] = y; hip = mix(hip, x, fours); }
+        let up = unit(sub(n, hip), UP);
         let front = unit(sub(f, mul(up, dot(f, up))), f); let on = |k: usize, fw: f64, sd: f64, y: f64| { let mut x = add(hip, add(mul(f, fw * h), mul(s, sg[k] * (sd * h + oa)))); x[1] = y; x }; let mut toes = [f; 2]; let mut sole = [UP; 2]; let mut pole = [unit(add(add(UP, f), mul(s, -0.12 - ok)), UP), unit(add(add(UP, f), mul(s, 0.12 + ok)), UP)];
         let seat = (hip[1] - 0.245 * h).max(floor);
         let mut feet = match kind {
-            Chair => match c.chair.as_str() { "out" => { toes = [at(f, UP, 0.5); 2]; sole = [at(UP, f, -0.5); 2]; [on(0, 0.43, 0.05, seat), on(1, 0.43, 0.05, seat)] } "under" => { toes = [at(f, UP, -0.6); 2]; sole = [at(UP, f, 0.6); 2]; [on(0, 0.13, 0.05, seat), on(1, 0.13, 0.05, seat)] } "crossed" => [on(0, 0.26, 0.03, seat), { toes[1] = at(f, UP, -0.2); pole[1] = unit(add(UP, mul(s, -0.05)), UP); on(1, 0.37, -0.10, seat + 0.17 * h) }], _ => [on(0, 0.27, 0.06, seat), on(1, 0.29, 0.06, seat)] },
+            Chair => match c.chair.as_str() { "out" => { toes = [at(f, UP, 0.5); 2]; sole = [at(UP, f, -0.5); 2]; [on(0, 0.43, 0.05, seat), on(1, 0.43, 0.05, seat)] } "under" => { toes = [at(f, UP, -0.6); 2]; sole = [at(UP, f, 0.6); 2]; [on(0, 0.13, 0.05, seat), on(1, 0.13, 0.05, seat)] } "crossed" => [on(0, 0.26, 0.03, seat), { toes[1] = at(f, UP, -0.2); pole[1] = unit(add(UP, mul(s, -0.05)), UP); on(1, 0.37, -0.10, seat + 0.17 * h) }], _ => { for k in 0..2 { pole[k] = unit(add(add(UP, f), mul(s, sg[k] * (0.24 + ok))), UP); toes[k] = at(f, s, sg[k] * 0.14); } [on(0, 0.255, 0.078, seat), on(1, 0.295, 0.072, seat)] } },
             Cross => { for k in 0..2 { pole[k] = unit(add(add(mul(s, sg[k]), mul(f, 0.45)), mul(UP, 0.12)), f); toes[k] = add(mul(s, -sg[k]), mul(f, 0.3)); sole[k] = add(UP, mul(s, sg[k] * 0.6)); } [on(0, 0.15, -0.07, floor), on(1, 0.19, -0.07, floor)] }
-            Kneel => { let high = ((hip[1] / h - 0.12) / 0.15).clamp(0.0, 1.0); for k in 0..2 { pole[k] = unit(add(f, mul(s, sg[k] * (0.12 + ok))), f); toes[k] = add(mul(f, -1.0), mul(UP, -0.35)); sole[k] = add(mul(UP, -0.35), f); } let b = -0.03 - 0.19 * high; [on(0, b, 0.05, 0.03 * h), on(1, b, 0.05, 0.03 * h)] }
+            Kneel => { let high = ((hip[1] / h - 0.12) / 0.15).clamp(0.0, 1.0); for k in 0..2 { pole[k] = unit(add(f, mul(s, sg[k] * (0.12 + ok))), f); toes[k] = add(mul(f, -1.0), mul(UP, -0.35)); sole[k] = add(mul(UP, -0.35), f); } let b = (-0.03 - 0.19 * high) * (1.0 - fours) - 0.235 * fours; [on(0, b, 0.05, 0.03 * h), on(1, b, 0.05, 0.03 * h)] }
             _ => { toes = [at(f, UP, 0.7); 2]; sole = [at(UP, f, -0.7); 2]; let y = (hip[1] - 0.12 * h).max(floor); [on(0, 0.42, 0.06, y), on(1, 0.40, 0.06, y)] }
-        }; for x in &mut feet { x[1] = x[1].max(0.03 * h); } Plan { hip, up, front, feet, pole, toes, sole }
+        }; for x in &mut feet { x[1] = x[1].max(0.03 * h); } if kind == Cross { for x in &mut feet { x[1] = x[1].max(0.055 * h); } } Plan { hip, up, front, feet, pole, toes, sole }
     };
     let ff = if kind.lies() { mul(p.up, -1.0) } else { f }; p.hip = add(p.hip, add(mul(UP, ou), mul(ff, of))); for x in &mut p.feet { *x = at(*x, ff, oe); } p
 }
@@ -227,6 +251,28 @@ mod tests { use super::*;
     fn close(a: V, b: V) -> bool { size(sub(a, b)) < 1e-6 }
     fn hold(b: &mut Body, c: &Cfg, pos: V, e: V, secs: f64, pick: Kind) { let i = In { dt: 1.0 / 60.0, head: Some((pos, euler(e))), ..Default::default() }; for _ in 0..(secs * 60.0) as usize { b.step(&i, c, pick); } }
     #[test] fn turns() { for e in [[0.0, 0.0, 0.0], [20.0, 130.0, -40.0], [-70.0, -10.0, 170.0]] { let q = euler(e); let b = euler(degrees(q)); assert!(close(turn(q, [0.3, 1.0, 2.0]), turn(b, [0.3, 1.0, 2.0]))); let s = stand(turn(q, UP), turn(q, [0.0, 0.0, 1.0])); assert!(close(turn(q, [0.3, 1.0, 2.0]), turn(s, [0.3, 1.0, 2.0]))); } assert!(turn(euler([30.0, 0.0, 0.0]), [0.0, 0.0, 1.0])[1] < 0.0); assert!(close(turn(euler([0.0, 90.0, 0.0]), [0.0, 0.0, 1.0]), [1.0, 0.0, 0.0])); }
+    /// How the legs behave while somebody moves like `at` says: smallest gap between the feet sideways (cm), share of time they nearly touch, fastest foot (m/s), hardest foot jolt (m/s2), lowest knee (cm), steps.
+    fn study(secs: f64, at: impl Fn(f64) -> (V, V)) -> [f64; 6] {
+        let c = Cfg { height: 170.0, ..Default::default() }; let mut b = Body::default(); let dt = 1.0 / 60.0; let (p, e) = at(0.0); hold(&mut b, &c, p, e, 1.0, Stand); let (mut gap, mut near, mut fast, mut jolt, mut knee) = (9.0f64, 0.0, 0.0f64, 0.0f64, 9.0f64); let mut was = b.at; let mut v = [[0.0; 3]; 2]; let n = (secs / dt) as usize; let s0 = b.steps;
+        for k in 0..n { let (p, e) = at(k as f64 * dt); b.step(&In { dt, head: Some((p, euler(e))), ..Default::default() }, &c, Stand); let side = dir(b.yaw + 90.0); let g = dot(sub(b.at[FOOT + 1], b.at[FOOT]), side); gap = gap.min(g); if g < 0.12 { near += 1.0 / n as f64; } for f in 0..2 { let w = mul(sub(b.at[FOOT + f], was[FOOT + f]), 1.0 / dt); fast = fast.max(size(w)); jolt = jolt.max(size(sub(w, v[f])) / dt); v[f] = w; knee = knee.min(b.at[KNEE + f][1]); } was = b.at; }
+        [gap * 100.0, near * 100.0, fast, jolt, knee * 100.0, (b.steps - s0) as f64]
+    }
+    #[test] fn feet_stay_apart() {
+        let w = |t: f64, hz: f64| (t * hz * 2.0 * std::f64::consts::PI).sin(); let up = 1.59; let show = |n: &str, r: [f64; 6]| { println!("{n:<16} gap {:6.1} cm  near {:5.1}%  fastest {:5.2} m/s  jolt {:6.0}  knee {:5.1} cm  steps {}", r[0], r[1], r[2], r[3], r[4], r[5]); r };
+        // Shifting weight is not a step.
+        for a in [0.06, 0.12, 0.2] { let r = show("sway", study(20.0, |t| ([a * w(t, 0.4), up, 0.0], [0.0; 3]))); assert_eq!(r[5], 0.0); assert!(r[0] > 18.0); }
+        for (n, r, most) in [("fast sway", study(20.0, |t| ([0.25 * w(t, 0.7), up, 0.0], [0.0; 3])), 3.0), ("side walk", study(4.0, |t| ([0.6 * t, up, 0.0], [0.0; 3])), 3.5), ("forward walk", study(6.0, |t| ([0.0, up, t], [0.0; 3])), 5.5), ("turning", study(20.0, |t| ([0.0, up, 0.0], [0.0, 70.0 * w(t, 0.2), 0.0])), 2.0), ("squats", study(20.0, |t| ([0.05 * w(t, 0.3), up - 0.4 * w(t, 0.25).max(0.0), 0.0], [0.0; 3])), 2.0)] { show(n, r); assert!(r[0] > 12.0, "{n} {r:?}"); assert!(r[2] < most, "{n} {r:?}"); }
+        let r = show("sit on floor", study(8.0, |t| ([0.0, up - (up - 0.72) * soft(t / 1.5), 0.0], [0.0; 3]))); assert!(r[4] > 14.0);
+    }
+    #[test] fn leaning_on_arms() {
+        let c = Cfg { height: 170.0, ..Default::default() }; let go = |b: &mut Body, y: f64, e: V, hand: [V; 2], secs: f64| { let i = In { dt: 1.0 / 60.0, head: Some(([0.0, y, 0.0], euler(e))), hands: hand.map(|h| Some((h, euler([0.0; 3])))), ..Default::default() }; for _ in 0..(secs * 60.0) as usize { b.step(&i, &c, Stand); } };
+        // Hands and knees: hips over the knees, back about flat, shins on the floor.
+        let mut b = Body::default(); go(&mut b, 1.59, [0.0; 3], [[-0.3, 0.8, 0.0], [0.3, 0.8, 0.0]], 0.5); go(&mut b, 0.7, [50.0, 0.0, 0.0], [[-0.2, 0.05, 0.0], [0.2, 0.05, 0.0]], 3.0); assert_eq!(b.kind, Kneel); println!("fours {:?}", b.at); assert!((0.38..0.6).contains(&b.at[HIP][1]) && b.at[HIP][2] < -0.35, "{:?}", b.at); assert!(b.at[KNEE][1] < 0.15 && (b.at[KNEE][2] - b.at[HIP][2]).abs() < 0.2 && b.at[FOOT][2] < b.at[KNEE][2] - 0.2, "{:?}", b.at);
+        // On one side, up on an elbow: the hips and feet lie on the floor instead of floating.
+        for (e, k) in [([0.0, 0.0, 65.0], [-0.2, 0.05, 0.1]), ([-62.0, 0.0, 0.0], [-0.2, 0.05, 0.1])] { let mut b = Body::default(); go(&mut b, 0.55, e, [k, [0.2, 0.3, 0.2]], 3.0); assert!(b.kind.lies(), "{:?}", b.kind); println!("{:?} {:?}", b.kind, b.at); assert!(b.at[HIP][1] < 0.25 && b.at[FOOT][1] < 0.25 && b.at[FOOT + 1][1] < 0.25, "{:?}", b.at); }
+        // Flat in a real bed it still lies as high as the bed.
+        let mut b = Body::default(); go(&mut b, 0.7, [-90.0, 0.0, 0.0], [[-0.3, 0.62, 0.2], [0.3, 0.62, 0.2]], 3.0); assert_eq!(b.kind, Back); assert!(b.at[HIP][1] > 0.55, "{:?}", b.at);
+    }
     #[test] fn poses() {
         let c = Cfg { height: 170.0, ..Default::default() }; let mut b = Body::default(); hold(&mut b, &c, [0.0, 1.59, 0.0], [0.0; 3], 1.0, Stand);
         assert_eq!(b.kind, Stand); assert!((0.82..0.95).contains(&b.at[HIP][1]), "{:?}", b.at[HIP]); assert!(b.at[FOOT][0] < -0.05 && b.at[FOOT + 1][0] > 0.05 && b.at[FOOT][1] < 0.1, "{:?}", b.at); assert!(b.at[KNEE][2] > b.at[FOOT][2] - 0.02);

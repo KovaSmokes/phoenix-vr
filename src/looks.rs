@@ -149,7 +149,7 @@ fn stack(t: &str) -> Vec<String> {
     v.truncate(LINES); v
 }
 /// The look as large as this much room allows, or nothing.
-fn fitted(id: &str, d: &Data, room: (usize, usize)) -> Option<String> { [24, 18, 12, 8].iter().filter_map(|n| draw(id, d, *n)).find(|t| !t.trim().is_empty() && len(t) <= room.0 && t.lines().count() <= room.1) }
+fn fitted(id: &str, d: &Data, room: (usize, usize)) -> Option<String> { CUTS.iter().filter_map(|n| draw(id, d, *n)).find(|t| !t.trim().is_empty() && len(t) <= room.0 && t.lines().count() <= room.1) }
 /// What the frame and the text style leave over.
 fn free(c: &Ctx) -> (usize, usize) { let (a, b) = (crate::frame::room(c.s), crate::style::room(c.s)); (LIMIT.saturating_sub(a.0 + b.0), LINES.saturating_sub(a.1 + b.1)) }
 #[derive(Default)]
@@ -188,17 +188,34 @@ fn show(sh: &Shared) { let mut l = sh.live.lock().unwrap(); let (v, note) = { le
 pub fn run(sh: Shared) { loop { show(&sh); std::thread::sleep(Duration::from_secs(1)); } }
 /// The parts a look stands in for. Everything else in the chatbox stays, so a look never clears it.
 fn covers(id: &str) -> &'static [&'static str] { match id { "walk" | "fill" | "songline" | "times" | "smallsong" | "strip" => &["music", "spotify"], "pixelheart" | "pulse" => &["heart"], "tower" | "miniclock" => &["time"], "word" => &["status"], "battery" => &["battery"], "thin" => &["time", "heart", "music", "spotify"], "tworows" | "facts" => &["time", "heart", "music", "spotify", "battery"], _ => &[] } }
+/// Looks that stand in for the song line and nothing else.
+fn sings(id: &str) -> bool { covers(id) == ["music", "spotify"] }
+const CUTS: [usize; 4] = [24, 18, 12, 8];
+/// The song look at the size the song line may have now. The title only gets really short when nothing else is left to shorten.
+pub fn stand(c: &Ctx) -> Option<String> { draw(&c.s.x.looks.id, &data(c), if c.tight == 3 { 8 } else { CUTS[c.song.min(2) as usize] }) }
+/// The chatbox with a look on it. A song look gets its room before the rest is fitted around it.
+pub fn whole(s: &crate::settings::Settings, l: &crate::live::Live, now: Instant, vr: bool, free: (usize, usize), pin: impl Fn(Built) -> Built) -> Built {
+    let c = Ctx { s, l, now, vr, short: false, song: 0, tight: 0 }; let plain = pin(crate::lines::everything_in(s, l, now, vr, free));
+    // Only where the song line shows, and never at the price of another part.
+    if sings(&s.x.looks.id) && plain.parts.iter().any(|p| p.0 == "music" || p.0 == "spotify") && stand(&c).is_some() {
+        let b = pin(crate::lines::built(s, l, now, vr, free, true));
+        if b.dropped.len() <= plain.dropped.len() { let b = wear(b, &c); if b.parts.iter().any(|p| p.0 == "look") { return b; } }
+    }
+    wear(plain, &c)
+}
 /// Puts the look where its part was. The rest of the chatbox stays as it is. Without what it needs, or without room, nothing changes.
 pub fn wear(b: Built, c: &Ctx) -> Built {
     let id = c.s.x.looks.id.as_str(); if id.is_empty() { return b; } let (n, h) = free(c); let mine = covers(id); let sep = c.s.sep.as_str();
     let rows = |t: &str| crate::compose::rows(t); let at = b.parts.iter().position(|p| mine.contains(&p.0.as_str()));
     // Takes the parts it covers out of the text, and leaves a mark where the first one was.
+    // A song look that already has its room keeps the size it got there.
+    let song = b.parts.iter().find(|p| sings(id) && matches!(p.0.as_str(), "music" | "spotify")).map(|p| p.1.clone()); let d = data(c); let ready = song.and_then(|t| CUTS.iter().filter_map(|k| draw(id, &d, *k)).find(|x| { let mut have = t.lines(); x.lines().all(|r| have.next().is_some_and(|h| h.contains(r))) }));
     const HERE: &str = "\u{0}"; let mut text = b.text.clone(); let mut lyric = String::new();
-    for (i, p) in b.parts.iter().enumerate() { if !mine.contains(&p.0.as_str()) || p.1.is_empty() { continue; } let Some(k) = text.find(&p.1) else { return b }; if lyric.is_empty() && matches!(p.0.as_str(), "music" | "spotify") { lyric = p.1.lines().skip(1).filter(|l| l.contains('♪')).collect::<Vec<_>>().join("\n"); }
+    for (i, p) in b.parts.iter().enumerate() { if !mine.contains(&p.0.as_str()) || p.1.is_empty() { continue; } let Some(k) = text.find(&p.1) else { return b }; if lyric.is_empty() && matches!(p.0.as_str(), "music" | "spotify") { lyric = p.1.lines().skip(ready.as_deref().map(rows).unwrap_or(1)).filter(|l| l.contains('♪')).collect::<Vec<_>>().join("\n"); }
         let (mut from, mut to) = (k, k + p.1.len()); if text[..from].ends_with(sep) { from -= sep.len(); } if text[to..].starts_with(sep) { to += sep.len(); } let mid = if Some(i) == at { format!("\n{HERE}\n") } else if from > 0 && to < text.len() { sep.to_string() } else { String::new() }; text.replace_range(from..to, &mid); }
     if at.is_none() { let pin = b.parts.first().filter(|p| p.0 == "pin").map(|p| p.1.len()); text = match pin { Some(k) if text.len() > k => format!("{}\n{HERE}{}", &text[..k], &text[k..]), Some(_) => format!("{text}\n{HERE}"), None if text.is_empty() => HERE.into(), None => format!("{HERE}\n{text}") }; }
-    let text = text.trim_matches('\n').to_string(); let extra = if lyric.is_empty() { 0 } else { len(&lyric) + 1 }; let room = (n.saturating_sub(len(&text) - 1 + extra), h.saturating_sub(rows(&text) - 1 + if lyric.is_empty() { 0 } else { rows(&lyric) }));
-    let Some(mut t) = fitted(id, &data(c), room) else { return b }; if !lyric.is_empty() { t = format!("{t}\n{lyric}"); }
+    let text = text.trim_matches('\n').to_string(); let extra = if lyric.is_empty() { 0 } else { len(&lyric) + 1 }; let hold = if ready.is_none() && sings(id) && b.parts.iter().any(|p| p.0 == "status") { crate::lines::spare(c.s, c.l) } else { 0 }; let room = (n.saturating_sub(len(&text) - 1 + extra + hold), h.saturating_sub(rows(&text) - 1 + if lyric.is_empty() { 0 } else { rows(&lyric) }));
+    let Some(mut t) = ready.filter(|t| len(t) <= room.0 && rows(t) <= room.1).or_else(|| fitted(id, &d, room)) else { return b }; if !lyric.is_empty() { t = format!("{t}\n{lyric}"); }
     let mut parts: Vec<(String, String)> = vec![]; for (i, p) in b.parts.into_iter().enumerate() { if Some(i) == at { parts.push(("look".into(), t.clone())); } else if !mine.contains(&p.0.as_str()) { parts.push(p); } } if at.is_none() { let k = usize::from(parts.first().is_some_and(|p| p.0 == "pin")); parts.insert(k, ("look".into(), t.clone())); }
     Built { text: text.replace(HERE, &t), parts, dropped: b.dropped }
 }
@@ -271,6 +288,18 @@ mod tests {
         let go = |sep: &str| { let parts = vec![p("status", "hey"), p("music", &format!("🎵 Night Drive{sep}♪ headlights")), p("time", "9:30")]; let mut s2 = s.clone(); s2.sep = sep.into(); let c = Ctx { s: &s2, ..c }; wear(Built { text: parts.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(sep), parts, dropped: vec![] }, &c).text };
         let t = go("\n"); let v: Vec<&str> = t.lines().collect(); assert_eq!((v[0], v[3], v[4], v.len()), ("hey", "♪ headlights", "9:30", 5), "{t}"); assert!(v[1].starts_with("♪ ")); let t = go(" | "); assert!(t.starts_with("hey\n♪ ") && t.ends_with("\n9:30"), "{t}");
         let b = wear(Built { text: "a\nb".into(), parts: vec![p("status", "a"), p("time", "b")], dropped: vec![] }, &c); assert!(b.text.ends_with("a\nb") && has(&b));
+    }
+    /// From a recording: with the status changing, the title was cut, and the bar came and went.
+    #[test] fn holds_still_while_messages_rotate() {
+        let now = soon(); step(now); let all = ["Come Smoke with me~", "Just vibing~", "Good company only~", "Bong rips?"];
+        for id in ["times", "songline", "walk", "fill"] { for (title, app) in [("Posted Up", "VRChat"), ("Posted Up", "Phoenix VR"), ("A Rather Long Song Name", "VRChat")] {
+            let mut s = with(id); s.sep = "\n".into(); s.layout = crate::settings::Layout { top: "❃ · ❃ · ❃".into(), bot: "· ❃ · ❃ ·".into(), ..Default::default() }; s.status.sets[0].messages = all.iter().map(|x| x.to_string()).collect();
+            let want = ["status", "app", "music", "pc", "date"]; s.features.retain(|f| want.contains(&f.id.as_str())); for w in want { if !s.features.iter().any(|f| f.id == w) { s.features.push(crate::settings::Feature { id: w.into(), ..Default::default() }); } } for f in s.features.iter_mut() { f.on = true; f.desk = true; f.hidden = false; f.tpl.clear(); } s.features.sort_by_key(|f| want.iter().position(|w| *w == f.id));
+            for (k, v) in [("w_vrc", true), ("p_co", true), ("p_go", true), ("p_cpu", true), ("p_gpu", true), ("p_vram", true), ("p_ram", true), ("p_temp", false)] { s.opts.insert(k.into(), v.into()); }
+            let mut l = full(now); l.app = app.into(); l.media.title = title.into(); l.media.dur = 101.0; l.media.pos = 53.0; let t = &mut l.stats; t.cpu = Some(30.0); t.gpu = Some(26); t.cpu_name = "Ryzen 5 3600X".into(); t.gpu_name = "GTX 1080 Ti".into(); t.vram = Some(3.2); t.ram = Some(15.8);
+            let mut seen = vec![]; for k in 0..4 { l.cur = k; let b = at(&s, &l, now); if k == 0 || id == "times" { println!("== {id} {app} {k} {:?} ==\n{}", b.dropped, b.text); } seen.push((has(&b), b.dropped.clone(), b.parts.iter().filter(|p| p.0 != "status").cloned().collect::<Vec<_>>())); }
+            assert!(seen.iter().all(|x| *x == seen[0]), "{id} {title} {app} changes with the status"); assert!(seen[0].0 && seen[0].1.is_empty(), "{id} {title} {app}: no look, or something is missing"); if title.len() < 12 { assert!(seen[0].2.iter().any(|p| p.0 == "look" && p.1.contains(title)), "{id} {app} cuts {title}"); }
+        } }
     }
     /// Every symbol the looks bring along is one VRChat has a picture for.
     #[test] fn vrchat_draws_them() {
