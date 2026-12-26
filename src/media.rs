@@ -20,7 +20,7 @@ pub fn run(sh: Shared, rx: Receiver<String>) {
                 if let Some(v) = c.strip_prefix("vol ") { let v = crate::win::app_volume("spotify", v.parse().ok()); sh.live.lock().unwrap().mix = v; continue; }
                 let (s, c) = match c.strip_prefix("spot ") { Some(c) => (spotify(&m), c.to_string()), None => (pick(&sh, &m, apart), c) };
                 if let Some(s) = s {
-                    let r = match c.as_str() { "next" => s.TrySkipNextAsync(), "prev" => s.TrySkipPreviousAsync(), _ => s.TryTogglePlayPauseAsync() };
+                    let r = match c.as_str() { "next" => s.TrySkipNextAsync(), "prev" => s.TrySkipPreviousAsync(), "shuffle" => s.TryChangeShuffleActiveAsync(!s.GetPlaybackInfo().and_then(|i| i.IsShuffleActive()).and_then(|v| v.Value()).unwrap_or(false)), _ => s.TryTogglePlayPauseAsync() };
                     let _ = r.and_then(|o| o.get());
                     std::thread::sleep(Duration::from_millis(200));
                 }
@@ -53,7 +53,7 @@ fn read(s: &Session) -> windows::core::Result<Media> {
     // Not every player shares these three.
     let shuffle = info.IsShuffleActive().and_then(|v| v.Value()).unwrap_or(false);
     let repeat = match info.AutoRepeatMode().and_then(|v| v.Value()) { Ok(MediaPlaybackAutoRepeatMode::Track) => 1, Ok(MediaPlaybackAutoRepeatMode::List) => 2, _ => 0 };
-    Ok(Media { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), album: p.AlbumTitle().map(|a| a.to_string()).unwrap_or_default(), shuffle, repeat, playing, pos, dur, at: Some(Instant::now()), ..Default::default() })
+    Ok(Media { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), album: p.AlbumTitle().map(|a| a.to_string()).unwrap_or_default(), shuffle, repeat, playing, pos, dur, at: Some(Instant::now()), from: crate::tunes::source(&name(s)), can: info.Controls().and_then(|c| c.IsShuffleEnabled()).unwrap_or(false), ..Default::default() })
 }
 /// The player to follow: Windows' own choice, unless a kind of player was picked and one is playing.
 fn pick(sh: &Shared, m: &GlobalSystemMediaTransportControlsSessionManager, apart: bool) -> Option<Session> {

@@ -1,4 +1,4 @@
-Phoenix VR 1.1.7
+Phoenix VR 1.9.1
 Your VRChat chatbox, live. Free.
 
 START
@@ -55,6 +55,10 @@ public song search.
 Spotify: only if you connect it, Phoenix VR asks Spotify what you are playing.
 Your password never goes through Phoenix VR. The sign-in is kept on this PC,
 locked to your Windows account, and Disconnect deletes it.
+Last.fm: only if you connect it, your Last.fm name and key go to Last.fm to read
+your listening numbers.
+Translate: only if you turn it on, the text you translate goes to the LibreTranslate
+address you typed in.
 Updates: Phoenix VR asks GitHub if there is a new version. Turn off Update
 automatically to only check when you open the Updates tab.
 Puffco party: only while you are in one, your party name, preset, temperatures,

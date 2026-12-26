@@ -35,7 +35,7 @@ pub fn update(sh: &Shared, w: Which, got: Option<Media>) {
     *m = Media { at: n.at.or(Some(Instant::now())), changed: Some(Instant::now()), lyrics: vec![], lyric_note: if title.is_empty() { "" } else { "Looking for lyrics" }.into(), ..n };
     if !title.is_empty() { let sh = sh.clone(); std::thread::spawn(move || find(sh, w, title, artist)); }
 }
-fn find(sh: Shared, w: Which, t: String, a: String) {
+pub fn find(sh: Shared, w: Which, t: String, a: String) {
     if !sh.wants_lyrics(w) { sh.live.lock().unwrap().song(w).lyric_note.clear(); return; }
     std::thread::sleep(Duration::from_millis(1200));
     let d = { let mut l = sh.live.lock().unwrap(); let m = l.song(w); if m.title != t { return; } m.dur };

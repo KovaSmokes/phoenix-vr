@@ -20,9 +20,9 @@ pub fn messages(s: &Settings) -> Vec<String> { s.status.sets.iter().filter(|x| s
 fn hms(o: &Opts, t: u64) -> String { let (h, m, s) = (t / 3600, t / 60 % 60, t % 60); let mut v = vec![]; if h > 0 { v.push(format!("{h}{}", o.l("h"))); } if h > 0 || m > 0 { v.push(format!("{m}{}", o.l("m"))); } if h == 0 { v.push(format!("{s}{}", o.l("s"))); } v.join(" ") }
 pub fn away(c: &Ctx, secs: u64) -> String {
     let o = Opts(&c.s.opts);
-    join(vec![full(o.s("a_icon")), Some(c.s.away.msg.clone()), some(o.b("a_time") && secs > 0, || format!("{} {}", o.lab("a_sm", "for"), hms(&o, secs)))], " ").unwrap_or_default()
+    join(vec![full(o.s("a_icon")), Some(crate::talk::words(&c.s.away.msg, c)), some(o.b("a_time") && secs > 0, || format!("{} {}", o.lab("a_sm", "for"), hms(&o, secs)))], " ").unwrap_or_default()
 }
-fn clean_title(o: &Opts, m: &Media, level: u8, tidy: bool) -> (String, String) {
+pub fn clean_title(o: &Opts, m: &Media, level: u8, tidy: bool) -> (String, String) {
     let (mut t, mut a) = (m.title.clone(), m.artist.trim_end_matches(" - Topic").to_string());
     if tidy {
         t = crate::web::clean(&t);
@@ -36,7 +36,7 @@ fn clean_title(o: &Opts, m: &Media, level: u8, tidy: bool) -> (String, String) {
     }
     (t, if level >= 3 { String::new() } else { a })
 }
-fn mmss(x: f64) -> String { format!("{}:{:02}", (x / 60.0) as u32, (x % 60.0) as u32) }
+pub fn mmss(x: f64) -> String { format!("{}:{:02}", (x / 60.0) as u32, (x % 60.0) as u32) }
 /// Whether the words may show for this player, here and now.
 fn sung(c: &Ctx, o: &Opts, id: &str) -> bool { o.b(if c.vr { "l_vr" } else { "l_dk" }) && if id == "spotify" { o.b("sp_ly") } else { o.b("l_on") } }
 fn track<'a>(c: &Ctx<'a>, id: &str) -> &'a Media { if id == "spotify" { &c.l.spot } else { &c.l.media } }
@@ -55,22 +55,22 @@ fn lyric(c: &Ctx, o: &Opts, id: &str, room: usize) -> Option<String> {
     let t = line?;
     let t = if o.b("l_back") { let mut out = String::new(); let mut inside = String::new(); let mut d = 0; for c in t.chars() { if c == '(' { d += 1; } else if c == ')' && d > 0 { d -= 1; if d == 0 { out.push_str(&small(&inside)); inside.clear(); } } else if d > 0 { inside.push(c); } else { out.push(c); } } out.push_str(&inside); out } else { t };
     let icon = if o.b("l_ic") { "♪ " } else { "" };
-    let room = room.min(90).saturating_sub(len(icon));
+    let room = room.min(crate::tunes::lyric_len(c)).saturating_sub(len(icon));
     if room < 8 { return None; }
-    if len(&t) <= room { return Some(format!("{icon}{t}")); }
     let (into, lasts) = m.within(now, nudge);
+    if len(&t) <= room { return Some(format!("{icon}{}", crate::tunes::sing(&t, into / lasts.max(0.1), c))); }
     // Each part needs to stay up long enough for VRChat to show it.
     let most = ((lasts / 1.8) as usize).max(1);
     let mut parts: Vec<String> = vec![String::new()];
     for w in t.split_whitespace() {
         let p = parts.last_mut().unwrap();
-        if p.is_empty() { p.push_str(w); } else if len(p) + 1 + len(w) <= room { p.push(' '); p.push_str(w); } else { parts.push(w.to_string()); }
+        if p.is_empty() { p.push_str(w); } else if len(p) + 1 + len(w) + crate::tunes::dots(c) as usize <= room { p.push(' '); p.push_str(w); } else { parts.push(w.to_string()); }
     }
     let n = parts.len().min(most);
     let i = ((into / lasts.max(0.1) * n as f64) as usize).min(n - 1);
     let mut p = parts[i].clone();
-    if i == n - 1 && n < parts.len() { p.push('…'); }
-    Some(format!("{icon}{}", clip(&p, room)))
+    if (i == n - 1 && n < parts.len()) || (i + 1 < n && crate::tunes::dots(c)) { p.push('…'); }
+    Some(format!("{icon}{}", crate::tunes::sing(&clip(&p, room), into / lasts.max(0.1) * n as f64 - i as f64, c)))
 }
 fn music(c: &Ctx, o: &Opts) -> Option<String> {
     let m = &c.l.media;
@@ -85,7 +85,7 @@ fn music(c: &Ctx, o: &Opts) -> Option<String> {
     join(vec![full(o.s(if m.playing { "m_play" } else { "m_pause" })), if c.song > 0 { None } else { full(o.s("m_words")).map(|w| o.lab("m_sm", &w)) }, Some(t), if a.is_empty() { None } else { join(vec![full(o.s("m_by")).map(|w| o.lab("m_sm", &w)), Some(a)], " ") }, album, prog, marks], " ")
 }
 /// Media player waits while the Spotify feature shows a song, so there is only ever one.
-fn yields(c: &Ctx, o: &Opts) -> bool { o.s("sp_both") == "Spotify only" && c.l.spot.playing && c.s.features.iter().any(|f| f.id == "spotify" && f.on && if c.vr { f.vr } else { f.desk }) }
+pub fn yields(c: &Ctx, o: &Opts) -> bool { o.s("sp_both") == "Spotify only" && c.l.spot.playing && c.s.features.iter().any(|f| f.id == "spotify" && f.on && if c.vr { f.vr } else { f.desk }) }
 const BAR: usize = 8;
 pub fn bar(k: f64, n: usize) -> String { let on = (k.clamp(0.0, 1.0) * n as f64).round() as usize; "▓".repeat(on) + &"░".repeat(n - on) }
 /// Every piece a Spotify line can hold. Pieces marked private are left out here, so no line can show them.
@@ -134,7 +134,7 @@ fn spotify(c: &Ctx, o: &Opts, tpl: &str) -> Option<String> {
     join(vec![get("icon", true), Some(body)], " ")
 }
 /// The song line of Media player or Spotify, without lyrics.
-fn song_line(id: &str, c: &Ctx, o: &Opts) -> Option<String> { if id == "spotify" { spotify(c, o, "") } else { music(c, o) } }
+fn song_line(id: &str, c: &Ctx, o: &Opts) -> Option<String> { if let Some(t) = crate::tunes::song(id, c) { return Some(t); } if id == "spotify" { spotify(c, o, "") } else { music(c, o) } }
 pub fn heart(c: &Ctx) -> Option<String> {
     let (o, h, r) = (Opts(&c.s.opts), &c.s.heart, &c.l.hr);
     let fresh = r.fresh(c.now, o.n("h_gone"));
@@ -252,15 +252,15 @@ pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
     if f.id == "spotify" && !f.tpl.trim().is_empty() { return spotify(c, &o, &f.tpl).map(|t| caps(&o, t)); }
     if !f.tpl.trim().is_empty() && f.id != "heart" && f.id != "status" { return crate::compose::fill(&f.tpl, &values(&f.id, c)).map(|t| caps(&o, t)); }
     let t = match f.id.as_str() {
-        "status" => { let m = messages(c.s); if m.is_empty() { None } else { join(vec![if o.b("s_ic") && !c.s.status_icons.is_empty() { Some(c.s.status_icons[c.l.icon % c.s.status_icons.len()].clone()) } else { None }, Some(m[c.l.cur % m.len()].clone())], " ") } }
+        "status" => { let m = messages(c.s); let t = if m.is_empty() { String::new() } else { crate::talk::words(&m[c.l.cur % m.len()], c) }; if t.trim().is_empty() { None } else { join(vec![if o.b("s_ic") && !c.s.status_icons.is_empty() { Some(c.s.status_icons[c.l.icon % c.s.status_icons.len()].clone()) } else { None }, Some(t)], " ") } }
         "heart" => heart(c), "app" => app(c, &o),
-        "music" | "spotify" => { let m = song_line(&f.id, c, &o); let y = if m.is_some() && sung(c, &o, &f.id) { lyric(c, &o, &f.id, 90) } else { None }; join(vec![m, y], &c.s.sep) }
+        "music" | "spotify" => { let m = song_line(&f.id, c, &o); let y = if m.is_some() && sung(c, &o, &f.id) { lyric(c, &o, &f.id, 90).map(|t| crate::tunes::lyric(t, c)) } else { None }; join(vec![m, y], &c.s.sep) }
         "pc" => pc(c, &o), "net" => net(c, &o), "weather" => weather(c, &o), "world" => radar(c, &o), "fps" => fps(c, &o), "battery" => battery(c, &o), "tiktok" => tiktok(c, &o),
         "time" => { let (t, z) = clock(c, &o); join(vec![full(o.s("t_lab")).map(|w| o.lab("t_sm", &w)), Some(t), some(o.b("t_z") && matches!(c.tight, 0 | 4), || o.lab("t_sm", &z))], " ") }
         #[cfg(not(feature = "quest"))]
         "dabs" => { let n = c.l.peak.dabs.last(crate::win::day(), 1); (c.s.peak.on && n > 0).then(|| dabs(&o, n)) }
-        "sound" => c.l.sound.as_ref().filter(|x| c.now.duration_since(x.1) < Duration::from_secs_f64(o.n("k_secs"))).and_then(|x| join(vec![full(o.s("k_icon")), full(o.s("k_words")).map(|w| o.lab("k_sm", &w)), Some(clip(&x.0, 40))], " ")),
-        _ => None,
+        "sound" => c.l.sound.as_ref().filter(|x| c.now.duration_since(x.1) < Duration::try_from_secs_f64(o.n("k_secs")).unwrap_or_default()).and_then(|x| join(vec![full(o.s("k_icon")), full(o.s("k_words")).map(|w| o.lab("k_sm", &w)), Some(clip(&x.0, 40))], " ")),
+        id => crate::x::line(id, c),
     };
     let icon = match f.id.as_str() { _ if matches!(c.tight, 3..=5) => "", "heart" => o.s("i_heart"), "app" => o.s("i_app"), "pc" => o.s("i_pc"), "time" => o.s("i_time"), "net" => o.s("i_net"), "weather" => o.s("i_weather"), _ => "" };
     // Your own heart takes the place of the one in the wording.
@@ -286,7 +286,7 @@ fn thinner(s: &Settings) -> Vec<Layout> {
     vec![y.clone(), Layout { l: String::new(), r: String::new(), ..y }, Layout::default()]
 }
 /// Roughly how wide VRChat draws a line of PC stats, where 29 is about a full row (measured from a recording).
-fn width(t: &str) -> f64 { t.chars().map(|c| match c as u32 { 0x2070..=0x209f | 0x1d2c..=0x1dbf | 0x2b0..=0x2ff | 0xb2 | 0xb3 | 0xb9 | 0xfe6a => 0.6, 0xfe0f | 0x200d => 0.0, 0x2600..=0x27bf | 0x3000..=0xff60 | 0x1f000.. => 1.9, _ => 1.0 }).sum() }
+pub fn width(t: &str) -> f64 { t.chars().map(|c| match c as u32 { 0x2070..=0x209f | 0x1d2c..=0x1dbf | 0x2b0..=0x2ff | 0xb2 | 0xb3 | 0xb9 | 0xfe6a => 0.6, 0xfe0f | 0x200d => 0.0, 0x2600..=0x27bf | 0x3000..=0xff60 | 0x1f000.. => 1.9, _ => 1.0 }).sum() }
 const ROW: f64 = 29.0;
 /// Inside a layout with sides, PC stats fill the row and carry on below, so each row gets both its sides.
 fn rows(t: &str, sep: &str, room: f64) -> String {
@@ -295,7 +295,9 @@ fn rows(t: &str, sep: &str, room: f64) -> String {
     for bit in t.split(sep) { match out.last_mut() { Some(r) if width(r) + width(sep) + width(bit) <= room => { r.push_str(sep); r.push_str(bit); } _ => out.push(bit.into()) } }
     out.join("\n")
 }
-fn fits(text: &str, spare: usize) -> bool { len(text) + spare <= LIMIT && text.lines().count() <= crate::compose::LINES }
+fn fits(text: &str, spare: usize) -> bool { fits_in(text, spare, (0, 0)) }
+/// With some letters and lines kept free for what goes around it later.
+fn fits_in(text: &str, spare: usize, free: (usize, usize)) -> bool { len(text) + spare + free.0 <= LIMIT && crate::compose::rows(text) + free.1 <= crate::compose::LINES }
 /// A few lines that take over the whole chatbox, inside the layout when there is room.
 #[cfg(not(feature = "quest"))]
 pub fn takeover(s: &Settings, id: &str, lines: &[String]) -> Built {
@@ -311,9 +313,14 @@ pub fn alone(s: &Settings, id: &str, text: String) -> Built {
 }
 /// Fits everything into one message. The song and lyrics give way first, then wording gets shorter,
 /// and only then is a feature left out.
-pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
+#[cfg(test)] pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built { everything_in(s, l, now, vr, (0, 0)) }
+/// Every part that is on, as it would like to be, without making anything fit.
+pub fn whole(s: &Settings, l: &Live, now: Instant, vr: bool) -> Vec<(String, String)> { let c = Ctx { s, l, now, vr, short: false, song: 0, tight: 0 }; on_now(s, vr).into_iter().filter_map(|f| line(f, &c).map(|t| (f.id.clone(), t))).collect() }
+fn on_now(s: &Settings, vr: bool) -> Vec<&Feature> { s.features.iter().filter(|f| crate::settings::READY.contains(&f.id.as_str()) && f.on && !f.hidden && (if vr { f.vr || f.id == "fps" || f.id == "battery" } else { f.desk && f.id != "fps" && f.id != "battery" })).collect() }
+pub fn everything_in(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usize, usize)) -> Built {
+    let limit = LIMIT - free.0;
     let o = Opts(&s.opts);
-    let shown: Vec<&Feature> = s.features.iter().filter(|f| crate::settings::READY.contains(&f.id.as_str()) && f.on && !f.hidden && (if vr { f.vr || f.id == "fps" || f.id == "battery" } else { f.desk && f.id != "fps" && f.id != "battery" })).collect();
+    let shown = on_now(s, vr);
     let ctx = Ctx { s, l, now, vr, short: false, song: 0, tight: 0 };
     // The song the lyrics belong to. Only one of the two players gets to show its words.
     let has = |id: &str| shown.iter().any(|f| f.id == id);
@@ -362,12 +369,12 @@ pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
             let mut v = gather((step.0, step.1.min(3), step.2));
             let title = if step.1 == 4 || (hide && want > 0) { v.iter().position(|x| x.0 == lead).map(|i| v.remove(i).1) } else { None };
             {
-                if want == 0 { let v = match &title { Some(t) => with_lyric(&v, clip(t, 20)), None => v.clone() }; let r = draw(&v, y); if fits(&r.1, spare(&v)) { return Built { text: r.1, parts: r.0, dropped: vec![] }; } continue; }
+                if want == 0 { let v = match &title { Some(t) => with_lyric(&v, clip(t, 20)), None => v.clone() }; let r = draw(&v, y); if fits_in(&r.1, spare(&v), free) { return Built { text: r.1, parts: r.0, dropped: vec![] }; } continue; }
                 let probe = draw(&with_lyric(&v, "x".into()), y).1;
                 let used = len(&probe) - 1 + spare(&v);
-                if used + want > LIMIT || !fits(&probe, 0) { continue; }
-                let v = match lyric(&ctx, &o, lead, LIMIT - used) { Some(t) => with_lyric(&v, clip(&caps(&o, t), LIMIT - used)), None => match title { Some(t) => with_lyric(&v, clip(&t, LIMIT - used)), None => v.clone() } };
-                let r = draw(&v, y);
+                if used + want > limit || !fits_in(&probe, 0, free) { continue; }
+                let v = match lyric(&ctx, &o, lead, limit.saturating_sub(used)) { Some(t) => with_lyric(&v, clip(&caps(&o, crate::tunes::lyric(t, &ctx)), limit.saturating_sub(used))), None => match title { Some(t) => with_lyric(&v, clip(&t, limit.saturating_sub(used))), None => v.clone() } };
+                let r = draw(&v, y); let r = if s.x.tunes.ly_split && !fits_in(&r.1, 0, free) { draw(&crate::tunes::flat(v, lead), y) } else { r };
                 return Built { text: r.1, parts: r.0, dropped: vec![] };
             }
         }
@@ -376,8 +383,8 @@ pub fn everything(s: &Settings, l: &Live, now: Instant, vr: bool) -> Built {
     let (mut v, mut dropped) = (gather((true, 3, 3)), vec![]);
     loop {
         let r = draw(&v, y);
-        if v.len() <= 1 && !fits(&r.1, 0) { let mut b = alone(s, v.first().map(|x| x.0.as_str()).unwrap_or(""), v.first().map(|x| x.1.clone()).unwrap_or_default()); b.dropped = dropped; return b; }
-        if fits(&r.1, 0) { return Built { text: r.1, parts: r.0, dropped }; }
+        if v.len() <= 1 && !fits_in(&r.1, 0, free) { let mut b = alone(s, v.first().map(|x| x.0.as_str()).unwrap_or(""), v.first().map(|x| x.1.clone()).unwrap_or_default()); b.dropped = dropped; return b; }
+        if fits_in(&r.1, 0, free) { return Built { text: r.1, parts: r.0, dropped }; }
         dropped.insert(0, v.pop().unwrap().0);
     }
 }

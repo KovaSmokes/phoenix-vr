@@ -84,7 +84,7 @@ fn player(v: &Value) -> Option<(Media, String, bool, Option<u32>, String)> {
     let title = i["name"].as_str().filter(|t| !t.is_empty())?;
     let who = i["artists"].as_array().map(|a| a.iter().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| i["show"]["name"].as_str().unwrap_or("").into());
     let m = Media { title: title.into(), artist: who, album: i["album"]["name"].as_str().unwrap_or("").into(), playing: v["is_playing"].as_bool().unwrap_or(false), pos: v["progress_ms"].as_f64().unwrap_or(0.0) / 1000.0, dur: i["duration_ms"].as_f64().unwrap_or(0.0) / 1000.0,
-        shuffle: v["shuffle_state"].as_bool().unwrap_or(false), repeat: match v["repeat_state"].as_str() { Some("track") => 1, Some("context") => 2, _ => 0 }, at: Some(Instant::now()), ..Default::default() };
+        shuffle: v["shuffle_state"].as_bool().unwrap_or(false), repeat: match v["repeat_state"].as_str() { Some("track") => 1, Some("context") => 2, _ => 0 }, at: Some(Instant::now()), from: "Spotify".into(), can: true, ..Default::default() };
     Some((m, i["uri"].as_str().unwrap_or("").into(), i["explicit"].as_bool().unwrap_or(false), v["device"]["volume_percent"].as_u64().map(|x| x.min(100) as u32), v["device"]["name"].as_str().unwrap_or("").into()))
 }
 fn say(sh: &Shared, state: &'static str, msg: &str) {
@@ -153,7 +153,7 @@ pub fn run(sh: Shared, rx: Receiver<Ask>) {
                 next = Instant::now();
             }
             Ok(Ask::Disconnect) => { k.forget(); uri.clear(); say(&sh, "", ""); crate::song::spot(&sh); }
-            Ok(Ask::Do(d)) => { let on = sh.live.lock().unwrap().spot.playing; let r = match d.as_str() { "next" => k.call("POST", "/me/player/next"), "prev" => k.call("POST", "/me/player/previous"), _ => k.call("PUT", if on { "/me/player/pause" } else { "/me/player/play" }) }; if let Err(e) = r { crate::log::write(&format!("Spotify: button did not work, {}", words(&e))); } next = Instant::now() + Duration::from_millis(500); }
+            Ok(Ask::Do(d)) => { let (on, mixed) = { let l = sh.live.lock().unwrap(); (l.spot.playing, l.spot.shuffle) }; let r = match d.as_str() { "next" => k.call("POST", "/me/player/next"), "prev" => k.call("POST", "/me/player/previous"), "shuffle" => k.call("PUT", &format!("/me/player/shuffle?state={}", !mixed)), _ => k.call("PUT", if on { "/me/player/pause" } else { "/me/player/play" }) }; if let Err(e) = r { crate::log::write(&format!("Spotify: button did not work, {}", words(&e))); } next = Instant::now() + Duration::from_millis(500); }
             Ok(Ask::Volume(v)) => { match k.call("PUT", &format!("/me/player/volume?volume_percent={}", v.min(100))) { Ok(_) => sh.live.lock().unwrap().sp.volume = Some(v.min(100)), Err(e) => crate::log::write(&format!("Spotify: volume did not change, {}", words(&e))) } next = Instant::now() + Duration::from_millis(700); }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
             _ => {}

@@ -6,7 +6,7 @@ pub const S: f32 = 2.0;
 /// Heating, saying I'm in and leaving a party take a touch this long. Everything else is a tap.
 pub const HOLD: Duration = Duration::from_millis(1000);
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Id { Heat, Stop, Longer, Hotter, Up, Down, Connect, Page(Page), Preset(usize), Light(usize), Before, More, Lantern, Start, Join, NoThanks, In, NotMe, Leave }
+pub enum Id { Heat, Stop, Longer, Hotter, Up, Down, Connect, Page(Page), Pick(usize), Preset(usize), Light(usize), Before, More, Lantern, Start, Join, NoThanks, In, NotMe, Leave }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Page { #[default] Heat, Presets, Lights, Party }
 fn holds(id: Id) -> bool { matches!(id, Id::Heat | Id::In | Id::Leave) }
@@ -16,12 +16,14 @@ pub enum Look { Main, Light, Plain, Tab }
 pub struct Btn { pub id: Id, pub at: [f32; 4], pub text: String, pub look: Look, pub sub: String, pub colors: Vec<Rgb>, pub picked: bool }
 fn b(id: Id, x: f32, y: f32, w: f32, h: f32, t: &str, look: Look) -> Btn { Btn { id, at: [x, y, w, h], text: t.into(), look, sub: String::new(), colors: vec![], picked: false } }
 #[derive(Clone, PartialEq, Debug, Default)]
-pub struct View { pub big: String, pub head: String, pub lines: Vec<String>, pub bar: Option<f32>, pub btns: Vec<Btn>, pub tag: String, pub hot: bool }
+pub struct View { pub big: String, pub head: String, pub lines: Vec<String>, pub bar: Option<f32>, pub btns: Vec<Btn>, pub tag: String, pub hot: bool, /// Which picture of the Peak is next to the buttons. 0 is none.
+    pub pic: u32 }
 /// What the panel needs to know about the Peak.
 #[derive(Clone, Default)]
 pub struct Facts { pub on: bool, pub busy: bool, pub word: String, pub hot: bool, pub cooling: bool, pub ready: bool, pub f: Option<i64>, pub goal: Option<i64>, pub left: Option<f64>, pub all: Option<f64>, pub preset: String, pub battery: Option<u8>, pub dabs: u32, pub trouble: String, /// It was hot when the line dropped, so Stop stays there.
     pub lost: bool, /// Which preset is picked, and all four: name, temperature and seconds.
-    pub at: usize, pub presets: Vec<(String, Option<i64>, Option<f64>)>, pub looks: Vec<(String, Vec<Rgb>)>, pub party: Crowd }
+    pub at: usize, pub presets: Vec<(String, Option<i64>, Option<f64>)>, pub looks: Vec<(String, Vec<Rgb>)>, pub party: Crowd, pub pic: u32, /// The Peaks that connected before.
+    pub known: Vec<String> }
 /// The party, as far as the panel cares.
 #[derive(Clone, Default)]
 pub struct Crowd { pub setup: bool, pub state: String, pub msg: String, pub code: String, pub asked: String, pub all: usize, pub inn: usize, pub late: Vec<String>, pub ready: bool, pub dabs: Option<u64>, pub zero: Option<u64>, /// The preset that heats in the party.
@@ -29,11 +31,12 @@ pub struct Crowd { pub setup: bool, pub state: String, pub msg: String, pub code
 /// What the panel remembers between touches.
 #[derive(Default)]
 pub struct Mem { pub page: Page, shelf: usize, lantern: bool, /// The lantern was the last thing touched.
-    lit: Option<Instant>, was_hot: bool, goal: Option<(i64, Instant)>, pick: Option<(usize, Instant)>, look: Option<(usize, usize)>, /// The light each preset had before the panel changed it.
+    lit: Option<Instant>, was_hot: bool, goal: Option<(i64, Instant)>, pick: Option<(usize, Instant)>, look: Option<(usize, String)>, /// The light each preset had before the panel changed it.
     before: [Option<(String, Vec<Rgb>)>; 4] }
 fn time(s: f64) -> String { let s = s.max(0.0).round() as u64; format!("{}:{:02}", s / 60, s % 60) }
 pub fn view(k: &Facts, m: &Mem) -> View {
     let mut v = match m.page { Page::Heat => heat(k), Page::Party => party(k), _ if !k.on => heat(k), Page::Presets => presets(k), Page::Lights => lights(k, m) };
+    if k.pic > 0 && v.btns.iter().any(|b| b.look != Look::Tab) && (m.page == Page::Heat || !k.on && m.page != Page::Party) { v.pic = k.pic; for b in &mut v.btns { b.at[0] = 142.0 + (b.at[0] - 22.0) * 296.0 / 416.0; b.at[2] *= 296.0 / 416.0; } }
     if !k.trouble.is_empty() { v.head = "Not done".into(); v.lines = vec![k.trouble.clone()]; if v.big.is_empty() { v.btns.clear(); } }
     v.tag = match (k.on, k.f) { (true, Some(f)) => format!("{f}°  {}", k.battery.map(|b| format!("{b}%")).unwrap_or_default()), _ => "Puffco".into() }; v.hot = k.hot;
     for (i, (p, n)) in [(Page::Heat, "Heat"), (Page::Presets, "Presets"), (Page::Lights, "Lights"), (Page::Party, "Party")].into_iter().enumerate() { let mut t = b(Id::Page(p), 22.0 + 106.0 * i as f32, 324.0, 98.0, 54.0, n, Look::Tab); t.picked = p == m.page; v.btns.push(t); } v
@@ -44,7 +47,7 @@ fn presets(k: &Facts) -> View {
 fn lights(k: &Facts, m: &Mem) -> View {
     let mut t: Vec<Btn> = vec![]; let old = m.before.get(k.at).and_then(|b| b.as_ref()); let mut all: Vec<(Id, &str, &[Rgb])> = old.map(|o| (Id::Before, "Before", o.1.as_slice())).into_iter().collect(); all.extend(k.looks.iter().enumerate().map(|(i, l)| (Id::Light(i), l.0.as_str(), l.1.as_slice())));
     let each = if all.len() > 5 { 4 } else { 5 }; let shelf = m.shelf % all.len().div_ceil(each).max(1);
-    for (id, n, c) in all.iter().skip(shelf * each).take(each) { let mut x = b(*id, 0.0, 0.0, 0.0, 0.0, n, Look::Plain); x.colors = c.to_vec(); x.picked = matches!(id, Id::Light(i) if m.look == Some((k.at, *i))); t.push(x); }
+    for (id, n, c) in all.iter().skip(shelf * each).take(each) { let mut x = b(*id, 0.0, 0.0, 0.0, 0.0, n, Look::Plain); x.colors = c.to_vec(); x.picked = matches!(id, Id::Light(_)) && m.look.as_ref().is_some_and(|l| l.0 == k.at && l.1 == *n); t.push(x); }
     if all.len() > 5 { t.push(b(Id::More, 0.0, 0.0, 0.0, 0.0, "More", Look::Plain)); } let mut l = b(Id::Lantern, 0.0, 0.0, 0.0, 0.0, "Lantern", Look::Plain); l.sub = if m.lantern { "Turn off" } else { "Turn on" }.into(); t.push(l);
     for (i, x) in t.iter_mut().enumerate() { x.at = [22.0 + 142.0 * (i % 3) as f32, 54.0 + 130.0 * (i / 3) as f32, 132.0, 120.0]; } View { btns: t, lines: vec![format!("Light for {}", k.preset)], ..Default::default() }
 }
@@ -65,7 +68,7 @@ fn party(k: &Facts) -> View {
 fn heat(k: &Facts) -> View {
     let deg = |f: Option<i64>| f.map(|f| format!("{f}°")).unwrap_or("--".into());
     if !k.on && k.lost { return View { big: "Peak".into(), head: "Lost the line".into(), lines: vec!["Stops once it is back".into(), "or use the Peak's button".into()], btns: vec![b(Id::Stop, 22.0, 120.0, 416.0, 188.0, "Stop", Look::Light)], ..Default::default() }; }
-    if !k.on { return View { big: "Peak".into(), head: if k.busy { "One moment".into() } else { "Not connected".into() }, lines: vec![k.word.clone()], btns: if k.busy { vec![] } else { vec![b(Id::Connect, 22.0, 120.0, 416.0, 188.0, "Connect", Look::Main)] }, ..Default::default() }; }
+    if !k.on { return View { big: "Peak".into(), head: if k.busy { "One moment".into() } else { "Not connected".into() }, lines: vec![k.word.clone()], btns: if k.busy { vec![] } else if k.known.len() > 1 { let n = k.known.len().min(3); let h = (194.0 - 10.0 * (n - 1) as f32) / n as f32; k.known.iter().take(n).enumerate().map(|(i, t)| b(Id::Pick(i), 22.0, 114.0 + (h + 10.0) * i as f32, 416.0, h, t, if i == 0 { Look::Main } else { Look::Plain })).collect() } else { vec![b(Id::Connect, 22.0, 120.0, 416.0, 188.0, "Connect", Look::Main)] }, ..Default::default() }; }
     if k.hot {
         let bar = if k.ready { match (k.left, k.all) { (Some(l), Some(a)) if a > 0.0 => Some((l / a) as f32), _ => None } } else if k.cooling { None } else { match (k.f, k.goal) { (Some(f), Some(g)) if g > 75 => Some((f - 75) as f32 / (g - 75) as f32), _ => None } };
         return View { big: deg(k.f), head: k.word.clone(), lines: vec![k.goal.filter(|_| !k.cooling).map(|g| format!("of {g}°F")).unwrap_or_default(), if k.ready { k.left.map(|l| format!("{} left", time(l))).unwrap_or_default() } else { k.preset.clone() }], bar: Some(bar.unwrap_or(0.0).clamp(0.0, 1.0)), btns: vec![b(Id::Stop, 22.0, 132.0, 416.0, 88.0, "Stop", Look::Light), b(Id::Longer, 22.0, 232.0, 202.0, 76.0, "+ 15 sec", Look::Plain), b(Id::Hotter, 236.0, 232.0, 202.0, 76.0, "+ 10°", Look::Plain)], ..Default::default() };
@@ -82,7 +85,7 @@ pub fn facts(i: &crate::peak::Info, q: &crate::party::Party, setup: bool, m: &mu
     let word = match (i.state.as_str(), n) { (_, Some(n)) => word(n.state).to_string(), ("scanning", _) if !i.found.is_empty() => "Pick your Peak on the PC".into(), ("scanning", _) => "Looking for your Peak".into(), ("error", _) => "Look at the PC to see why".into(), _ if busy => "Connecting".into(), _ => "Hold its button until it glows blue".into() };
     let color = |c: &[String]| c.iter().filter_map(|c| rgb(c)).collect::<Vec<_>>(); let people = q.room["people"].as_array().map(|a| a.as_slice()).unwrap_or(&[]); let late: Vec<String> = people.iter().filter(|p| p["ready"] != true).filter_map(|p| p["name"].as_str()).map(|t| crate::compose::clip(t, 20)).collect();
     let crowd = Crowd { preset: q.preset.and_then(|p| i.copy.as_ref()?.profiles.get(p)).map(|p| format!("{}{}", p.name, p.temp.map(|t| format!(", {}°F", f(t))).unwrap_or_default())).unwrap_or_default(), setup, state: q.state.clone(), msg: q.msg.clone(), code: q.code.clone(), asked: q.asked.clone(), all: people.len(), inn: people.len() - late.len(), late, ready: q.ready, dabs: q.dabs(), zero: q.zero.map(|z| z.saturating_duration_since(now).as_secs_f64().ceil() as u64) };
-    let mut k = Facts { at, presets: i.copy.iter().flat_map(|c| &c.profiles).map(|p| (p.name.clone(), p.temp.map(f), p.secs)).collect(), looks: i.looks.iter().map(|l| (l.0.clone(), color(&l.1))).collect(), party: crowd, on: n.is_some(), busy, word, hot, cooling: n.map(|n| n.state == 9).unwrap_or(false), ready: n.map(|n| n.state == 8).unwrap_or(false), f: n.and_then(|n| n.temp).map(f), goal: if hot { n.and_then(|n| n.goal).map(f) } else { None }.or(set.and_then(|p| p.temp).map(f)), left: n.and_then(|n| Some((n.all? - n.gone?).max(0.0))), all: n.and_then(|n| n.all), preset: set.map(|p| p.name.clone()).unwrap_or_default(), battery: n.and_then(|n| n.battery), dabs: i.dabs.last(crate::win::day(), 1), trouble: String::new(), lost: i.lost_hot() };
+    let mut k = Facts { pic: i.pic.as_ref().map(|p| p.0).unwrap_or(0), known: i.known.iter().map(|k| crate::compose::clip(if k.name.is_empty() { "Peak Pro" } else { &k.name }, 24)).collect(), at, presets: i.copy.iter().flat_map(|c| &c.profiles).map(|p| (p.name.clone(), p.temp.map(f), p.secs)).collect(), looks: i.looks.iter().map(|l| (l.0.clone(), color(&l.1))).collect(), party: crowd, on: n.is_some(), busy, word, hot, cooling: n.map(|n| n.state == 9).unwrap_or(false), ready: n.map(|n| n.state == 8).unwrap_or(false), f: n.and_then(|n| n.temp).map(f), goal: if hot { n.and_then(|n| n.goal).map(f) } else { None }.or(set.and_then(|p| p.temp).map(f)), left: n.and_then(|n| Some((n.all? - n.gone?).max(0.0))), all: n.and_then(|n| n.all), preset: set.map(|p| p.name.clone()).unwrap_or_default(), battery: n.and_then(|n| n.battery), dabs: i.dabs.last(crate::win::day(), 1), trouble: String::new(), lost: i.lost_hot() };
     if m.goal.map(|g| k.hot || Some(g.0) == k.goal || now.duration_since(g.1) > Duration::from_secs(4)).unwrap_or(false) { m.goal = None; } if let Some(g) = m.goal { k.goal = Some(g.0); }
     // Stop has to be right there the moment it starts.
     if k.hot && if m.page == Page::Party { k.party.state != "in" } else { !m.was_hot } { m.page = Page::Heat; } m.was_hot = k.hot; k
@@ -93,6 +96,7 @@ pub fn press(id: Id, k: &Facts, m: &mut Mem, i: &crate::peak::Info, now: Instant
     use crate::{party::Ask, peak::Do}; use serde_json::json; let act = |v| vec![Order::Peak(Do::Act(v))]; let ask = |a| vec![Order::Party(a)];
     m.lit = (id == Id::Lantern).then_some(now);
     match id {
+        Id::Pick(n) => i.known.get(n).map(|k| Order::Peak(Do::Pick(k.address.clone(), k.name.clone()))).into_iter().collect(),
         Id::Connect => vec![Order::Peak(Do::Connect)], Id::Heat => act(json!({"do": "heat", "i": k.at})), Id::Stop => act(json!({"do": "stop"})), Id::Longer => act(json!({"do": "longer"})), Id::Hotter => act(json!({"do": "hotter"})),
         Id::Up | Id::Down => { let Some(g) = k.goal else { return vec![] }; let g = step_to(id, g); m.goal = Some((g, now)); act(json!({"do": "profile", "i": k.at, "f": g})) }
         Id::Page(p) => { m.page = p; vec![] } Id::More => { m.shelf += 1; vec![] }
@@ -100,7 +104,7 @@ pub fn press(id: Id, k: &Facts, m: &mut Mem, i: &crate::peak::Info, now: Instant
         Id::Light(n) => {
             let Some(l) = i.looks.get(n) else { return vec![] }; if k.hot { return vec![]; }
             if m.before[k.at].is_none() { m.before[k.at] = i.copy.as_ref().and_then(|c| c.profiles.get(k.at)?.light.as_ref()).map(|l| (l.raw.clone(), l.colors.iter().filter_map(|c| rgb(c)).collect())); }
-            m.look = Some((k.at, n)); act(json!({"do": "light", "to": [k.at], "light": l.2}))
+            m.look = Some((k.at, l.0.clone())); act(json!({"do": "light", "to": [k.at], "light": l.2}))
         }
         Id::Before => { if k.hot { return vec![]; } let Some(o) = m.before[k.at].take() else { return vec![] }; m.look = None; act(json!({"do": "light", "to": [k.at], "light": {"raw": o.0}})) }
         Id::Lantern => { m.lantern = !m.lantern; act(json!({"do": "lantern", "on": m.lantern})) }
@@ -144,32 +148,37 @@ pub type Rgb = [u8; 3];
 #[derive(Clone, Copy, PartialEq)]
 pub struct Paint { pub back: Rgb, pub ink: Rgb, pub accent: Rgb }
 pub fn rgb(h: &str) -> Option<Rgb> { let n = u32::from_str_radix(h.strip_prefix('#')?, 16).ok()?; Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]) }
-fn bright(c: Rgb) -> f32 { 0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32 }
-fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb { std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t) as u8) }
+pub fn bright(c: Rgb) -> f32 { 0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32 }
+pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb { std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t) as u8) }
 pub struct Pic { pub w: usize, pub h: usize, pub px: Vec<u8> }
-fn font(bold: bool) -> &'static fontdue::Font { static F: OnceLock<[fontdue::Font; 2]> = OnceLock::new(); let f = F.get_or_init(|| [&include_bytes!("fonts/geist-400.ttf")[..], &include_bytes!("fonts/geist-600.ttf")[..]].map(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings { scale: 60.0, ..Default::default() }).expect("font"))); &f[bold as usize] }
+pub fn font(bold: bool) -> &'static fontdue::Font { static F: OnceLock<[fontdue::Font; 2]> = OnceLock::new(); let f = F.get_or_init(|| [&include_bytes!("fonts/geist-400.ttf")[..], &include_bytes!("fonts/geist-600.ttf")[..]].map(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings { scale: 60.0, ..Default::default() }).expect("font"))); &f[bold as usize] }
 impl Pic {
-    fn new(w: f32, h: f32) -> Pic { let (w, h) = ((w * S) as usize, (h * S) as usize); Pic { w, h, px: vec![0; w * h * 4] } }
-    fn dot(&mut self, x: usize, y: usize, c: Rgb, a: f32) { let i = (y * self.w + x) * 4; let p = &mut self.px[i..i + 4]; let b = p[3] as f32 / 255.0; let o = a + b * (1.0 - a); if o <= 0.0 { return; } for k in 0..3 { p[k] = ((c[k] as f32 * a + p[k] as f32 * b * (1.0 - a)) / o) as u8; } p[3] = (o * 255.0) as u8; }
+    pub fn new(w: f32, h: f32) -> Pic { let (w, h) = ((w * S) as usize, (h * S) as usize); Pic { w, h, px: vec![0; w * h * 4] } }
+    pub fn dot(&mut self, x: usize, y: usize, c: Rgb, a: f32) { let i = (y * self.w + x) * 4; let p = &mut self.px[i..i + 4]; let b = p[3] as f32 / 255.0; let o = a + b * (1.0 - a); if o <= 0.0 { return; } for k in 0..3 { p[k] = ((c[k] as f32 * a + p[k] as f32 * b * (1.0 - a)) / o) as u8; } p[3] = (o * 255.0) as u8; }
     /// A rounded box that fades through some colors from side to side.
     fn faded(&mut self, r: [f32; 4], round: f32, c: &[Rgb], dark: f32) { for i in 0..self.w { let x = (i as f32 + 0.5) / S; if x < r[0] - 1.0 || x > r[0] + r[2] + 1.0 { continue; } let p = ((x - r[0]) / r[2]).clamp(0.0, 1.0) * (c.len() - 1) as f32; let j = (p as usize).min(c.len() - 1); let col = mix(mix(c[j], c[(j + 1).min(c.len() - 1)], p.fract()), [0; 3], dark); self.strip(r, round, col, i); } }
     fn strip(&mut self, r: [f32; 4], round: f32, c: Rgb, px: usize) { let [x, y, w, h] = r.map(|v| v * S); let round = round * S; for py in (y.max(0.0) as usize)..((y + h).ceil() as usize).min(self.h) { let dx = (px as f32 + 0.5 - x - w / 2.0).abs() - (w / 2.0 - round); let dy = (py as f32 + 0.5 - y - h / 2.0).abs() - (h / 2.0 - round); let a = (0.5 - (dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - round)).clamp(0.0, 1.0); if a > 0.0 { self.dot(px, py, c, a); } } }
     /// A rounded box, drawn only up to `cut` across, for the part of a hold that is done.
-    fn boxed(&mut self, r: [f32; 4], round: f32, c: Rgb, cut: f32) {
+    pub fn boxed(&mut self, r: [f32; 4], round: f32, c: Rgb, cut: f32) {
         let [x, y, w, h] = r.map(|v| v * S); let round = (round * S).min(w / 2.0).min(h / 2.0); let end = x + w * cut;
         for py in (y.floor().max(0.0) as usize)..((y + h).ceil() as usize).min(self.h) { for px in (x.floor().max(0.0) as usize)..(end.ceil().max(0.0) as usize).min(self.w) {
             let (cx, cy) = (px as f32 + 0.5, py as f32 + 0.5); let dx = (cx - x - w / 2.0).abs() - (w / 2.0 - round); let dy = (cy - y - h / 2.0).abs() - (h / 2.0 - round); let d = dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - round;
             let a = (0.5 - d).clamp(0.0, 1.0) * (end - cx + 0.5).clamp(0.0, 1.0); if a > 0.0 { self.dot(px, py, c, a); } } }
     }
-    fn wide(t: &str, size: f32, bold: bool) -> f32 { let f = font(bold); let mut last = None; t.chars().map(|c| { let k = last.and_then(|l| f.horizontal_kern(l, c, size * S)).unwrap_or(0.0); last = Some(c); k + f.metrics(c, size * S).advance_width }).sum::<f32>() / S }
+    pub fn wide(t: &str, size: f32, bold: bool) -> f32 { let f = font(bold); let mut last = None; t.chars().map(|c| { let k = last.and_then(|l| f.horizontal_kern(l, c, size * S)).unwrap_or(0.0); last = Some(c); k + f.metrics(c, size * S).advance_width }).sum::<f32>() / S }
     /// Text with its baseline at y. Side is 0 for left, 0.5 for the middle and 1 for right. It shrinks when it does not fit in `room`.
-    fn text(&mut self, t: &str, x: f32, y: f32, size: f32, bold: bool, c: Rgb, side: f32, room: f32) {
+    pub fn text(&mut self, t: &str, x: f32, y: f32, size: f32, bold: bool, c: Rgb, side: f32, room: f32) {
         let mut size = size; let w = Pic::wide(t, size, bold); if w > room { size *= room / w; } let mut at = (x - Pic::wide(t, size, bold) * side) * S; let f = font(bold); let mut last = None;
         for ch in t.chars() { at += last.and_then(|l| f.horizontal_kern(l, ch, size * S)).unwrap_or(0.0); last = Some(ch); let (m, b) = f.rasterize(ch, size * S); let (gx, gy) = ((at + m.xmin as f32).round() as i32, (y * S).round() as i32 - m.height as i32 - m.ymin);
             for j in 0..m.height { for i in 0..m.width { let a = b[j * m.width + i]; let (px, py) = (gx + i as i32, gy + j as i32); if a > 0 && px >= 0 && py >= 0 && (px as usize) < self.w && (py as usize) < self.h { self.dot(px as usize, py as usize, c, a as f32 / 255.0); } } } at += m.advance_width; }
     }
 }
-const HEART: Rgb = [0xff, 0x94, 0xb8];
+pub const HEART: Rgb = [0xff, 0x94, 0xb8];
+/// The panel with the picture of the Peak on it.
+pub fn draw_with(v: &View, k: &Touch, p: &Paint, now: Instant, pic: Option<&Pic>) -> Pic {
+    let mut c = draw(v, k, p, now); let Some(q) = pic.filter(|_| k.open && v.pic > 0) else { return c }; let (bx, by, bw, bh) = (20.0 * S, 124.0 * S, 112.0 * S, 186.0 * S); let k = (bw / q.w as f32).min(bh / q.h as f32); let (w, h) = (q.w as f32 * k, q.h as f32 * k); let (x0, y0) = ((bx + (bw - w) / 2.0) as usize, (by + (bh - h) / 2.0) as usize);
+    for y in 0..h as usize { for x in 0..w as usize { let i = ((y as f32 / k) as usize).min(q.h - 1) * q.w + ((x as f32 / k) as usize).min(q.w - 1); let s = &q.px[i * 4..i * 4 + 4]; if s[3] > 0 && x0 + x < c.w && y0 + y < c.h { c.dot(x0 + x, y0 + y, [s[0], s[1], s[2]], s[3] as f32 / 255.0); } } } c
+}
 pub fn draw(v: &View, k: &Touch, p: &Paint, now: Instant) -> Pic {
     let dim = mix(p.back, p.ink, 0.66); let field = mix(p.back, p.ink, 0.12);
     if !k.open { let (w, h) = TAG; let mut c = Pic::new(w, h); c.boxed([2.0, 2.0, w - 4.0, h - 4.0], 34.0, if v.hot { HEART } else { field }, 1.0); c.text(&v.tag, w / 2.0, 47.0, 31.0, true, if v.hot { [0x20, 0x10, 0x16] } else { p.ink }, 0.5, w - 36.0); return c; }
@@ -262,9 +271,10 @@ mod tests {
         let mut all = vec![("tag", draw(&view(&some(), &Mem::default()), &k, &p, now)), ("taghot", draw(&view(&hot, &Mem::default()), &k, &p, now))]; k.open = true; all.push(("idle", draw(&view(&some(), &Mem::default()), &k, &p, now)));
         k.over = Some(Id::Heat); k.down = Some((Some(Id::Heat), now)); all.push(("hold", draw(&view(&some(), &Mem::default()), &k, &p, now + Duration::from_millis(620)))); k.down = None; k.over = Some(Id::Stop); all.push(("heating", draw(&view(&hot, &Mem::default()), &k, &p, now))); k.over = None;
         all.push(("ready", draw(&view(&Facts { ready: true, left: Some(38.0), all: Some(45.0), f: Some(510), word: "Ready, enjoy".into(), ..hot.clone() }, &Mem::default()), &k, &p, now))); all.push(("off", draw(&view(&Facts { word: "Hold its button until it glows blue".into(), ..Default::default() }, &Mem::default()), &k, &p, now))); all.push(("long", draw(&view(&Facts { preset: "Émilie's very long one".into(), ..some() }, &Mem::default()), &k, &p, now)));
-        let on = |page| Mem { page, look: Some((1, 0)), ..Default::default() }; let mut f = Facts { at: 1, presets: vec![("Low".into(), Some(490), Some(40.0)), ("Medium".into(), Some(510), Some(45.0)), ("High".into(), Some(530), Some(50.0)), ("Émilie's long one".into(), Some(545), Some(60.0))], looks: [("Phoenix", ["#ff2a00", "#ffc400"]), ("Northern lights", ["#12e2a3", "#5b3bff"]), ("Deep sea", ["#0040ff", "#00ffd0"]), ("Ice", ["#d9f6ff", "#4aa8ff"]), ("Toxic", ["#8fff00", "#00c46a"]), ("Cherry", ["#ff1744", "#ff1744"])].iter().map(|(n, c)| (n.to_string(), c.iter().map(|c| rgb(c).unwrap()).collect())).collect(), party: Crowd { setup: true, state: "in".into(), code: "K7QF2M".into(), all: 4, inn: 3, late: vec!["Wraith".into()], dabs: Some(7), ..Default::default() }, ..some() };
+        let on = |page| Mem { page, look: Some((1, "Phoenix".into())), ..Default::default() }; let mut f = Facts { at: 1, presets: vec![("Low".into(), Some(490), Some(40.0)), ("Medium".into(), Some(510), Some(45.0)), ("High".into(), Some(530), Some(50.0)), ("Émilie's long one".into(), Some(545), Some(60.0))], looks: [("Phoenix", ["#ff2a00", "#ffc400"]), ("Northern lights", ["#12e2a3", "#5b3bff"]), ("Deep sea", ["#0040ff", "#00ffd0"]), ("Ice", ["#d9f6ff", "#4aa8ff"]), ("Toxic", ["#8fff00", "#00c46a"]), ("Cherry", ["#ff1744", "#ff1744"])].iter().map(|(n, c)| (n.to_string(), c.iter().map(|c| rgb(c).unwrap()).collect())).collect(), party: Crowd { setup: true, state: "in".into(), code: "K7QF2M".into(), all: 4, inn: 3, late: vec!["Wraith".into()], dabs: Some(7), ..Default::default() }, ..some() };
         k.over = None; all.push(("presets", draw(&view(&f, &on(Page::Presets)), &k, &p, now))); all.push(("lights", draw(&view(&f, &on(Page::Lights)), &k, &p, now))); all.push(("party", draw(&view(&f, &on(Page::Party)), &k, &p, now))); f.party.ready = true; f.party.zero = Some(4); all.push(("count", draw(&view(&f, &on(Page::Party)), &k, &p, now)));
         f.party = Crowd { setup: true, ..Default::default() }; all.push(("start", draw(&view(&f, &on(Page::Party)), &k, &p, now))); f.party.asked = "K7QF2M".into(); all.push(("asked", draw(&view(&f, &on(Page::Party)), &k, &p, now))); f.trouble = "Lava lamp and Confetti need newer software on your Peak.".into(); all.push(("trouble", draw(&view(&f, &on(Page::Lights)), &k, &p, now)));
+        if let Some(px) = std::env::var("RIG_IN").ok().and_then(|p| std::fs::read(p).ok()) { let pic = Pic { w: 224, h: 404, px }; k.over = None; let base = Facts { pic: 1, ..some() }; for (n, f) in [("pic-idle", base.clone()), ("pic-hot", Facts { hot: true, word: "Heating up".into(), f: Some(312), ..base.clone() }), ("pic-off", Facts { pic: 1, word: "Hold its button until it glows blue".into(), known: vec!["Kovas puffco".into(), "Living room".into(), "Travel Peak".into()], ..Default::default() })] { all.push((n, draw_with(&view(&f, &Mem::default()), &k, &p, now, Some(&pic)))); } }
         for (n, c) in all { assert_eq!(c.px.len(), c.w * c.h * 4); assert!(c.px.chunks(4).any(|p| p[3] == 255)); if let Ok(d) = std::env::var("PANEL_OUT") { std::fs::write(format!("{d}/{n}.{}x{}.rgba", c.w, c.h), &c.px).unwrap(); } }
     }
 }

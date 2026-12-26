@@ -1,4 +1,8 @@
-const { html, render, Component } = window.htmPreact;
+const { render, Component } = window.htmPreact;
+// Streamer mode swaps names and places for dots in everything that is drawn. What people type and what gets sent stays as it is.
+let MASK = null; const SPOTS = new WeakMap();
+const spots = (st) => { let tag = false, q = ''; return st.map((x) => { for (const c of x) { if (q) { if (c === q) q = ''; } else if (tag && (c === '"' || c === "'")) q = c; else if (c === '<') tag = true; else if (c === '>') tag = false; } return !tag || /\stitle=["']?[^"'=]*$/.test(x); }); };
+const html = (st, ...v) => { if (MASK) { let t = SPOTS.get(st); if (!t) SPOTS.set(st, (t = spots(st))); const m = (x) => (typeof x === 'string' ? MASK(x) : x); v = v.map((x, i) => (!t[i] ? x : Array.isArray(x) ? x.map(m) : m(x))); } return window.htmPreact.html(st, ...v); };
 const ICON = {
   status: 'M4 5h16v11H10l-5 4v-4H4z', heart: 'M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', pc: 'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
@@ -74,7 +78,9 @@ const THEMES = [
   ['graphite', 'Graphite', '#17181b', '#1d1e22', '#ededf0', '#c9b8ff'], ['black', 'Blackout', '#000000', '#0e0e10', '#f5f5f7', '#f5f5f7'], ['midnight', 'Midnight', '#1a2133', '#212a40', '#f3f1ea', '#f5ce6e'],
   ['ember', 'Ember', '#1a1311', '#241a17', '#f7ece6', '#ff8a5c'], ['sakura', 'Sakura', '#1d151a', '#281d24', '#f8ebf1', '#ff94b8'],
   ['ocean', 'Ocean', '#0f1a20', '#15242c', '#e6f2f5', '#6fd3e3'], ['grape', 'Grape', '#181326', '#211a34', '#efeaf9', '#a98bff'], ['cherry', 'Cherry', '#190f12', '#24161a', '#f8eaec', '#ff5f6d'],
-  ['day', 'Daylight', '#f4f5f7', '#ffffff', '#15171c', '#3d5afe'], ['rose', 'Rose', '#fbf1f4', '#ffffff', '#2b1620', '#c2255c'], ['mint', 'Mint', '#eff7f3', '#ffffff', '#10241c', '#0b7a55']
+  ['day', 'Daylight', '#f4f5f7', '#ffffff', '#15171c', '#3d5afe'], ['rose', 'Rose', '#fbf1f4', '#ffffff', '#2b1620', '#c2255c'], ['mint', 'Mint', '#eff7f3', '#ffffff', '#10241c', '#0b7a55'],
+  ['forest', 'Forest', '#101a14', '#17241c', '#e8f3ec', '#7fd08a'], ['dusk', 'Dusk', '#1b1626', '#261f35', '#f4eef8', '#ffa06b'], ['slate', 'Slate', '#1b2127', '#232b33', '#e9eef2', '#8fb8de'], ['cocoa', 'Cocoa', '#1c1613', '#28201b', '#f5ece4', '#e0b080'], ['toxic', 'Toxic', '#10130c', '#191e12', '#eef5e2', '#b6f03c'],
+  ['arcade', 'Arcade', '#0c0b1e', '#15132c', '#ecebff', '#ff5ad1'], ['ice', 'Ice', '#0e1722', '#152130', '#e8f3fc', '#a5dcff'], ['lilac', 'Lilac', '#f5f2fb', '#ffffff', '#1f1733', '#6b3fd1'], ['sand', 'Sand', '#f7f2e8', '#fffdf8', '#2a2113', '#8f5a0a'], ['sky', 'Sky', '#eef5fb', '#ffffff', '#12212e', '#0a6bb5']
 ].map(([id, name, bg, panel, text, accent]) => ({ id, name, bg, panel, text, accent }));
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
@@ -90,18 +96,17 @@ const paint = (t) => {
 };
 // What the icons need to know about the theme in use.
 const look = { mono: false, accent: '#c9b8ff', text: '#ffffff', key: '' };
+const skin = document.head.appendChild(document.createElement('style'));
 const dress = (s) => {
   const key = JSON.stringify([s.theme, s.mono_icons]); if (key === look.key) return;
-  const root = document.documentElement.style; const light = lum(s.theme.bg) > 0.35;
-  Object.entries(paint(s.theme)).forEach(([k, v]) => root.setProperty('--' + k, v)); root.colorScheme = light ? 'light' : 'dark';
+  // Every color goes in at once, so no half of an old theme can stay behind.
+  const light = lum(s.theme.bg) > 0.35; skin.textContent = `:root{color-scheme:${light ? 'light' : 'dark'};${Object.entries(paint(s.theme)).map(([k, v]) => `--${k}:${v}`).join(';')}}`;
   Object.assign(look, { key, mono: s.mono_icons, accent: s.theme.accent, text: light ? '#ffffff' : s.theme.text });
 };
 const tint = (id) => (look.mono ? look.accent : F[id] ? F[id][1] : look.accent);
-const PAGES = [['blocks', 'Features', 'M4 6h16M4 12h16M4 18h16'], ['heart', 'Heart rate', ICON.heart], ['status', 'Status', ICON.status], ['layouts', 'Layouts', 'M4 4h16v6H4zM4 14h7v6H4zM15 14h5v6h-5z'], ['themes', 'Themes', 'M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2.200-.6-1.500.4-2.800 2-2.800H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10zM7.500 11.500h.01M10 7.500h.01M15 7.500h.01'], ['options', 'Options', 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5'], ['updates', 'Updates', 'M20 11a8 8 0 0 0-14.300-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.300 4L20 15M20 20v-5h-5']];
 // The people who tried Phoenix VR first. The tab shows after seven clicks on the logo.
 const FLAME = 'M12 3c3.500 3 5.500 6 5.500 9.500a5.500 5.500 0 0 1-11 0C6.500 10.500 7.500 9 9 7.500c.3 1.700 1 2.700 2 3.200C10.700 8 11 5.500 12 3z';
 const CREW = [['swag1500', 'Early tester'], ['magicman', 'Early tester'], ['Wraith', 'Early tester'], ['glitchedking', 'Early tester']];
-const PEAK = ['peak', 'My Puffco', 'M9 21h6M8 21c-1.500-2-2-4-1.500-6.500L8.500 8h7l2 6.500c.5 2.500 0 4.500-1.500 6.500M10 8V4.500h4V8M7 14h10'];
 const mmss = (n) => Math.floor(n / 60) + ':' + String(Math.round(n) % 60).padStart(2, '0');
 // Colors and lights for the Puffco page.
 const RG = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -175,8 +180,7 @@ class Glow extends Component {
   render({ h, flat, label }) { return html`<canvas height=${h * 2} role="img" aria-label=${label || 'Light preview'} style=${`width:100%;height:${h}px;display:block;${flat ? 'border-radius:6px' : ''}`}></canvas>`; }
 }
 const drag = (fn) => (e) => { const el = e.currentTarget; const go = (q) => { const r = el.getBoundingClientRect(); fn(Math.min(1, Math.max(0, (q.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (q.clientY - r.top) / r.height))); }; e.preventDefault(); go(e); const up = () => { removeEventListener('pointermove', go); removeEventListener('pointerup', up); }; addEventListener('pointermove', go); addEventListener('pointerup', up); };
-const SECRET = ['crew', 'First flight', FLAME];
-const HOT = [['afk', 'Go AFK', 'Press again to come back'], ['mic', 'Toggle mic', 'Mutes and unmutes you in VRChat'], ['next', 'Next status', 'Skips to your next status message'], ['send', 'Chatbox on or off', 'Stops sending to VRChat, or starts again'], ['play', 'Play or pause', 'Whatever is playing on your PC'], ['skip', 'Skip song', 'Goes to the next song'], ['fav', 'Favorite song', 'Adds or removes a heart on the song in Spotify']];
+const HOT = [['afk', 'Go AFK', 'Press again to come back'], ['mic', 'Toggle mic', 'Mutes and unmutes you in VRChat'], ['next', 'Next status', 'Skips to your next status message'], ['send', 'Chatbox on or off', 'Stops sending to VRChat, or starts again'], ['play', 'Play or pause', 'Whatever is playing on your PC'], ['skip', 'Skip song', 'Goes to the next song'], ['fav', 'Favorite song', 'Adds or removes a heart on the song in Spotify'], ['look', 'Next look', 'Goes to the next look for your chatbox'], ['clear', 'Clear', 'Takes away what you sent, and ends AFK'], ['body_next', 'Next pose', 'Full body: goes to the next pose'], ['body_back', 'Pose before', 'Full body: goes one pose back'], ['body_auto', 'Automatic pose', 'Full body: finds out by itself again'], ['body_lock', 'Lock my body', 'Full body: hips and legs stay where they are']];
 // The names of keys, the same ones the program knows. Windows and the browser use the same numbers for them.
 const KEYS = { 32: 'Space', 33: 'Page up', 34: 'Page down', 35: 'End', 36: 'Home', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 45: 'Insert', 46: 'Delete', 19: 'Pause', 145: 'Scroll lock', 106: 'Num *', 107: 'Num +', 109: 'Num -', 110: 'Num .', 111: 'Num /', 186: ';', 187: '=', 188: ',', 189: '-', 190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 222: "'" };
 const keyName = (k) => ((k >= 65 && k <= 90) || (k >= 48 && k <= 57) ? String.fromCharCode(k) : k >= 96 && k <= 105 ? 'Num ' + (k - 96) : k >= 112 && k <= 135 ? 'F' + (k - 111) : KEYS[k]);
@@ -235,10 +239,17 @@ const Svg = ({ d, size = 20, color = 'currentColor', w = 2 }) => html`<svg aria-
 const Switch = ({ on, label, onClick, disabled }) => html`<button class="sw" role="switch" aria-checked=${String(!!on)} aria-label=${label} disabled=${disabled} onClick=${onClick}><i><b></b></i></button>`;
 const Check = ({ on, onChange, children, disabled }) => html`<label class="check"><span>${children}</span><input type="checkbox" checked=${on} disabled=${disabled} onChange=${(e) => onChange(e.target.checked)} /></label>`;
 
+// Two people changed the same thing: what only one of them changed is kept, and the program wins the rest.
+const both = (was, mine, now) => {
+  const t = JSON.stringify; const o = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  if (t(mine) === t(was)) return now; if (t(now) === t(was)) return mine; if (!o(was) || !o(mine) || !o(now)) return now;
+  const r = {}; for (const k of new Set([...Object.keys(now), ...Object.keys(mine)])) { const v = both(was[k], mine[k], now[k]); if (v !== undefined) r[k] = v; } return r;
+};
+
 class App extends Component {
   constructor() {
-    super();
-    this.state = { s: null, l: null, tab: 'blocks', sec: 'look', open: '', reorder: false, themeName: '', draft: '', test: 96, town: '', layName: '', newIcon: '', fancy: 'phoenix squad', copied: false };
+    super(); window.APP = this;
+    this.state = { s: null, l: null, tab: 'home', sec: 'look', open: '', reorder: false, themeName: '', draft: '', test: 96, town: '', layName: '', newIcon: '', fancy: 'phoenix squad', copied: false };
     window.phx = (l) => { window.INVR = !!l.vrInfo; // Nothing moves on the PC screen while somebody is in VR.
 
       const n = { l };
@@ -246,25 +257,57 @@ class App extends Component {
       if (l.news) { this.news = l.news; delete l.news; }
       // The first thing to show after an update is what changed.
       if (l.update.phase === 'updated' && !this.told) { this.told = true; n.tab = 'updates'; }
-      if (l.settings) { n.s = l.settings; delete l.settings; }
-      if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); if (l.quest) this.schema = forQuest(this.schema, n.s || this.state.s); if (!l.quest) this.schema = this.schema.map((x) => ({ ...x, groups: x.groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.q) })) })); if (!l.quest) this.schema.splice(this.schema.findIndex((x) => x.id === 'away') + 1, 0, { id: 'hotkeys', name: 'Hotkeys', group: 'You', groups: [], feats: [] }); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
+      // An older copy can arrive just after a change. It is asked for again instead of undoing that change.
+      // When the program changed something itself, what was just typed here is put on top of that.
+      if (l.settings) { const [rev, seen] = l.rev || [0, 0]; const busy = this.state.s && Date.now() - (this.edited || 0) < 500; if (busy) { clearTimeout(this.rt); this.rt = setTimeout(() => send('ready'), 600); } if (!busy || rev !== this.rev) n.s = this.take(l.settings, rev, seen); delete l.settings; }
+      addonsHide(l, n.s || this.state.s);
+      if (l.schema) { this.schema = l.schema.filter((x) => !x.hidden); if (l.quest) this.schema = forQuest(this.schema, n.s || this.state.s); if (!l.quest) this.schema = this.schema.map((x) => ({ ...x, groups: x.groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.q) })) })); if (!l.quest) this.schema.splice(this.schema.findIndex((x) => x.id === 'away') + 1, 0, { id: 'hotkeys', name: 'Hotkeys', group: 'You', groups: [], feats: [] }); this.schema.push(...addonsSections(l.quest)); this.def = {}; l.schema.forEach((x) => x.groups.forEach((g) => g.items.forEach((i) => { this.def[i.k] = i.v; }))); delete l.schema; }
       // A party link was clicked: show what it is about.
       if (l.party && l.party.asked && l.party.asked !== this.asked && !this.state.g) { n.tab = 'peak'; n.ptab = 'party'; } if (l.party && !this.state.g) this.asked = l.party.asked;
       this.setState(n);
     };
     // The secret tab is only there until the app is closed, also when closing only sends it to the tray.
-    window.shut = () => this.setState({ found: false, lit: false, tab: this.state.tab === 'crew' ? 'blocks' : this.state.tab });
+    window.back = () => { window.SHUT = false; };
+    window.shut = () => { window.SHUT = true; this.setState({ found: false, lit: false, tab: this.state.tab === 'crew' ? 'home' : this.state.tab }); };
     send('ready');
   }
   o(k, s = this.state.s) { return s.opts[k] !== undefined ? s.opts[k] : this.def[k]; }
+  // The newer areas: x(m) are the choices of one, xl(m) what it is doing now, setX changes only what is named, doX asks it to do something.
+  x(m) { return this.state.s.x[m]; }
+  xl(m) { return this.state.l.x[m]; }
+  // Changes can come faster than the screen is drawn, so each one builds on the last.
+  now() { return JSON.parse(JSON.stringify(this.next || this.state.s)); }
+  put(s) { this.next = s; this.edited = Date.now(); this.setState({ s }, () => { if (this.next === s) this.next = null; }); }
+  setX(m, patch) {
+    const s = this.now(); Object.assign(s.x[m], patch); this.put(s); this.wait = this.wait || {}; const w = this.wait[m] = this.wait[m] || { p: {} }; Object.assign(w.p, patch);
+    clearTimeout(w.t); w.t = setTimeout(() => this.flushX(m), 120);
+  }
+  flushX(m) { const w = this.wait && this.wait[m]; if (!w) return; clearTimeout(w.t); delete this.wait[m]; send('x', { m, cfg: w.p }); }
+  doX(m, what, more) { this.flushX(m); send('x', { m, do: what, ...more }); }
   setO(k, v) { this.edit((s) => { s.opts[k] = v; }); }
   // Every change goes through here: update the screen, then tell the program.
   edit(fn) {
-    const s = JSON.parse(JSON.stringify(this.state.s));
+    const s = this.now();
     fn(s);
-    this.setState({ s });
+    this.put(s);
+    this.tell();
+  }
+  // Each copy says which settings of the program it was made from (rev), and has its own number (n) to know which one arrived last.
+  tell() {
     clearTimeout(this.t);
-    this.t = setTimeout(() => send('settings', { settings: this.state.s }), 120);
+    this.t = setTimeout(() => { this.edited = Date.now(); const s = this.now(); const n = Math.max(Date.now(), (this.num || 0) + 1); this.num = n; this.sent = [...(this.sent || []).slice(-5), { n, s }]; send('settings', { settings: s, rev: this.rev, n }); }, 120);
+  }
+  // Settings from the program, with the changes made here that it does not know yet.
+  take(now, rev, seen) {
+    let s = now;
+    if (this.state.s) {
+      const mine = this.now(); const last = (this.sent || []).find((x) => x.n === seen); s = both(last ? last.s : this.got, mine, now);
+      for (const m in this.wait || {}) s.x[m] = { ...s.x[m], ...this.wait[m].p };
+      if (JSON.stringify(s) !== JSON.stringify(now)) this.tell();
+      // Another chatbox is on: the box somebody was typing in holds something else now.
+      if (mine.x.preset.now !== now.x.preset.now && /INPUT|TEXTAREA/.test((document.activeElement || {}).tagName)) document.activeElement.blur();
+    }
+    this.next = null; this.sent = []; this.got = JSON.parse(JSON.stringify(now)); this.rev = rev; return s;
   }
   feat(id, fn, keep) { this.edit((s) => { fn(s.features.find((f) => f.id === id)); if (!keep) s.scene = ''; }); }
   move(id, d) {
@@ -277,13 +320,7 @@ class App extends Component {
   render(_, { s, l, tab }) {
     if (!s || !l) return html`<div style="display:grid;place-items:center;height:100%"><img src="logo.png" alt="Phoenix VR is starting" width="80" /></div>`;
     dress(s);
-    return html`<div class="shell">
-      <nav class="nav" aria-label="Pages"><div class="brand" onClick=${() => this.tap()}><span class=${"art" + (this.state.lit ? " lit" : "")}><img src="logo.png" alt="" /></span><strong>Phoenix VR</strong></div>
-        ${[...PAGES, ...(s.peak && s.peak.on ? [PEAK] : []), ...(this.state.found ? [SECRET] : [])].map(([id, name, d]) => html`<button class=${tab === id ? 'on' : ''} title=${name} aria-current=${tab === id ? 'page' : 'false'} onClick=${() => { this.setState({ tab: id }); if (id === 'updates') send('update_tab'); }}><${Svg} d=${d} size=${18} w=${1.8} /><span>${name}</span>${id === 'heart' && html`<em class="beta">Beta</em>`}${id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</nav>
-      <main class=${tab === 'options' ? 'page split' : 'page'} key=${tab}>${tab !== 'options' && html`<h1>${tab === 'peak' && this.state.g ? this.state.g.name || 'New light' : [...PAGES, SECRET, PEAK].find((p) => p[0] === tab)[1]}${tab === 'heart' && html` <em class="beta">Beta</em>`}</h1>`}${tab === 'blocks' ? this.features(s, l) : tab === 'heart' ? this.heart(s, l) : tab === 'status' ? this.status(s, l) : tab === 'layouts' ? this.layouts(s, l) : tab === 'themes' ? this.themes(s) : tab === 'updates' ? this.updates(s, l) : tab === 'crew' ? this.crew() : tab === 'peak' ? this.puffco(s, l) : this.options(s, l)}</main>
-      ${this.side(s, l)}
-      ${this.state.lit && html`<div class="egg" role="status"><${Svg} d=${FLAME} size=${20} w=${1.8} color="var(--accent)" />Secret tab found</div>`}
-    </div>`;
+    return html`<${Shell} app=${this} s=${s} l=${l} />`;
   }
   features(s, l) {
     const here = s.features.filter((f) => f.id !== 'dabs' || s.peak.on); const off = here.filter((f) => !f.on && !LATER[f.id]); const live = here.filter((f) => f.on && !LATER[f.id]); const later = s.features.filter((f) => LATER[f.id]);
@@ -311,19 +348,7 @@ class App extends Component {
         ${(chips.length > 0 || f.id === 'app') && html`<div class="quick">${chips.map(([n, k]) => html`<${Check} on=${!!this.o(k)} onChange=${(v) => this.setO(k, v)}>${n}<//>`)}${f.id === 'app' && html`<${Check} on=${s.force_vr} onChange=${(v) => this.edit((x) => { x.force_vr = v; })}>Always say I'm in VR<//>`}</div>`}</div>`}
     </div>`;
   }
-  themes(s) {
-    const t = s.theme; const pick = (x) => this.edit((n) => { n.theme = { ...x }; });
-    const save = () => { const name = this.state.themeName.trim() || 'My theme'; this.edit((n) => { const x = { ...n.theme, id: 'mine-' + Date.now(), name }; n.my_themes.push(x); n.theme = { ...x }; }); this.setState({ themeName: '' }); };
-    const poor = Math.min(ratio(t.text, t.bg), ratio(t.text, t.panel)) < 4.5;
-    const card = (x, mine) => html`<div class="thcard" key=${x.id}><button class=${'th' + (t.id === x.id ? ' on' : '')} aria-pressed=${t.id === x.id} onClick=${() => pick(x)}><span class="thlook" aria-hidden="true" style=${'background:' + x.bg}><span class="a"><b style=${'color:' + x.text}>Aa</b><span class="row" style="gap:8px"><i style=${'flex:1;height:5px;background:' + mix(x.panel, x.text, 0.25)}></i><i style=${'width:22px;height:13px;background:' + x.accent}></i></span></span><span style=${'width:36%;background:' + x.panel}></span></span><span class="thname">${x.name}</span></button>${mine && html`<button class="link del" aria-label=${'Delete ' + x.name} onClick=${() => this.edit((n) => { n.my_themes = n.my_themes.filter((z) => z.id !== x.id); if (n.theme.id === x.id) n.theme.id = 'edit'; })}><${Svg} d="M6 6l12 12M18 6L6 18" size=${16} /></button>`}</div>`;
-    return html`
-      ${s.my_themes.length > 0 && html`<section><h2>Your themes</h2><div class="ths">${s.my_themes.map((x) => card(x, true))}</div></section>`}
-      <section>${s.my_themes.length > 0 && html`<h2>Ready-made themes</h2>`}<div class="ths">${THEMES.map((x) => card(x))}</div></section>
-      <section><h2>Make your own</h2><div class="cols">${[['Background', 'bg'], ['Side panel', 'panel'], ['Text', 'text'], ['Accent', 'accent']].map(([n, k]) => html`<label class="col"><input type="color" value=${t[k]} onInput=${(e) => { const v = e.target.value; this.edit((x) => { x.theme[k] = v; x.theme.id = 'edit'; }); }} /><span><b>${n}</b><span class="small muted">${t[k]}</span></span></label>`)}</div>
-        ${poor && html`<p class="warn" role="status">This text will be hard to read on that background. Try a lighter or darker one.</p>`}
-        <div class="row wrap" style="margin-top:16px"><span class="cap">Feature icons</span><div class="seg">${[['Original colors', false], ['Accent color', true]].map(([n, v]) => html`<button aria-pressed=${s.mono_icons === v} onClick=${() => this.edit((x) => { x.mono_icons = v; })}>${n}</button>`)}</div></div>
-        <div class="row wrap" style="margin-top:16px"><input type="text" maxlength="24" aria-label="Theme name" placeholder="Name your theme" value=${this.state.themeName} onInput=${(e) => this.setState({ themeName: e.target.value })} onKeyDown=${(e) => e.key === 'Enter' && save()} style="flex:1 1 200px;max-width:320px" /><button class="btn gold" onClick=${save}>Save theme</button></div></section>`;
-  }
+  themes(s) { return addonsThemes(this, s); }
   why(id, s, l) {
     if (id === 'heart') return l.hr.msg && l.hr.state !== 'connected' ? l.hr.msg : l.hr.state === 'connected' ? 'Connected, waiting for a reading' : 'No device yet. Add one on the Heart rate page';
     if (id === 'world') return l.vrchat ? (l.world ? '' : 'Waiting for VRChat to load a world') : 'VRChat is not open';
@@ -357,7 +382,7 @@ class App extends Component {
     this.setState({ pick: id, held: [] }); send('key_wait', { on: true });
   }
   keys(id, k, l, gone) {
-    const name = `${gone ? 'message' : HOT.find((x) => x[0] === id)[1]}`;
+    const name = `${gone ? 'message' : (HOT.find((x) => x[0] === id) || [0, addonsKeyName(this.state.s, id)])[1]}`;
     if (this.state.pick === id) return html`<span class="keys" role="status">${(this.state.held || []).length ? this.state.held.join(' + ') + ' +' : 'Press the keys you want'}</span><button class="btn" onClick=${() => this.drop()}>Cancel</button>`;
     return html`${k ? html`<button class="btn keyb" title="Change this hotkey" aria-label=${`Change the hotkey for ${name}, now ${k}`} onClick=${() => this.pick(id)}>${k}</button>` : html`<button class="btn line" aria-label=${'Set a hotkey for ' + name} onClick=${() => this.pick(id)}>Set hotkey</button>`}${(k || gone) && html`<button class="btn sq line" title="Remove" aria-label=${'Remove the ' + (gone ? 'message' : 'hotkey for ' + name)} onClick=${gone || (() => send('key_set', { id, keys: '' }))}><${Svg} d="M6 6l12 12M18 6L6 18" size=${16} /></button>`}
       ${l.keys.msg && l.keys.at === id ? html`<p class="warn" role="status">${l.keys.msg}</p>` : l.keys.bad.includes(id) && html`<p class="warn" role="status">Another app is using ${k} right now, so it does nothing here.</p>`}`;
@@ -365,7 +390,7 @@ class App extends Component {
   extra(id, s, l) {
     if (id === 'hotkeys') return html`
       <section class="optcard"><h3>Your hotkeys</h3><p class="muted small">They work anywhere, even inside VRChat. Press a hotkey here to change it.</p>
-        ${HOT.map(([a, n, h]) => html`<div class="hk" key=${a}><span class="grow"><b>${n}</b><small>${h}</small></span>${this.keys(a, s.keys[a], l)}</div>`)}</section>
+        ${HOT.map(([a, n, h]) => html`<div class="hk" key=${a}><span class="grow"><b>${n}</b><small>${h}</small></span>${this.keys(a, s.keys[a], l)}</div>`)}</section>${addonsKeys(this, s, l)}
       <section class="optcard"><h3>Say your own message</h3><p class="muted small">Shows your words in the chatbox for 30 seconds, instead of your features.</p>
         ${s.says.map((m) => html`<div class="hk" key=${m.id}><input type="text" class="grow" maxlength="144" aria-label="Message" placeholder="Grabbing water, one sec" value=${m.text} onInput=${(e) => { const v = e.target.value; this.edit((x) => { x.says.find((y) => y.id === m.id).text = v; }); }} />${this.keys('say:' + m.id, m.keys, l, () => this.edit((x) => { x.says = x.says.filter((y) => y.id !== m.id); }))}</div>`)}
         <button class="btn light" style="margin-top:14px" onClick=${() => this.edit((x) => { x.says.push({ id: Math.random().toString(36).slice(2, 10), text: '', keys: '' }); })}>Add a message</button></section>`;
@@ -400,10 +425,8 @@ class App extends Component {
       return html`<div><h3 style="font-size:17px">Your apps</h3><p class="muted small" style="margin-bottom:8px">Apps show up here after you open them.</p><table><thead><tr><th>App</th><th>Show title</th><th>Private</th><th>Call it instead</th></tr></thead><tbody>${[...new Set([...l.apps, ...s.apps.map((a) => a.name)])].map((n) => { const a = rule(n); return html`<tr key=${n}><td style="font-weight:600">${n}</td><td><input type="checkbox" aria-label=${'Show title of ' + n} checked=${a.title} onChange=${(e) => put(n, 'title', e.target.checked)} /></td><td><input type="checkbox" aria-label=${n + ' is private'} checked=${a.private} onChange=${(e) => put(n, 'private', e.target.checked)} /></td><td><input type="text" aria-label=${'Call ' + n + ' something else'} value=${a.alias} onChange=${(e) => put(n, 'alias', e.target.value.trim())} style="width:100%" /></td></tr>`; })}</tbody></table></div>`;
     }
     if (id === 'look') return html`<div><h3 style="font-size:17px">Make fancy text</h3><p class="muted small">Type normally, then copy the result into any of your messages.</p><div class="row wrap" style="margin-top:8px"><input class="grow" type="text" aria-label="Your text" value=${this.state.fancy} onInput=${(e) => this.setState({ fancy: e.target.value, copied: false })} style="flex-basis:200px" /><span class="grow" style="font-size:18px;user-select:text;flex-basis:160px">${small(this.state.fancy)}</span><button class="btn light" onClick=${() => { navigator.clipboard.writeText(small(this.state.fancy)).then(() => this.setState({ copied: true })); }}>${this.state.copied ? 'Copied' : 'Copy'}</button></div></div>`;
-    if (id === 'sys' && l.quest) return html`<div><p class="muted small" style="margin:0 0 12px">This stops Phoenix VR and clears your chatbox.</p><button class="btn line" onClick=${() => send('quit')}>Stop Phoenix VR</button></div>`;
-    if (id === 'sys') return html`<div><${Check} on=${s.start_windows} onChange=${(v) => this.edit((x) => { x.start_windows = v; })}>Start with Windows<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//>
-      <h3 style="font-size:17px;margin-top:12px">Sending to VRChat</h3><p class="muted small">Change these only to send to a Quest or another PC.</p>
-      <label class="opt"><span>Address</span><input type="text" value=${s.osc_host} onChange=${(e) => { const v = e.target.value.trim() || '127.0.0.1'; this.edit((x) => { x.osc_host = v; }); }} /></label><label class="opt"><span>Port</span><input type="number" min="1" max="65535" value=${s.osc_port} onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v > 0 && v < 65536) this.edit((x) => { x.osc_port = v; }); }} /></label>
+    if (id === 'sys' && l.quest) return html`<div><${Check} on=${!window.ipc || !window.ipc.keeps || window.ipc.keeps()} onChange=${(v) => { window.ipc.keep(v); this.setState({}); }}>Keep running while VRChat is open<//><p class="muted small" style="margin:0 0 12px">This stops Phoenix VR and clears your chatbox.</p><button class="btn line" onClick=${() => send('quit')}>Stop Phoenix VR</button></div>`;
+    if (id === 'sys') return html`<div><${Check} on=${s.start_windows} onChange=${(v) => this.edit((x) => { x.start_windows = v; })}>Start with Windows<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//>${addonsRevive(this)}
       ${!l.quest && html`<${Check} on=${s.peak.on} onChange=${(v) => { send('peak_show', { on: v }); this.keep((k) => { k.on = v; }); }}>Show the My Puffco page, for a Peak Pro<//>`}<button class="btn" style="margin-top:8px" onClick=${() => send('logs')}>Open the settings and log folder</button></div>`;
     if (id === 'weather') {
       const find = () => this.state.town.trim() && send('town', { name: this.state.town.trim() });
@@ -416,7 +439,8 @@ class App extends Component {
     }
     return null;
   }
-  layouts(s, l) {
+  // part: 'lines' for what goes around the text, 'icons' for the icons, nothing for both.
+  layouts(s, l, part) {
     const y = s.layout; const lines = ['💬 Come say hi~', '🎵 Night Drive', '🕐 12:49 AM'];
     const pick = (x) => this.edit((n) => { n.layout = { ...x }; });
     const set = (k) => (e) => { const v = e.target.value; this.edit((n) => { n.layout[k] = v; n.layout.id = 'edit'; }); };
@@ -424,22 +448,24 @@ class App extends Component {
     const save = () => { const name = this.state.layName.trim() || 'My layout'; this.edit((n) => { const x = { ...n.layout, id: 'mine-' + Date.now(), name }; n.my_layouts.unshift(x); n.layout = { ...x }; }); this.setState({ layName: '' }); };
     const add = (list) => { const a = list.map((x) => x.trim()).filter(Boolean); if (a.length) this.edit((n) => { n.status_icons.push(...a.map((x) => x.slice(0, 16))); }); };
     const card = (x, mine) => html`<div class="laycard" key=${x.id}><button class=${'lay' + (y.id === x.id ? ' on' : '')} aria-pressed=${y.id === x.id} onClick=${() => pick(x)}><span class="laylook">${wrapY(x, lines)}</span><span class="row" style="justify-content:space-between;padding:0 6px"><span style="font-weight:600;overflow-wrap:anywhere">${x.name}</span><span class="small muted" style="flex:none">${costY(x, 3) ? '+' + costY(x, 3) + ' letters' : 'No extra'}</span></span></button>${mine && html`<button class="mini ghost" aria-label=${'Delete ' + x.name} onClick=${() => this.edit((n) => { n.my_layouts = n.my_layouts.filter((z) => z.id !== x.id); if (n.layout.id === x.id) n.layout.id = 'edit'; })}>Delete</button>`}</div>`;
-    return html`
+    const lays = () => html`
       ${s.my_layouts.length > 0 && html`<section><h2>Your layouts</h2><div class="lays">${s.my_layouts.map((x) => card(x, true))}</div></section>`}
       <section><h2>${s.my_layouts.length ? 'Ready-made layouts' : 'Pick a layout'}</h2><div class="lays">${LAYS.map((x) => card(x))}</div></section>
       <section class="optcard"><h2 style="margin-bottom:0">Make it yours</h2><p class="muted" style="margin:2px 0 14px">Change anything here, then save it as your own layout. Type or paste any symbol you like.</p>
         <div class="fields">${box('Line on top', 'top')}${box('Line at the bottom', 'bot')}${box('Before each line', 'l')}${box('After each line', 'r')}</div>
         <${Boxes} t=${[y.top, y.bot, y.l, y.r]} />
         <${Check} on=${this.o('give')} onChange=${(v) => this.setO('give', v)}>If the layout still can't fit, drop parts of it before any feature<//>
-        <div class="row wrap" style="margin-top:6px"><input class="grow" type="text" maxlength="30" aria-label="Layout name" placeholder="Name your layout" value=${this.state.layName} onInput=${(e) => this.setState({ layName: e.target.value })} onKeyDown=${(e) => e.key === 'Enter' && save()} style="flex-basis:200px" /><button class="btn light" onClick=${save}>Save as my layout</button></div></section>
+        <div class="row wrap" style="margin-top:6px"><input class="grow" type="text" maxlength="30" aria-label="Layout name" placeholder="Name your layout" value=${this.state.layName} onInput=${(e) => this.setState({ layName: e.target.value })} onKeyDown=${(e) => e.key === 'Enter' && save()} style="flex-basis:200px" /><button class="btn light" onClick=${save}>Save as my layout</button></div></section>`;
+    const icons = () => html`
       <section class="optcard"><h2 style="margin-bottom:0">Icons for your status</h2><p class="muted" style="margin:2px 0 12px">Each one takes a turn, with a new one every time your message changes. Click one to remove it.</p>
         <div class="row wrap" style="gap:8px">${s.status_icons.map((x, i) => html`<button key=${i + x} class="icon" aria-label=${'Remove ' + x} style=${i === l.icon ? 'box-shadow:inset 0 0 0 2px var(--accent)' : ''} onClick=${() => this.edit((n) => { n.status_icons.splice(i, 1); })}><span style="font-size:22px">${x}</span><${Svg} d="M5 5l14 14M19 5L5 19" size=${14} color="var(--dim)" w=${3} /></button>`)}${!s.status_icons.length && html`<span class="soft">No icon in front of your status.</span>`}</div><${Boxes} t=${[...s.status_icons, this.state.newIcon]} />
         <div class="row wrap" style="margin-top:12px"><input type="text" aria-label="New icon" placeholder="Paste an icon" value=${this.state.newIcon} onInput=${(e) => this.setState({ newIcon: e.target.value })} onKeyDown=${(e) => { if (e.key === 'Enter') { add(this.state.newIcon.split(/[\s,]+/)); this.setState({ newIcon: '' }); } }} style="width:180px" /><button class="btn" onClick=${() => { add(this.state.newIcon.split(/[\s,]+/)); this.setState({ newIcon: '' }); }}>Add icon</button></div>
         <div class="row wrap" style="gap:6px;margin-top:12px">${PICKS.map((x) => html`<button class="pick" aria-label=${'Add ' + x} onClick=${() => add([x])}>${x}</button>`)}</div></section>
       <section class="optcard"><h2 style="margin-bottom:0">Icons for everything else</h2><p class="muted" style="margin:2px 0 12px">Leave one empty for no icon.</p><div class="fields">${ICONS.map(([id, k]) => html`<label class="row" key=${k} style="gap:12px"><${Art} id=${id} size=${28} /><span class="grow" style="font-weight:600">${F[id][0]}</span><input type="text" maxlength="12" value=${this.o(k)} onInput=${(e) => this.setO(k, e.target.value)} style="width:76px;text-align:center;font-size:18px" /></label>`)}</div><${Boxes} t=${ICONS.map((x) => this.o(x[1]) || '')} /></section>`;
+    return part === 'lines' ? lays() : part === 'icons' ? icons() : html`${lays()}${icons()}`;
   }
-  options(s, l) {
-    const { sec } = this.state;
+  options(s, l, only) {
+    const sec = only || this.state.sec;
     const cur = this.schema.find((x) => x.id === sec) || this.schema[0];
     const groups = [...new Set(this.schema.map((x) => x.group))];
     const name = (id) => (F[id] ? id : 'sys');
@@ -455,12 +481,12 @@ class App extends Component {
     const reset = () => this.edit((x) => { cur.groups.forEach((g) => g.items.forEach((i) => { delete x.opts[i.k]; })); own.forEach((id) => { const f = x.features.find((y) => y.id === id); if (f) f.tpl = ''; }); });
     const extra = this.extra(cur.id, s, l);
     return html`<div class="optpage">
-      <nav class="optnav" aria-label="Option sections">${groups.map((g) => html`<div><div class="optgroup">${g}</div>${this.schema.filter((x) => x.group === g).map((x) => html`<button class=${x.id === cur.id ? 'on' : ''} title=${x.name} aria-current=${x.id === cur.id ? 'true' : 'false'} onClick=${() => this.setState({ sec: x.id })}><${Art} id=${name(x.id)} size=${24} /><span>${x.name}</span></button>`)}</div>`)}</nav>
+      ${!only && html`<nav class="optnav" aria-label="Option sections">${groups.map((g) => html`<div><div class="optgroup">${g}</div>${this.schema.filter((x) => x.group === g).map((x) => html`<button class=${x.id === cur.id ? 'on' : ''} title=${x.name} aria-current=${x.id === cur.id ? 'true' : 'false'} onClick=${() => this.setState({ sec: x.id })}><${Art} id=${name(x.id)} size=${24} /><span>${x.name}</span></button>`)}</div>`)}</nav>`}
       <div class="optbody" key=${cur.id}>
         <div class="row"><${Art} id=${name(cur.id)} size=${36} /><h2 class="grow" style="margin:0;font-size:26px">${cur.name}</h2>${cur.groups.length > 0 && html`<button class="btn line" onClick=${reset}>Reset these</button>`}</div>
         ${cur.soon ? html`<div class="panel soft">${cur.name} is coming in a later version.</div>` : html`
         ${lines.length > 0 ? html`<div class="sample" >${lines.map((x) => html`<div class="row"><span class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">${x}</span><span class="small muted">${x.length} of 144</span></div>`)}</div>` : cur.feats.length > 0 && html`<div class="sample soft" style="font-size:15px">${this.why(cur.feats[0], s, l) || 'Nothing to show right now'}</div>`}
-        ${cur.id === 'hotkeys' ? extra : (extra && ['tiktok', 'spotify', 'lyrics', 'gear'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
+        ${cur.own ? cur.own(this, s, l) : cur.id === 'hotkeys' ? extra : (extra && ['tiktok', 'spotify', 'lyrics', 'gear'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
         ${cur.groups.map((g) => html`<section class="optcard" key=${g.name}><h3>${g.name}</h3>${g.help && html`<p class="muted small">${g.help}</p>`}${g.items.map(item)}</section>`)}
         ${extra && !(['hotkeys', 'gear', 'tiktok', 'spotify', 'lyrics'].includes(cur.id) || (l.quest && cur.id === 'music' && !l.access)) && html`<section class="optcard">${extra}</section>`}
         ${own.map((id) => { const f = s.features.find((x) => x.id === id); return html`<section class="optcard" key=${'own' + id}><h3>Write your own line${own.length > 1 ? ' for ' + F[id][0] : ''}</h3><p class="muted small">Leave empty to use the choices above.</p>
@@ -495,16 +521,14 @@ class App extends Component {
           <div class="row wrap" style="gap:14px 24px"><div style="flex:1 1 320px;min-width:0"><h3 style="font-size:17px;margin-bottom:6px">Connect ${dev.id === 'other' ? 'another device' : dev.name}</h3>${dev.models && html`<p class="muted small" style="margin-bottom:6px">${dev.models}</p>`}<ol style="margin:0;padding-left:20px;color:var(--dim)">${dev.steps.map((p) => html`<li style="padding:2px 0">${p}</li>`)}</ol></div>
           <div class="row">${h.state === 'scanning' ? html`<button class="btn" onClick=${() => send('stop_scan')}>Stop searching</button>` : html`<button class="btn pink" disabled=${h.state === 'connecting'} onClick=${() => send('scan')}>${c.address ? 'Find another device' : 'Find my device'}</button>`}${(c.address || h.state === 'connected') && !busy && html`<button class="btn line" onClick=${() => send('forget')}>Disconnect</button>`}</div></div>
           ${h.state !== 'off' && html`<div role="status" style=${`font-weight:600;color:${h.state === 'connected' ? 'var(--good)' : h.state === 'error' || h.state === 'lost' ? 'var(--bad)' : 'var(--ink)'}`}>${h.state === 'scanning' ? (h.found.length ? 'Pick your device' : 'Searching. Keep it close to ' + (l.quest ? 'your headset' : 'this PC') + '') : h.state === 'connected' ? 'Connected to ' + h.msg : h.msg}</div>`}
-          ${h.state === 'scanning' && html`<div class="row wrap">${likely.map((f) => html`<button key=${f.address} class="btn pink" onClick=${() => send('connect', f)}>${f.name || 'Heart rate sensor'}</button>`)}</div>
-            ${likely.length === 0 && others.length > 0 && html`<p class="soft">None of these are sharing heart rate yet. Follow the steps above, and it will move to the top when it is ready.</p>`}
-            ${others.length > 0 && html`<div class="row wrap">${others.slice(0, 10).map((f) => html`<button key=${f.address} class="btn line" onClick=${() => send('connect', f)}>${f.name}</button>`)}</div>`}`}
+          ${h.state === 'scanning' && h.found.length > 0 && html`<${Nearby} sets=${[['Sharing heart rate', likely], ['Everything else nearby', others]].map(([t, l]) => [t, l.map((f) => [f.address, f.name || 'Heart rate sensor'])])} pick=${(a) => send('connect', h.found.find((f) => f.address === a))} />${likely.length === 0 && html`<p class="soft">None of these are sharing heart rate yet. Follow the steps above, and it will move to the top when it is ready.</p>`}`}
         </div>
       </section>
       <section><h2 style="margin-bottom:4px">What your chatbox says</h2><p class="muted" style="margin-bottom:12px">{bpm} becomes your heart rate. The slider only tries it out here and is not sent to VRChat.</p>
         <label class="row wrap" style="gap:8px 14px;margin-bottom:14px"><span style="font-weight:600">Try ${t} bpm</span><input type="range" min="50" max="180" value=${t} onInput=${(e) => this.setState({ test: +e.target.value })} /><span style="min-width:170px;font-weight:600">${{ rest: c.t_rest, act: c.t_act, high: c.t_high }[lv(t)].replaceAll('{bpm}', t)}</span></label>
         ${level('rest', 'Resting', 'Below', 't_rest', 'low')}${level('act', 'Active', 'In between', 't_act')}${level('high', 'High', 'Above', 't_high', 'high')}
       </section>
-      <section class="row wrap"><span class="soft grow">Arrows, averages, sensor fixes and more are on the Options page.</span><button class="btn" onClick=${() => this.setState({ tab: 'options', sec: 'heart' })}>Heart rate options</button></section>`;
+      <section class="row wrap"><span class="soft grow">Arrows, averages, sensor fixes and more are in Settings.</span><button class="btn" onClick=${() => this.setState({ tab: 'options', sec: 'heart' })}>Heart rate options</button></section>`;
   }
   tap() {
     if (this.state.found) return;
@@ -535,9 +559,22 @@ class App extends Component {
   show() { if (!this.state.live || !this.state.g) return; clearTimeout(this.lt); this.lt = setTimeout(() => this.act('show', { light: lampOf(this.state.g) }), 180); }
   edit2(g, to, id) { this.setState({ g: tidy(g), to, gid: id, sel: 0, past: [], live: false, preset: null }); }
   leave() { clearTimeout(this.lt); if (this.state.live) this.act('calm'); this.setState({ g: null, live: false, past: [] }); }
-  componentDidUpdate() { this.looks(); }
-  // Hands the lights to the wrist panel, already worked out, because it cannot do that itself.
-  looks() { const p = this.state.s && this.state.s.peak; if (QUEST || !p || !p.wrist || !p.wrist.on || !p.lights) return; const key = JSON.stringify(p.lights); if (key === this.lk) return; this.lk = key; send('peak_looks', { looks: [...p.lights.map(tidy).filter(Boolean), ...LOOKS.map(([a, cs, st]) => fresh(cs, st, a))].map((g) => ({ name: g.name || g.style, colors: g.stops.map((q) => q.c), light: lampOf(g) })) }); }
+  componentDidUpdate() { this.looks(); this.panelPic(); }
+  // And the picture of the Peak, for the same reason.
+  panelPic() {
+    const p = this.state.s && this.state.s.peak; const k = this.state.l && this.state.l.peak; if (QUEST || !p || !p.wrist || !p.wrist.on || !k || !k.known) return; const d = k.known.find((x) => x.address === k.whose) || k.known[0]; const name = rigName(d, k.copy); const photo = rigPhoto(d, name); const glow = this.peakGlow(k);
+    const key = JSON.stringify([!!d, name, photo, glow]); if (key === this.pk) return; this.pk = key; if (d || k.copy) rigPanel(name, glow, photo).catch(() => {});
+  }
+  peakGlow(k) { const c = k.copy; if (!c) return null; const n = k.now; const i = n && n.profile >= 0 && n.profile < 4 ? n.profile : 0; const g = c.profiles[i] && fromPeak(c.profiles[i].light); return g ? g.stops.map((q) => q.c).slice(0, 8) : null; }
+  // Hands the lights to the wrist panel, already worked out, because it cannot do that itself: the ones made here, the ones on the
+  // Peak itself, how those were the first time, and then the ready made ones. The same light is only there once.
+  looks() {
+    const p = this.state.s && this.state.s.peak; const k = this.state.l && this.state.l.peak; if (QUEST || !p || !p.wrist || !p.wrist.on || !p.lights) return;
+    const on = (c, w) => (c ? c.profiles : []).filter((x) => x.light && x.light.raw).map((x) => [x.light, w + x.name]); const peak = [...on(k && k.copy, 'On '), ...on(k && k.first, 'First ')];
+    const key = JSON.stringify([p.lights, peak.map(([a, n]) => [a.raw, n])]); if (key === this.lk) return; this.lk = key; const seen = new Set(); const list = [];
+    const put = (g, light) => { if (!g) return; const id = JSON.stringify([g.style, g.stops.map((q) => q.c)]); if (seen.has(id)) return; seen.add(id); list.push({ name: g.name || g.style, colors: g.stops.map((q) => q.c), light: light || lampOf(g) }); };
+    p.lights.map(tidy).forEach((g) => put(g)); peak.forEach(([a, n]) => put(fromPeak(a, n), { raw: a.raw })); LOOKS.forEach(([a, cs, st]) => put(fresh(cs, st, a))); send('peak_looks', { looks: list });
+  }
   puffco(s, l) {
     const k = l.peak; if (!k) return html`<p class="muted">One moment</p>`; const ptab = this.state.ptab || 'peak'; const on = k.state === 'on';
     if (this.first === undefined) this.first = k.note[0]; if (k.note[0] !== this.seen && k.note[0] !== this.first) { this.seen = k.note[0]; this.till = Date.now() + (k.note[1] ? 4000 : 9000); }
@@ -551,16 +588,22 @@ class App extends Component {
     const start = (i) => { const p = c.profiles[i]; this.setState({ preset: { i, name: p.name, f: p.f, secs: p.secs === null ? null : Math.round(p.secs), vapor: p.vapor, boost: p.boost === null ? null : Math.round(p.boost), boost_secs: p.boost_secs === null ? null : Math.round(p.boost_secs) } }); };
     const was = d && c && c.profiles[d.i]; const now = was && { name: was.name, f: was.f, secs: was.secs === null ? null : Math.round(was.secs), vapor: was.vapor, boost: was.boost === null ? null : Math.round(was.boost), boost_secs: was.boost_secs === null ? null : Math.round(was.boost_secs) };
     const diff = now ? Object.keys(now).filter((x) => now[x] !== d[x]) : []; const set = (x) => (v) => this.setState({ preset: { ...this.state.preset, [x]: v } });
+    const mine = (k.known || []).find((x) => x.address === k.whose); const what = c && html`<p class="rigword">${(on && n ? (c.name || 'Your Peak') + ', ' : '') + rigSays(rigName(mine, c))}</p>`;
+    const twins = k.found.map((f) => f[1]); const near = k.found.length > 0 && html`<${Nearby} sets=${[['Looks like a Peak', k.found.filter((f) => f[2])], ['Everything else nearby', k.found.filter((f) => !f[2])]].map(([t, l]) => [t, l.map(([a, m]) => [a, m + (twins.filter((x) => x === m).length > 1 ? ' ' + a.slice(-5).replace(':', '') : '')])])} pick=${(a) => send('peak_pick', { address: a, name: k.found.find((f) => f[0] === a)[1] })} />`;
+    const more = k.adding && html`<section class="pktop has" style="margin-top:0"><div class="grow"><div role="status" style=${`font-weight:600;font-size:19px;${k.state === 'error' ? 'color:var(--bad)' : ''}`}>${k.state === 'error' ? 'No Peak added' : near ? 'Pick the Peak to add' : 'Looking for another Peak'}</div>
+      ${k.state === 'error' ? html`<p style="margin-top:6px;max-width:60ch">${k.msg}</p>` : near ? near : html`<ol class="soft" style="margin:10px 0 0;padding-left:20px;line-height:1.7"><li>Close the Puffco app on every phone that uses this Peak.</li><li>Hold the button on the new Peak until the logo glows blue.</li><li>Keep it close to this PC.</li></ol>`}</div>
+      <div class="pkgo">${k.state === 'error' && html`<button class="btn light" onClick=${() => send('peak_add')}>Search again</button>`}<button class="btn" onClick=${() => send('peak_off')}>${k.state === 'error' ? 'Close' : 'Cancel'}</button></div></section>`;
     return html`
-      <section class="pktop" style="margin-top:0">${on && n ? html`<div class="grow"><div class="pktemp">${n.f === null ? '--' : n.f}<small>°F</small></div><div style=${`font-weight:600;font-size:17px;margin-top:6px;${n.hot ? 'color:var(--heart)' : ''}`}>${n.is}</div>
-          <p class="muted small" style="margin-top:2px">${[n.battery !== null ? 'Battery ' + n.battery + '%' : '', n.charge, n.hot && n.all ? mmss(Math.max(0, n.all - (n.gone || 0))) + ' left' : ''].filter(Boolean).join(', ')}</p></div>
+      ${more || html`<section class=${cx('pktop', c && 'has')} style="margin-top:0">${c && html`<${Rig} name=${rigName(mine, c)} glow=${this.peakGlow(k)} photo=${rigPhoto(mine, rigName(mine, c))} h=${168} />`}${on && n ? html`<div class="grow"><div class="pktemp">${n.f === null ? '--' : n.f}<small>°F</small></div><div style=${`font-weight:600;font-size:17px;margin-top:6px;${n.hot ? 'color:var(--heart)' : ''}`}>${n.is}</div>
+          ${what}<p class="muted small" style="margin-top:2px">${[n.battery !== null ? 'Battery ' + n.battery + '%' : '', n.charge, n.hot && n.all ? mmss(Math.max(0, n.all - (n.gone || 0))) + ' left' : ''].filter(Boolean).join(', ')}</p></div>
           <div class="pkgo">${n.hot ? html`<button class="btn light big2" onClick=${() => this.act('stop')}>Stop</button><button class="btn big2" onClick=${() => this.act('longer')}>+ 15 sec</button><button class="btn big2" onClick=${() => this.act('hotter')}>+ 10°</button>` : html`<button class="btn pink big2" disabled=${!up} onClick=${() => this.act('heat', { i: open })}>Heat up ${c.profiles[open].name}</button>`}</div>`
         : html`<div class="grow"><div role="status" style=${`font-weight:600;font-size:19px;${k.state === 'error' ? 'color:var(--bad)' : ''}`}>${k.state === 'scanning' ? (k.found.length ? 'Pick your Peak' : 'Looking for your Peak') : k.state === 'connecting' || k.state === 'reading' ? k.msg : k.state === 'error' ? 'Not connected' : c ? (c.name || 'Your Peak') + ' is not connected' : 'Connect your Peak Pro'}</div>
-          ${k.state === 'error' && html`<p style="margin-top:6px;max-width:60ch">${k.msg}</p>`}
+          ${what}${k.state === 'error' && html`<p style="margin-top:6px;max-width:60ch">${k.msg}</p>`}
           ${(k.state === 'scanning' || (!c && k.state === 'off')) && html`<ol class="soft" style="margin:10px 0 0;padding-left:20px;line-height:1.7"><li>Close the Puffco app on your phone. The Peak talks to one app at a time.</li><li>Hold the button on your Peak until the logo glows blue.</li><li>Keep it close to this PC${k.state === 'off' ? ', then press Connect' : ''}.</li></ol>`}</div>
-          <div class="pkgo">${k.lostHot && html`<button class="btn pink" onClick=${() => send('peak_do', { do: 'stop' })}>Stop heating</button>`}${busy || k.state === 'reading' ? html`<button class="btn" onClick=${() => send('peak_off')}>Cancel</button>` : html`<button class="btn pink" onClick=${() => send('peak_connect')}>Connect</button>${k.state === 'error' && html`<button class="btn line" onClick=${() => send('peak_again')}>Pair again</button>`}`}</div>`}</section>
+          <div class="pkgo">${k.lostHot && html`<button class="btn pink" onClick=${() => send('peak_do', { do: 'stop' })}>Stop heating</button>`}${busy || k.state === 'reading' ? html`<button class="btn" onClick=${() => send('peak_off')}>Cancel</button>` : html`<button class="btn pink" onClick=${() => send('peak_connect')}>Connect</button>${k.state === 'error' && html`<button class="btn line" onClick=${() => send('peak_again')}>Pair again</button>`}`}</div>`}</section>`}
       ${c && html`<div class='pkchat'><${Check} on=${!this.state.s.peak.quiet} onChange=${(v) => { this.keep((q) => { q.quiet = !v; }); }}>Show my session in the chatbox<//></div>`}
-      ${k.state === 'scanning' && k.found.length > 0 && html`<div class="row wrap" style="margin-top:14px">${k.found.map(([a, m]) => html`<button key=${a} class="btn" onClick=${() => send('peak_pick', { address: a, name: m })}>${m}</button>`)}</div>`}
+      ${!k.adding && k.state === 'scanning' && near}
+      ${!d && html`<${PeakDevices} app=${this} k=${k} />`}
       ${c && !d && this.wrist(k)}
       ${c && html`<section><h2>Dab counter</h2><div class="cnt">${[['Today', k.dabs.today], ['Last 7 days', k.dabs.week], ['All time', k.dabs.all], ['Best day', k.dabs.best]].map(([a, b]) => html`<div><b>${b === null ? '--' : b.toLocaleString('en-US')}</b><small>${a}</small></div>`)}</div><${Check} on=${!this.state.s.peak.no_dabs} onChange=${(v) => this.keep((q) => { q.no_dabs = !v; })}>Show it in the chatbox during a session<//><${Check} on=${(this.state.s.features.find((f) => f.id === 'dabs') || {}).on} onChange=${() => this.flip('dabs')}>Show it in my normal chatbox too<//></section>
       <section><h2>Heat profiles</h2><p class="muted small">Click one to change it.</p><div class="pkp">${c.profiles.map((p, i) => { const g = fromPeak(p.light); return html`<button class=${i === open ? 'on' : ''} aria-pressed=${String(!!d && d.i === i)} onClick=${() => (d && d.i === i ? this.setState({ preset: null }) : start(i))}><b>${p.name}</b><strong>${p.f === null ? '--' : p.f + '°F'}</strong><span>${p.secs === null ? '' : mmss(p.secs)}${p.vapor ? ', ' + p.vapor : ''}</span>${g && html`<${Glow} g=${g} h=${8} flat n=${32} />`}</button>`; })}</div>
@@ -683,43 +726,7 @@ class App extends Component {
       </section>
       ${groups.some((x) => x[1].length) && html`<section style="max-width:760px"><h2>What's new in ${next ? u.to : l.version}</h2>${groups.filter((x) => x[1].length).map(([h, a]) => html`<h3 class="muted" style="font-size:14px;font-weight:500;margin:14px 0 6px">${h}</h3><ul style="margin:0;padding-left:20px;line-height:1.7">${a.map((x) => html`<li>${x}</li>`)}</ul>`)}</section>`}`;
   }
-  status(s, l) {
-    const say = () => { const t = this.state.draft.trim(); if (t) { send('say', { text: t }); this.setState({ draft: '' }); } };
-    let idx = -1;
-    return html`
-      <section><h2>Say something now</h2><div class="row"><input class="grow" type="text" maxlength="144" aria-label="Message to say now" placeholder="Shows instead of your features for 30 seconds" value=${this.state.draft} onInput=${(e) => this.setState({ draft: e.target.value })} onKeyDown=${(e) => e.key === 'Enter' && say()} /><button class="btn light" onClick=${say}>Say it</button>${l.say && html`<button class="btn" onClick=${() => send('say', { text: '' })}>Clear</button>`}</div></section>
-      ${s.status.sets.map((set, i) => {
-        const live = !s.status.active || s.status.active === set.name;
-        return html`<section key=${i}><div class="row" style="margin-bottom:10px"><input type="text" aria-label="Set name" value=${set.name} style="font-weight:600;width:220px" onChange=${(e) => { const v = e.target.value.trim(); if (!v || s.status.sets.some((x, j) => j !== i && x.name === v)) { this.setState({}); e.target.value = set.name; return; } this.edit((x) => { if (x.status.active === set.name) x.status.active = v; x.status.sets[i].name = v; }); }} /><span class="muted grow">${live ? 'In use' : 'Not in use. Pick it in the panel on the right'}</span>${s.status.sets.length > 1 && html`<button class="btn line" onClick=${() => this.edit((x) => { if (x.status.active === set.name) x.status.active = ''; x.status.sets.splice(i, 1); })}>Delete set</button>`}</div>
-          ${set.messages.map((m, j) => { const at = live && m.trim() ? ++idx : -1; return html`<div class="row" key=${j} style="gap:8px;margin-bottom:8px"><input class="grow" type="text" maxlength="144" aria-label="Message" value=${m} style=${at >= 0 && at === l.cur ? 'box-shadow:inset 0 0 0 2px var(--accent)' : ''} onInput=${(e) => { const v = e.target.value; this.edit((x) => { x.status.sets[i].messages[j] = v; }); }} /><button class="btn" disabled=${at < 0} onClick=${() => send('show', { i: at })}>Show now</button><button class="btn line" onClick=${() => this.edit((x) => { x.status.sets[i].messages.splice(j, 1); })}>Delete</button></div>`; })}
-          <button class="btn light" onClick=${() => this.edit((x) => { x.status.sets[i].messages.push(''); })}>Add message</button></section>`;
-      })}
-      <section class="row wrap"><button class="btn" onClick=${() => this.edit((x) => { let n = x.status.sets.length + 1; while (x.status.sets.some((y) => y.name === 'Set ' + n)) n++; x.status.sets.push({ name: 'Set ' + n, messages: [''] }); })}>Add a set</button><label class="row">Switch message every <input type="number" min="2" value=${s.status.every} style="width:80px" onChange=${(e) => { const v = parseInt(e.target.value, 10); if (v >= 2) this.edit((x) => { x.status.every = v; }); }} /> seconds</label></section>
-      <section><h2>Away messages</h2>${s.away.messages.map((m, j) => html`<div class="row" key=${j} style="gap:8px;margin-bottom:8px"><input class="grow" type="text" maxlength="144" aria-label="Away message" value=${m} onInput=${(e) => { const v = e.target.value; this.edit((x) => { if (x.away.msg === m) x.away.msg = v; x.away.messages[j] = v; }); }} />${s.away.messages.length > 1 && html`<button class="btn line" onClick=${() => this.edit((x) => { x.away.messages.splice(j, 1); if (x.away.msg === m) x.away.msg = x.away.messages[0]; })}>Delete</button>`}</div>`)}
-        <div class="row wrap"><button class="btn light" onClick=${() => this.edit((x) => { x.away.messages.push('AFK'); })}>Add away message</button><button class="btn" onClick=${() => this.setState({ tab: 'options', sec: 'away' })}>Away options</button></div></section>`;
-  }
-  side(s, l) {
-    const nl = s.sep === '\n'; const n = s.status.sets.filter((x) => !s.status.active || x.name === s.status.active).reduce((a, x) => a + x.messages.filter((m) => m.trim()).length, 0);
-    const where = !s.sending ? 'Paused' : l.quest ? 'Running on your Quest' : !l.vrchat ? 'VRChat is not open' : l.vr ? 'Running in VR' : 'Running on desktop';
-    const say = () => { const t = this.state.draft.trim(); if (l.say) send('say', { text: '' }); else if (t) { send('say', { text: t }); this.setState({ draft: '' }); } };
-    const auto = l.awayAuto ? 'Away until you move' : l.away ? 'You are away' : !this.o('a_on') || (l.vr && !this.o('a_vr')) ? 'Auto away is off' + (l.vr && this.o('a_on') ? ' in VR' : '') : 'On its own after ' + (this.o('a_sec') >= 120 ? Math.round(this.o('a_sec') / 60) + ' min' : this.o('a_sec') + 's');
-    return html`<aside class="side" aria-label="Chatbox and quick controls">
-      <div class="row"><div class="grow"><strong>Send to VRChat</strong><div class="small" style=${`color:var(--${s.sending && l.vrchat ? 'good' : 'dim'})`}>${where}</div></div><${Switch} on=${s.sending} label="Send to VRChat" onClick=${() => this.edit((x) => { x.sending = !x.sending; })} /></div>
-      ${l.other && s.sending && html`<div class="warn small">MagicChatbox is open too. Close it, or the two will keep replacing each other’s text.</div>`}
-      <div class="bubble" style=${s.sending ? '' : 'opacity:.5'}><div>${l.parts.length ? l.parts.map((p, i) => html`<span style=${nl || p.id === 'top' || p.id === 'bot' ? 'display:block' : ''}>${p.text}</span>${!nl && p.id !== 'top' && i < l.parts.length - 1 && l.parts[i + 1].id !== 'bot' && html`<span style="opacity:.6">${s.sep}</span>`}`) : html`<span style="opacity:.75">Turn on a feature to fill your chatbox</span>`}</div></div>
-      <div><div class="meter" role="img" aria-label=${l.count + ' of 144 characters'}>${l.parts.map((p) => html`<span style=${`flex:none;width:${(p.n / 144) * 100}%;background:${tint(p.id)}`}></span>`)}</div>
-        <div class="row small muted" style="margin-top:8px"><span class="grow">${l.session ? 'Showing your Puffco session' : l.away ? 'Showing your away message' : l.say ? 'Showing your message' : l.dropped.length ? 'Left out: ' + l.dropped.map((d) => F[d][0]).join(', ') : 'Everything fits'}</span><span>${l.count} / 144</span></div></div>
-      <div class="row" style="gap:8px"><input class="grow" type="text" maxlength="144" aria-label="Say something in VRChat" placeholder="Say something" value=${this.state.draft} onInput=${(e) => this.setState({ draft: e.target.value })} onKeyDown=${(e) => e.key === 'Enter' && !l.say && say()} /><button class="btn light" onClick=${say}>${l.say ? 'Clear' : 'Send'}</button></div>
-      <hr />
-      <section><div class="row"><div class="grow"><strong>Status set</strong><div class="small muted">${n === 1 ? '1 message' : n + ' messages'}${n > 1 ? (s.status.cycle ? ', every ' + s.status.every + 's' : ', staying on one') : ''}</div></div><${Switch} on=${s.status.cycle} label="Change messages by itself" onClick=${() => this.edit((x) => { x.status.cycle = !x.status.cycle; })} /></div>
-        <select aria-label="Status set" value=${s.status.active} onChange=${(e) => { const v = e.target.value; this.edit((x) => { x.status.active = v; }); }}><option value="" selected=${!s.status.active}>Every set</option>${s.status.sets.map((x) => html`<option value=${x.name} selected=${s.status.active === x.name}>${x.name}</option>`)}</select></section>
-      <section><div class="row"><div class="grow"><strong>Away</strong><div class="small muted">${auto}</div></div><button class=${'btn' + (l.away ? ' gold' : '')} disabled=${l.awayAuto} onClick=${() => send('away', { on: !l.away })}>${l.away ? 'I’m back' : 'Go AFK'}</button></div>
-        <select aria-label="Away message" value=${s.away.msg} onChange=${(e) => { const v = e.target.value; this.edit((x) => { x.away.msg = v; }); }}>${s.away.messages.map((m) => html`<option value=${m} selected=${m === s.away.msg}>${m}</option>`)}</select>${!l.quest && html`<div class="row hkside"><span class="grow small muted">AFK hotkey</span>${this.keys('afk', s.keys.afk, l)}</div>`}</section>
-      <div class="two"><button class=${'btn' + (this.state.reorder ? ' gold' : '')} aria-pressed=${this.state.reorder} onClick=${() => this.setState({ reorder: !this.state.reorder, tab: 'blocks', open: '' })}><${Svg} d=${ICON.net} size=${18} w=${1.8} />${this.state.reorder ? 'Done' : 'Reorder'}</button><button class="btn" onClick=${() => send('mic')}><${Svg} d=${ICON.voice} size=${18} w=${1.8} />Toggle mic</button></div>
-      <hr />
-      <div class="ends">${l.quest ? html`<${Check} on=${!window.ipc || !window.ipc.keeps || window.ipc.keeps()} onChange=${(v) => { window.ipc.keep(v); this.setState({}); }}>Keep running while VRChat is open<//>` : html`<${Check} on=${this.o('z_vr')} onChange=${(v) => this.setO('z_vr', v)}>Start with SteamVR<//><${Check} on=${s.close_to_tray} onChange=${(v) => this.edit((x) => { x.close_to_tray = v; })}>Close to tray<//>`}</div>
-      <div class="row small muted" style="margin-top:auto"><span class="grow">Version ${l.version}</span><button class="link" style="color:var(--ink)" onClick=${() => send('logs')}>Open log</button></div>
-    </aside>`;
-  }
+  // The Messages page. The cards themselves are in pages/chatbox.js.
+  sets(s, l) { return html`<${CbMessages} app=${this} s=${s} l=${l} />`; }
+  status(s, l) { return html`<${CbAway} app=${this} s=${s} l=${l} />`; }
 }
-render(html`<${App} />`, document.getElementById('app'));

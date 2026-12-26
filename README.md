@@ -91,6 +91,8 @@ Voicemod is planned for a later version.
 - **Lyrics** sends the song and artist to lrclib.net. Turn off Lyrics to stop it.
 - **The explicit mark**, if you turn it on, sends the song and artist to Apple's and Deezer's public song search.
 - **Spotify**, only if you connect it, is asked what you are playing. Your password never goes through Phoenix VR. The sign-in is kept on your PC, locked to your Windows account, and Disconnect deletes it.
+- **Last.fm**, only if you connect it, gets your Last.fm name and key to read your listening numbers.
+- **Translate**, only if you turn it on, sends the text you translate to the LibreTranslate address you typed in.
 - **Updates** asks GitHub if there is a new version. Turn off Update automatically to only check when you open the Updates tab.
 - **Puffco party**, only while you are in one, sends your party name, preset, temperatures, heat-up time, dab count, whether you are in and what your Peak is doing to the Phoenix VR party server, hosted by Cloudflare. The others in the party see them, apart from the heat-up time. The host's party settings and light go too. Your VRChat name and chatbox text do not. Leaving the party stops it.
 - Nothing else leaves your PC, apart from the text shown in VRChat.

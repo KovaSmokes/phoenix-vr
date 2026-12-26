@@ -25,6 +25,8 @@ impl Vr {
         let over = if panel { get("IVROverlay_029").map_err(|e| crate::log::write(&format!("wrist panel: {e}"))).ok() } else { None };
         match t { Ok((sys, comp, apps)) => Ok(Vr { lib, sys, comp, apps, over }), Err(e) => { if let Ok(s) = lib.get::<unsafe extern "C" fn()>(b"VR_ShutdownInternal\0") { s(); } Err(e) } }
     }
+    /// Another of SteamVR's own interfaces.
+    pub unsafe fn face(&self, n: &str) -> Result<P, String> { let g: libloading::Symbol<unsafe extern "C" fn(*const c_char, *mut i32) -> isize> = self.lib.get(b"VR_GetGenericInterface\0").map_err(|e| e.to_string())?; let c = CString::new(format!("FnTable:{n}")).unwrap(); let mut e = 0; let p = g(c.as_ptr(), &mut e); if e != 0 || p == 0 { Err(format!("{n} not available ({e})")) } else { Ok(p as P) } }
     unsafe fn close(self) { if let Ok(s) = self.lib.get::<unsafe extern "C" fn()>(b"VR_ShutdownInternal\0") { s(); } }
     unsafe fn quitting(&self) -> bool {
         let poll: extern "system" fn(*mut u64, u32) -> bool = f(self.sys, 30);
@@ -37,7 +39,7 @@ impl Vr {
     unsafe fn active(&self) -> bool { let a: extern "system" fn(u32) -> i32 = f(self.sys, 16); a(0) == 1 }
     unsafe fn float(&self, d: u32, p: i32) -> Option<f32> { let g: extern "system" fn(u32, i32, *mut i32) -> f32 = f(self.sys, 23); let mut e = 0; let v = g(d, p, &mut e); if e == 0 { Some(v) } else { None } }
     unsafe fn flag(&self, d: u32, p: i32) -> bool { let g: extern "system" fn(u32, i32, *mut i32) -> bool = f(self.sys, 22); let mut e = 0; g(d, p, &mut e) && e == 0 }
-    unsafe fn text(&self, d: u32, p: i32) -> String {
+    pub unsafe fn text(&self, d: u32, p: i32) -> String {
         let g: extern "system" fn(u32, i32, *mut c_char, u32, *mut i32) -> u32 = f(self.sys, 28);
         let (mut b, mut e) = ([0 as c_char; 256], 0);
         if g(d, p, b.as_mut_ptr(), 255, &mut e) == 0 || e != 0 { return String::new(); }
@@ -74,34 +76,39 @@ impl Vr {
 pub fn tracker(kind: &str) -> String { let k = kind.rsplit("tracker_").next().unwrap_or("").replace('_', " "); if k.is_empty() || k == kind || k == "undefined" || k == "handed" { "tracker".into() } else { k } }
 pub fn run(sh: Shared) {
     let (mut vr, mut next, mut last_err, mut second) = (None::<Vr>, Instant::now(), String::new(), Instant::now());
-    let (mut was, mut still, mut auto) = (None::<((u32, u32, u32), Instant)>, Instant::now(), None::<bool>); let mut wrist: Option<crate::wrist::Wrist> = None; let mut panel = false; let mut nap = 200;
+    let (mut was, mut still, mut auto) = (None::<((u32, u32, u32), Instant)>, Instant::now(), None::<bool>); let mut wrist: Option<crate::wrist::Wrist> = None; let mut guests = false; let mut panel = (false, false); let mut nap = 200; let mut party = crate::vrkit::Party::new(); let mut stage: Option<crate::stage::Real> = None; let mut known = crate::stage::Known::default(); let mut due = Instant::now();
     // A game always comes first.
     unsafe { use windows::Win32::System::Threading::*; let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); }
     loop {
-        std::thread::sleep(Duration::from_millis(if wrist.is_some() { nap } else { 200 }));
+        std::thread::sleep(Duration::from_millis(if wrist.is_some() || stage.is_some() { nap } else { 200 }));
         let running = sh.live.lock().unwrap().vr; let want = { let s = sh.settings.lock().unwrap(); s.peak.on && s.peak.wrist.on };
         if !want || vr.is_none() { sh.live.lock().unwrap().peak.wrist = if want { "steamvr" } else { "" }; }
-        if want != panel { if let Some(v) = vr.take() { drop(wrist.take()); unsafe { v.close(); } next = Instant::now(); } panel = want; }
+        if second.elapsed() > Duration::from_millis(400) || vr.is_none() { guests = party.wants(&sh); }
+        let asked = (want, guests);
+        if asked != panel { if let Some(v) = vr.take() { drop(wrist.take()); if let Some(mut k) = stage.take() { party.leave(&mut k, &sh); } unsafe { v.close(); } next = Instant::now(); } panel = asked; }
         if vr.is_none() {
             { let mut l = sh.live.lock().unwrap(); l.gear = vec![]; l.fps = None; l.vr_idle = None; }
             if !running || Instant::now() < next { continue; }
-            match unsafe { Vr::open(panel) } {
-                Ok(v) => { crate::log::write("connected to SteamVR"); vr = Some(v); was = None; auto = None; still = Instant::now(); last_err.clear(); wrist = vr.as_ref().filter(|_| panel).and_then(|v| match unsafe { crate::wrist::Wrist::new(v) } { Ok(w) => { crate::log::write("wrist panel ready"); Some(w) } Err(e) => { crate::log::write(&format!("wrist panel: {e}")); sh.live.lock().unwrap().peak.wrist = "error"; None } }); }
+            match unsafe { Vr::open(panel.0 || panel.1) } {
+                Ok(v) => { crate::log::write("connected to SteamVR"); vr = Some(v); was = None; auto = None; still = Instant::now(); last_err.clear(); stage = vr.as_ref().filter(|_| panel.1).and_then(|v| unsafe { crate::stage::Real::new(v) }); wrist = vr.as_ref().filter(|_| panel.0).and_then(|v| match unsafe { crate::wrist::Wrist::new(v) } { Ok(w) => { crate::log::write("wrist panel ready"); Some(w) } Err(e) => { crate::log::write(&format!("wrist panel: {e}")); sh.live.lock().unwrap().peak.wrist = "error"; None } }); }
                 Err(e) => { if e != last_err { crate::log::write(&format!("SteamVR: {e}")); last_err = e; } next = Instant::now() + Duration::from_secs(10); continue; }
             }
         }
         let v = vr.as_ref().unwrap();
         if unsafe { v.quitting() } || !running {
-            crate::log::write("SteamVR closed"); drop(wrist.take());
+            crate::log::write("SteamVR closed"); drop(wrist.take()); if let Some(mut k) = stage.take() { party.leave(&mut k, &sh); }
             unsafe { vr.take().unwrap().close(); }
             next = Instant::now() + Duration::from_secs(20);
             continue;
         }
-        if let Some(w) = wrist.as_mut() { nap = unsafe { w.tick(v, &sh) }; }
+        // The Puffco panel keeps its own pace, however often the others look.
+        nap = 200; if let Some(w) = wrist.as_mut() { if Instant::now() >= due { due = Instant::now() + Duration::from_millis(unsafe { w.tick(v, &sh) }); } nap = (due.saturating_duration_since(Instant::now()).as_millis() as u64).max(5); }
+        if let Some(k) = stage.as_mut() { let ms = party.tick(k, &mut || unsafe { crate::stage::snap(v, &mut known) }, &sh); nap = nap.min(ms); }
         if second.elapsed() < Duration::from_secs(1) { continue; }
         second = Instant::now();
         unsafe {
             if v.active() { still = Instant::now(); }
+            crate::hub::look(v.apps, v.text(0, 1000), &sh);
             let (b, n, hz) = (v.batteries(), v.frames(), v.float(0, 2002).unwrap_or(0.0));
             let at = Instant::now();
             let rate = was.filter(|w| w.0 .0 == n.0 && n.0 != 0).map(|w| { let d = at.duration_since(w.1).as_secs_f32(); (n.1.wrapping_sub(w.0 .1) as f32 / d, n.2.wrapping_sub(w.0 .2)) }).filter(|r| r.0 > 0.0 && r.0 < 500.0);

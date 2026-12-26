@@ -5,13 +5,13 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 #[derive(Default)]
-pub struct Radar { pub world: String, pub kind: String, pub region: String, pub people: HashSet<String>, pub worlds: u32, pub met: HashSet<String>, pub event: Option<(char, String, Instant)>, entered: i64, me: String }
+pub struct Radar { pub world: String, pub kind: String, pub region: String, pub people: HashSet<String>, pub worlds: u32, pub met: HashSet<String>, pub event: Option<(char, String, Instant)>, pub entered: i64, me: String }
 fn secs(line: &str) -> Option<i64> {
     let t = line.get(11..19)?;
     let mut p = t.split(':').map(|x| x.parse::<i64>().ok());
     Some(p.next()?? * 3600 + p.next()?? * 60 + p.next()??)
 }
-fn person(s: &str) -> String { let s = s.trim(); match s.rfind(" (usr_") { Some(i) => s[..i].trim().to_string(), None => s.to_string() } }
+pub fn person(s: &str) -> String { let s = s.trim(); match s.rfind(" (usr_") { Some(i) => s[..i].trim().to_string(), None => s.to_string() } }
 fn room(id: &str) -> (String, String) {
     let kind = if id.contains("~group(") { if id.contains("groupAccessType(public)") { "Group Public" } else if id.contains("groupAccessType(plus)") { "Group+" } else { "Group" } }
         else if id.contains("~private(") { if id.contains("~canRequestInvite") { "Invite+" } else { "Invite" } } else if id.contains("~hidden(") { "Friends+" } else if id.contains("~friends(") { "Friends" } else { "Public" };
@@ -19,6 +19,8 @@ fn room(id: &str) -> (String, String) {
     (kind.into(), match r { "us" => "US West", "use" => "US East", "eu" => "Europe", "jp" => "Japan", x => x }.into())
 }
 impl Radar {
+    /// The person's own name, once the log has said it.
+    pub fn me(&self) -> &str { &self.me }
     pub fn line(&mut self, line: &str, live: bool) {
         let now = secs(line).unwrap_or(0);
         let after = |k: &str| line.find(k).map(|i| line[i + k.len()..].trim());
@@ -42,7 +44,7 @@ impl Radar {
         } else if line.contains("[VRC Camera] Took screenshot") && live { self.event = Some(('p', "Took a photo".into(), Instant::now())); }
     }
 }
-fn folder() -> Option<PathBuf> { std::env::var_os("PHOENIX_VRCLOG").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|u| PathBuf::from(u).join("AppData").join("LocalLow").join("VRChat").join("VRChat"))) }
+pub fn folder() -> Option<PathBuf> { std::env::var_os("PHOENIX_VRCLOG").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").map(|u| PathBuf::from(u).join("AppData").join("LocalLow").join("VRChat").join("VRChat"))) }
 fn newest() -> Option<PathBuf> {
     std::fs::read_dir(folder()?).ok()?.flatten().filter(|e| { let n = e.file_name().to_string_lossy().to_string(); n.starts_with("output_log") && n.ends_with(".txt") }).max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok()).map(|e| e.path())
 }

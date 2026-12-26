@@ -55,7 +55,8 @@ pub fn parse_hr(d: &[u8]) -> Option<u16> {
 }
 #[derive(Default, Clone)]
 pub struct Media { pub title: String, pub artist: String, pub album: String, pub shuffle: bool, /// 0 off, 1 this song, 2 the whole list.
-    pub repeat: u8, pub playing: bool, pub pos: f64, pub dur: f64, pub at: Option<Instant>, pub changed: Option<Instant>, pub lyrics: Vec<(f64, String)>, pub lyric_note: String }
+    pub repeat: u8, pub playing: bool, pub pos: f64, pub dur: f64, pub at: Option<Instant>, pub changed: Option<Instant>, pub lyrics: Vec<(f64, String)>, pub lyric_note: String, /// The player's name, and whether it lets others change shuffle.
+    pub from: String, pub can: bool }
 impl Media {
     pub fn position(&self, now: Instant) -> f64 { self.pos + if self.playing { self.at.map(|a| now.duration_since(a).as_secs_f64()).unwrap_or(0.0) } else { 0.0 } }
     /// Seconds into the current line, and how long it lasts.
@@ -86,7 +87,7 @@ pub struct Live { pub mix: Option<u32>, pub marked: (String, bool), pub update: 
     pub hr: Hr, pub media: Media, /// Spotify's song, and the two places it can come from.
     pub spot: Media, pub spot_win: Option<Media>, pub spot_api: Option<Media>, pub sp: crate::spotify::Info, pub stats: Stats, pub wx: Wx, pub app: String, pub title: String, pub seen_apps: Vec<String>, pub vr: bool, pub vrchat: bool, pub other: bool, pub idle: u64,
     pub away: bool, pub away_since: Option<Instant>, pub tick: u64, pub radar: crate::radar::Radar, pub tik: crate::tiktok::Tik, pub gear: Vec<(char, String, u8)>, pub fps: Option<(u32, u32, u32)>, pub vr_idle: Option<u64>, /// What a headset says about itself: temperature in °C, memory used in GB, and Android's heat level from 0 to 6.
-    pub warm: Option<f64>, pub mem: Option<f64>, pub heat: u8, pub sound: Option<(String, Instant)>, pub sound_was: String, pub say: Option<(String, Instant)>, pub cur: usize, pub icon: usize, pub cur_at: Option<Instant>, pub towns: Vec<serde_json::Value>, pub town_msg: String,
+    pub warm: Option<f64>, pub mem: Option<f64>, pub heat: u8, pub sound: Option<(String, Instant)>, pub sound_was: String, pub say: Option<(String, Instant)>, pub cur: usize, pub icon: usize, pub cur_at: Option<Instant>, pub towns: Vec<serde_json::Value>, pub town_msg: String, pub x: crate::x::States,
 }
 pub fn parse_lrc(t: &str) -> Vec<(f64, String)> {
     let mut v = vec![];

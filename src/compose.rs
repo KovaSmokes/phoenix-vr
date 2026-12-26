@@ -3,6 +3,8 @@ use std::collections::HashMap;
 pub type Vals = HashMap<String, String>;
 pub const LIMIT: usize = 144;
 pub const LINES: usize = 9;
+/// Lines, also an empty one at the end.
+pub fn rows(t: &str) -> usize { if t.is_empty() { 0 } else { t.split('\n').count() } }
 pub fn len(s: &str) -> usize { s.encode_utf16().count() }
 /// Fills {tokens}. A token with no value also takes the joining word in front of it ("by", "in", "|", "-").
 /// Returns nothing when the template has tokens but none of them has a value.

@@ -1,3 +1,8 @@
 target/
+target-*/
+tgt/
 out/
+dist/
+phoenix-data/
 *.zip
+peak-pictures/

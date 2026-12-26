@@ -75,7 +75,7 @@ pub fn command(sh: &Shared, v: &Value) -> bool {
 pub fn bye(sh: &Shared) {
     { let l = sh.live.lock().unwrap(); if l.hr.count > 0 { crate::engine::save_hearts(&l.hr.days); } }
     let s = sh.settings.lock().unwrap(); s.save();
-    sh.osc.send(&s.osc_host, s.osc_port, "/chatbox/input", &[crate::osc::Arg::Str(""), crate::osc::Arg::Bool(true), crate::osc::Arg::Bool(false)]);
+    crate::shell::out(sh, &s, "");
 }
 pub fn begin(sh: &Shared) {
     { let mut l = sh.live.lock().unwrap(); l.vr = true; l.vrchat = true; }

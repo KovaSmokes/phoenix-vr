@@ -7,7 +7,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
-pub enum Do { Connect, Pick(String, String), Off, Read, Repair, /// Something to do on the Peak, as the page asked for it.
+pub enum Do { Connect, /// Looks for a Peak that was never connected before.
+    Add, Pick(String, String), Off, Read, Repair, /// Something to do on the Peak, as the page asked for it.
     Act(Value) }
 /// What went wrong: the Peak said no to one question, or it is gone.
 #[derive(Debug, Clone, PartialEq)]
@@ -134,13 +135,15 @@ pub struct Profile { pub name: String, pub temp: Option<f64>, pub secs: Option<f
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Copy { /// The way this firmware counts itself, and whether it only takes plain colors.
-    pub api: u32, pub plain: bool, pub at: String, pub name: String, pub model: String, pub firmware: String, pub chamber: String, pub profiles: Vec<Profile>, pub bright: Option<Vec<u8>>, pub stealth: Option<bool>, pub lantern: Option<Light>, pub lantern_secs: Option<f64>, pub limit: Option<f64>, pub ready: Option<i8>, pub total: Option<f64>, pub daily: Option<f64>, pub left: Option<f64>, /// Settings this Peak would not share.
+    pub api: u32, pub plain: bool, pub at: String, pub name: String, pub model: String, /// The number its color goes by, also when nobody here knows it yet.
+    pub code: Option<u32>, pub firmware: String, pub chamber: String, pub profiles: Vec<Profile>, pub bright: Option<Vec<u8>>, pub stealth: Option<bool>, pub lantern: Option<Light>, pub lantern_secs: Option<f64>, pub limit: Option<f64>, pub ready: Option<i8>, pub total: Option<f64>, pub daily: Option<f64>, pub left: Option<f64>, /// Settings this Peak would not share.
     pub missing: Vec<String> }
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Now { pub state: u8, pub temp: Option<f64>, pub battery: Option<u8>, pub charge: u8, pub profile: Option<i8>, pub gone: Option<f64>, pub all: Option<f64>, /// The temperature it is going for, in °C.
     pub goal: Option<f64> }
 #[derive(Default)]
-pub struct Info { pub state: String, pub msg: String, pub found: Vec<(String, String)>, pub copy: Option<Copy>, /// How the Peak was the first time it connected. This never changes.
+pub struct Info { pub state: String, pub msg: String, /// Address, name, and whether it looks like a Peak.
+    pub found: Vec<(String, String, bool)>, pub copy: Option<Copy>, /// How the Peak was the first time it connected. This never changes.
     pub first: Option<Copy>, pub now: Option<Now>, /// What came of the last thing that was asked for: a number that goes up, whether it worked, and the words.
     pub note: (u32, bool, String), pub live: bool, /// How often the Peak got hot, by day. One counts when it reaches its temperature, once for each session.
     pub dabs: Dabs, /// How many since the app opened, for parties, and whether the next time it gets hot is a new one.
@@ -149,7 +152,15 @@ pub struct Info { pub state: String, pub msg: String, pub found: Vec<(String, St
     pub stop: Option<Instant>, /// The same Peak is being picked up again after a drop.
     pub back: bool, /// This Peak has been read in full since Connect, when it was last seen hot, and how many degrees were added to the session.
     pub whole: bool, pub hot_at: Option<Instant>, extra: f64, /// The lights the panel offers: name, colors, and what to send. The page works them out.
-    pub looks: Vec<(String, Vec<String>, Value)> }
+    pub looks: Vec<(String, Vec<String>, Value)>, /// Which Peak all of this is about, the ones that connected before, newest first, and its picture for the panel.
+    pub whose: String, pub known: Vec<Known>, /// The colors with a picture of their own on this PC.
+    pub pack: Vec<String>, /// The search is for another Peak, not for the one from last time.
+    pub adding: bool, pub pic: Option<(u32, std::sync::Arc<crate::panel::Pic>)> }
+/// A Peak that connected before. `look` is a color the person picked, and empty means the one it reports.
+#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Known { pub address: String, pub name: String, pub model: String, pub code: Option<u32>, pub chamber: String, pub look: String, /// Goes up with every new photo. 0 is none.
+    pub photo: u32, pub day: i64 }
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Dabs(pub std::collections::BTreeMap<i64, u32>);
@@ -186,7 +197,7 @@ impl Info {
         Some(v)
     }
     pub fn json(&self) -> Value {
-        json!({ "wrist": self.wrist, "lostHot": self.lost_hot(), "dabs": { "today": self.dabs.last(crate::win::day(), 1), "week": self.dabs.last(crate::win::day(), 7), "best": self.dabs.best(), "all": self.copy.as_ref().and_then(|c| c.total) }, "note": self.note, "live": self.live, "first": self.first.as_ref().map(|c| json!({ "at": c.at, "profiles": c.profiles.iter().map(|p| json!({ "name": p.name, "f": p.temp.map(f), "light": p.light })).collect::<Vec<_>>() })), "state": self.state, "msg": self.msg, "found": self.found, "copy": self.copy.as_ref().map(|c| { let mut v = serde_json::to_value(c).unwrap_or_default(); for (i, p) in c.profiles.iter().enumerate() { v["profiles"][i]["f"] = json!(p.temp.map(f)); } v }),
+        json!({ "whose": self.whose, "known": self.known, "pack": self.pack, "adding": self.adding, "wrist": self.wrist, "lostHot": self.lost_hot(), "dabs": { "today": self.dabs.last(crate::win::day(), 1), "week": self.dabs.last(crate::win::day(), 7), "best": self.dabs.best(), "all": self.copy.as_ref().and_then(|c| c.total) }, "note": self.note, "live": self.live, "first": self.first.as_ref().map(|c| json!({ "at": c.at, "profiles": c.profiles.iter().map(|p| json!({ "name": p.name, "f": p.temp.map(f), "light": p.light })).collect::<Vec<_>>() })), "state": self.state, "msg": self.msg, "found": self.found, "copy": self.copy.as_ref().map(|c| { let mut v = serde_json::to_value(c).unwrap_or_default(); for (i, p) in c.profiles.iter().enumerate() { v["profiles"][i]["f"] = json!(p.temp.map(f)); } v }),
             "now": self.now.as_ref().map(|n| json!({ "is": word(n.state), "hot": (7..=9).contains(&n.state), "f": n.temp.map(f), "battery": n.battery, "charge": match n.charge { 0 | 1 => "Charging", 2 => "Fully charged", 3 => "Charging paused", _ => "" }, "profile": n.profile, "gone": n.gone, "all": n.all })) })
     }
 }
@@ -238,7 +249,7 @@ impl<'a> Peak<'a> {
         self.loud = true; let mut c = Copy { at: crate::win::stamp(), ..Default::default() }; let mut miss: Vec<String> = vec![];
         macro_rules! get { ($what:expr, $e:expr) => { match $e { Ok(v) => Some(v), Err(Fail::No(_)) => { miss.push($what.to_string()); None } Err(e) => return Err(e) } } }
         c.name = get!("Name", self.text("/u/sys/name")).unwrap_or_default();
-        c.model = get!("Model", self.long("/p/sys/hw/mdcd")).map(model).unwrap_or("").into();
+        c.code = get!("Model", self.long("/p/sys/hw/mdcd")); c.model = c.code.map(model).unwrap_or("").into();
         c.firmware = get!("Firmware", self.first("/p/sys/fw/ver", 125)).map(|v| revision(v as u32)).unwrap_or_default();
         c.chamber = match get!("Chamber", self.byte("/p/htr/chmt")) { Some(0) => "No chamber", Some(1) => "Classic", Some(2) => "XL", Some(3) => "3D", _ => "" }.into();
         c.api = match self.long("/p/sys/fw/api") { Ok(v) => v & 0xffff, Err(Fail::No(_)) => self.first("/p/sys/fw/ver", 125).unwrap_or(0) as u32, Err(e) => return Err(e) };
@@ -348,12 +359,77 @@ impl<'a> Peak<'a> {
         Ok(n)
     }
 }
-pub fn set(sh: &Shared, s: &str, m: impl Into<String>) { let m = m.into(); let mut l = sh.live.lock().unwrap(); if l.peak.state != s || l.peak.msg != m { crate::log::write(&format!("puffco: {s} {m}")); } l.peak.state = s.into(); l.peak.msg = m; if s != "on" && s != "reading" { l.peak.now = None; } }
+pub fn set(sh: &Shared, s: &str, m: impl Into<String>) { let m = m.into(); let mut l = sh.live.lock().unwrap(); if l.peak.state != s || l.peak.msg != m { crate::log::write(&format!("puffco: {s} {m}")); } l.peak.state = s.into(); l.peak.msg = m; if s != "on" && s != "reading" { l.peak.now = None; } if s == "off" { l.peak.adding = false; } }
 fn file(n: &str) -> std::path::PathBuf { crate::log::dir().join(n) }
 fn read(n: &str) -> Option<Copy> { std::fs::read(file(n)).ok().and_then(|b| serde_json::from_slice(&b).ok()) }
 fn store(n: &str, c: &Copy) { if let Ok(b) = serde_json::to_vec_pretty(c) { if let Err(e) = std::fs::write(file(n), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
 const COPY: &str = "puffco.json"; const FIRST: &str = "puffco-original.json"; const DABS: &str = "puffco-dabs.json";
-pub fn load() -> Info { Info { state: "off".into(), copy: read(COPY), first: read(FIRST), dabs: std::fs::read(file(DABS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), ..Default::default() } }
+const KNOWN: &str = "puffco-devices.json";
+fn plain(a: &str) -> String { a.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect() }
+/// Each Peak has its own copy, so the settings and lights of one never end up on another.
+fn own(n: &str, a: &str) -> String { n.replace(".json", &format!("-{}.json", plain(a))) }
+fn shot(a: &str) -> std::path::PathBuf { file(&format!("puffco-{}.png", plain(a))) }
+fn remember(k: &[Known]) { if let Ok(b) = serde_json::to_vec_pretty(k) { if let Err(e) = std::fs::write(file(KNOWN), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
+/// The pictures for the colors that come with the app. They are part of it, because updates from before 1.9.1 leave folders out.
+const COLORS: [(&str, &[u8]); 12] = [
+    ("Original", include_bytes!("../assets/peak/Original.png")),
+    ("Onyx", include_bytes!("../assets/peak/Onyx.png")),
+    ("Pearl", include_bytes!("../assets/peak/Pearl.png")),
+    ("Desert", include_bytes!("../assets/peak/Desert.png")),
+    ("Opal", include_bytes!("../assets/peak/Opal.png")),
+    ("Indiglow", include_bytes!("../assets/peak/Indiglow.png")),
+    ("Guardian", include_bytes!("../assets/peak/Guardian.png")),
+    ("Flourish", include_bytes!("../assets/peak/Flourish.png")),
+    ("Storm", include_bytes!("../assets/peak/Storm.png")),
+    ("Daybreak", include_bytes!("../assets/peak/Daybreak.png")),
+    ("Plasma", include_bytes!("../assets/peak/Plasma.png")),
+    ("Glacier", include_bytes!("../assets/peak/Glacier.png")),
+];
+/// Somebody can use their own instead, from a folder called peak-pictures, next to the app or with its settings.
+fn color_file(n: &str) -> Option<std::path::PathBuf> { let mut v = vec![crate::log::dir()]; if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) { v.insert(0, d); } v.into_iter().map(|d| d.join("peak-pictures").join(format!("{n}.png"))).find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 4_000_000)) }
+fn color_picture(n: &str) -> Option<Vec<u8>> { color_file(n).and_then(|p| std::fs::read(p).ok()).or_else(|| COLORS.iter().find(|c| c.0 == n).map(|c| c.1.to_vec())) }
+fn packed() -> Vec<String> { COLORS.iter().map(|c| c.0.to_string()).collect() }
+/// For the window: "/peakpic/A4C1....png".
+pub fn photo(path: &str) -> Option<Vec<u8>> { let n = path.strip_prefix("/peakpic/")?.strip_suffix(".png")?; if let Some(c) = n.strip_prefix("color-") { if c != plain(c) { return None; } return color_picture(c); } if n.is_empty() || n != plain(n) { return None; } std::fs::read(shot(n)).ok() }
+/// Puts the Peak that was just read on top of the list.
+fn know(sh: &Shared, c: &Copy) {
+    let a = sh.live.lock().unwrap().peak.whose.clone(); if a.is_empty() { return; } store(&own(COPY, &a), c);
+    let mut l = sh.live.lock().unwrap(); let old = l.peak.known.iter().position(|k| k.address == a).map(|i| l.peak.known.remove(i)).unwrap_or_default();
+    let k = Known { address: a, name: c.name.clone(), model: c.model.clone(), code: c.code, chamber: c.chamber.clone(), day: crate::win::day(), ..old }; l.peak.known.insert(0, k); l.peak.known.truncate(20); let k = l.peak.known.clone(); drop(l); remember(&k);
+}
+/// From here on it is about this Peak. What is on the page belongs to the one before, unless it is the same one.
+pub fn turn_to(sh: &Shared, a: &str) {
+    let mut l = sh.live.lock().unwrap(); let p = &mut l.peak; if p.whose == a { return; } let new = p.whose.is_empty() && p.known.is_empty(); p.whose = a.into(); if new { return; }
+    p.copy = read(&own(COPY, a)); p.first = read(&own(FIRST, a)); p.back = false; p.whole = false;
+}
+/// "look" {address, look}, "photo" {address, data} where no data takes it away, "forget" {address}, and "pic" {w, h, data} for the panel.
+pub fn manage(sh: &Shared, v: &Value) {
+    use base64::Engine; let a = v["address"].as_str().unwrap_or("").to_string(); let data = v["data"].as_str().unwrap_or(""); let bytes = || if data.len() < 6_000_000 { base64::engine::general_purpose::STANDARD.decode(data).ok() } else { None };
+    if v["what"] == "pic" { let (w, h) = (v["w"].as_u64().unwrap_or(0) as usize, v["h"].as_u64().unwrap_or(0) as usize); let px = bytes().filter(|b| (1..=600).contains(&w) && (1..=600).contains(&h) && b.len() == w * h * 4); let mut l = sh.live.lock().unwrap(); let n = l.peak.pic.as_ref().map(|p| p.0).unwrap_or(0) + 1; l.peak.pic = px.map(|px| (n, std::sync::Arc::new(crate::panel::Pic { w, h, px }))); return; }
+    let mut l = sh.live.lock().unwrap(); let Some(i) = l.peak.known.iter().position(|k| k.address == a) else { return };
+    match v["what"].as_str().unwrap_or("") {
+        "look" => l.peak.known[i].look = v["look"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphabetic()).take(20).collect(),
+        "photo" if data.is_empty() => { l.peak.known[i].photo = 0; let _ = std::fs::remove_file(shot(&a)); }
+        "photo" => match bytes().filter(|b| b.starts_with(b"\x89PNG") && b.len() < 4_000_000) { Some(b) if std::fs::write(shot(&a), &b).is_ok() => l.peak.known[i].photo += 1, _ => { drop(l); say(sh, "!That photo could not be saved."); return; } },
+        "forget" => { l.peak.known.remove(i); for p in [shot(&a), file(&own(COPY, &a)), file(&own(FIRST, &a))] { let _ = std::fs::remove_file(p); }
+            if l.peak.whose == a { l.peak.whose.clear(); l.peak.copy = None; l.peak.first = None; let _ = std::fs::remove_file(file(COPY)); let _ = std::fs::remove_file(file(FIRST)); let k = l.peak.known.clone(); drop(l); remember(&k); { let mut s = sh.settings.lock().unwrap(); s.peak.address.clear(); s.peak.name.clear(); s.save(); } return; } }
+        _ => return,
+    }
+    let k = l.peak.known.clone(); drop(l); remember(&k);
+}
+/// Everything kept from last time. Before there was a list there was only one Peak, so that one starts it.
+pub fn load(address: &str, name: &str) -> Info {
+    let copy = read(COPY); let mut known: Vec<Known> = std::fs::read(file(KNOWN)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); known.retain(|k| !plain(&k.address).is_empty());
+    if known.is_empty() && !address.is_empty() && copy.is_some() { let c = copy.clone().unwrap_or_default(); store(&own(COPY, address), &c); if let Some(f) = read(FIRST) { store(&own(FIRST, address), &f); } known.push(Known { address: address.into(), name: if c.name.is_empty() { name.into() } else { c.name }, model: c.model, code: c.code, chamber: c.chamber, day: crate::win::day(), ..Default::default() }); remember(&known); }
+    Info { whose: address.into(), known, pack: packed(), copy, ..start() }
+}
+fn start() -> Info { Info { state: "off".into(), first: read(FIRST), dabs: std::fs::read(file(DABS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), ..Default::default() } }
+/// People name a Peak after its color, so a name can give it away. It only decides which list it is in.
+pub fn peakish(name: &str) -> bool { let n = name.to_lowercase(); !n.contains("pivot") && !n.contains("proxy") && ["puffco", "peak", "onyx", "pearl", "opal", "indiglow", "guardian", "desert", "flourish", "storm", "daybreak", "plasma", "glacier"].iter().any(|x| n.contains(x)) }
+/// What is on the page stays where it is. New ones go below, so nothing moves away from under the mouse.
+pub fn line_up(list: &mut Vec<(String, String, bool)>, now: impl IntoIterator<Item = (String, String, bool)>) {
+    for x in now { if let Some(y) = list.iter_mut().find(|y| y.0 == x.0) { y.1 = x.1; y.2 |= x.2; } else if list.len() < 100 { list.push(x); } }
+}
 /// Tells the page what came of something. Words that start with ! are bad news.
 pub fn say(sh: &Shared, w: &str) { if w.is_empty() { return; } crate::log::write(&format!("puffco: {w}")); let mut l = sh.live.lock().unwrap(); let n = l.peak.note.0 + 1; l.peak.note = (n, !w.starts_with('!'), w.trim_start_matches('!').into()); }
 /// Goes through what was pressed while the Peak could not hear it, for as long as `wait`. A Stop is kept and done first once it is back.
@@ -389,8 +465,8 @@ pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
         if all {
             if live { live = false; if let Err(e) = p.calm(&copy) { return lost(e); } }
             match p.copy() { Ok(c) => copy = c, Err(e) => return lost(e) }
-            crate::log::write(&format!("puffco: copied {} profiles, not shared: {:?}", copy.profiles.len(), copy.missing)); store(COPY, &copy);
-            { let mut l = sh.live.lock().unwrap(); if l.peak.first.is_none() { store(FIRST, &copy); l.peak.first = Some(copy.clone()); } l.peak.copy = Some(copy.clone()); }
+            crate::log::write(&format!("puffco: copied {} profiles, not shared: {:?}", copy.profiles.len(), copy.missing)); store(COPY, &copy); know(sh, &copy);
+            { let mut l = sh.live.lock().unwrap(); if l.peak.first.is_none() { store(FIRST, &copy); store(&own(FIRST, &l.peak.whose), &copy); l.peak.first = Some(copy.clone()); } l.peak.copy = Some(copy.clone()); }
             all = false; late = false; sh.live.lock().unwrap().peak.whole = true; set(sh, "on", "");
             // Whatever was pressed during the long read is too old to act on, apart from Stop.
             match sift(sh, rx, Duration::ZERO) { Err(()) => return End::Closing, Ok(Some(d)) => return End::Asked(d), Ok(None) => {} }
@@ -465,12 +541,28 @@ pub mod pretend {
         }
     }
     impl Toy { fn warm(&mut self) { if self.files["/p/app/stat/id"][0] < 7 { return; } self.polls += 1; let t = (24.4 + self.polls as f32 * 40.0).min(265.6); self.files.insert("/p/app/htr/temp".into(), t.to_le_bytes().to_vec()); if t > 265.0 { self.files.insert("/p/app/stat/id".into(), vec![8]); self.files.insert("/p/app/stat/elap".into(), (self.polls as f32 * 0.5).to_le_bytes().to_vec()); self.files.insert("/p/app/stat/tott".into(), 45f32.to_le_bytes().to_vec()); } } }
-    pub fn run(sh: Shared, rx: Receiver<Do>) { let mut t = toy(); for d in &rx { if matches!(d, Do::Act(_)) { say(&sh, "!Connect your Peak first."); } if matches!(d, Do::Connect | Do::Pick(..)) { set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(1500)); match visit(&sh, &mut t, &rx) { End::Lost(w) => set(&sh, "error", w), _ => set(&sh, "off", "") } } } }
+    pub fn run(sh: Shared, rx: Receiver<Do>) { let mut t = toy(); let mut next = None; loop { let d = match next.take() { Some(d) => d, None => match rx.recv() { Ok(d) => d, Err(_) => return } }; if matches!(d, Do::Act(_)) { say(&sh, "!Connect your Peak first."); } sh.live.lock().unwrap().peak.adding = matches!(d, Do::Add);
+        if matches!(d, Do::Add) { sh.live.lock().unwrap().peak.found.clear(); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(2500)); let known: Vec<String> = sh.live.lock().unwrap().peak.known.iter().map(|k| k.address.clone()).collect(); sh.live.lock().unwrap().peak.found = [("A4:C1:38:00:00:02", "Peak Pro"), ("10:00:00:00:00:01", "GBK_H6144_42D1"), ("10:00:00:00:00:02", "Quest Pro"), ("A4:C1:38:00:00:07", "Peak Pro"), ("A4:C1:38:00:00:08", "Kova's DayBreak"), ("10:00:00:00:00:03", "Room A/C"), ("A4:C1:38:00:00:09", "Kova's Glacier"), ("10:00:00:00:00:04", "Dryer"), ("10:00:00:00:00:05", "G42"), ("10:00:00:00:00:06", "Washer"), ("10:00:00:00:00:07", "KS03~441B6E"), ("10:00:00:00:00:08", "Living room TV")].iter().filter(|x| !known.iter().any(|k| k == x.0)).map(|x| (x.0.into(), x.1.into(), peakish(x.1))).collect(); match rx.recv() { Ok(Do::Off) => set(&sh, "off", ""), Ok(d) => next = Some(d), Err(_) => return } continue; }
+        if matches!(d, Do::Connect | Do::Pick(..)) { let a = match &d { Do::Pick(a, _) => a.clone(), _ => { let s = sh.settings.lock().unwrap(); if s.peak.address.is_empty() { "A4:C1:38:00:00:01".into() } else { s.peak.address.clone() } } }; { let mut s = sh.settings.lock().unwrap(); s.peak.address = a.clone(); } turn_to(&sh, &a); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(1500)); match visit(&sh, &mut t, &rx) { End::Lost(w) => set(&sh, "error", w), End::Asked(d @ (Do::Pick(..) | Do::Add)) => next = Some(d), _ => set(&sh, "off", "") } } } }
 }
 #[cfg(test)]
+mod pictures {
+    use super::*;
+    #[test] fn every_color_has_a_picture() {
+        assert_eq!(packed().len(), 12);
+        for n in packed() { assert!(photo(&format!("/peakpic/color-{n}.png")).unwrap().starts_with(b"\x89PNG"), "{n}"); }
+        assert!(photo("/peakpic/color-Nope.png").is_none()); assert!(photo("/peakpic/color-../x.png").is_none());
+    }
+}
+// The pretend Peak is only there outside Windows.
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
     use super::pretend::*;
+    #[test] fn the_list_stays_put() {
+        let f = |a: &str, n: &str| (a.to_string(), n.to_string(), peakish(n)); let mut l = vec![]; line_up(&mut l, [f("1", "Dryer"), f("2", "Kova's DayBreak")]); line_up(&mut l, [f("3", "Washer"), f("2", "Kova's DayBreak"), f("1", "Dryer 2")]); line_up(&mut l, [f("2", "Kova's DayBreak")]);
+        assert_eq!(l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Dryer 2", "Kova's DayBreak", "Washer"]); assert!(l[1].2 && !l[0].2 && !peakish("Kovas Proxy pine"));
+    }
     #[test] fn everything_comes_over() {
         let mut t = toy(); let mut p = Peak::open(&mut t).unwrap(); let c = p.copy().unwrap(); let n = p.now().unwrap();
         assert!(c.missing.is_empty(), "{:?}", c.missing); assert_eq!((c.name.as_str(), c.model.as_str(), c.firmware.as_str(), c.chamber.as_str()), ("Kova's Peak", "Onyx", "AW", "3D"));

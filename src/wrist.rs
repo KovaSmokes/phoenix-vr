@@ -7,19 +7,21 @@ use std::time::{Duration, Instant};
 use windows::core::Interface;
 use windows::Win32::Graphics::{Direct3D::*, Direct3D11::*, Dxgi::{Common::*, CreateDXGIFactory1, IDXGIAdapter, IDXGIFactory1}};
 #[repr(C)] #[derive(Clone, Copy)]
-struct Pose { at: M, speed: [f32; 6], result: i32, valid: bool, on: bool }
+pub struct Pose { pub at: M, pub speed: [f32; 6], pub result: i32, pub valid: bool, pub on: bool }
 #[repr(C)]
 struct Texture { handle: *mut c_void, kind: i32, space: i32 }
-struct Card { dev: ID3D11Device, ctx: ID3D11DeviceContext }
+pub struct Card { dev: ID3D11Device, ctx: ID3D11DeviceContext }
 /// One flat picture in VR.
-struct Sheet { over: P, id: u64, tex: Option<(ID3D11Texture2D, usize, usize)>, shown: bool, told: bool }
+pub struct Sheet { over: P, pub id: u64, tex: Option<(ID3D11Texture2D, usize, usize)>, shown: bool, told: bool }
 impl Sheet {
-    unsafe fn new(over: P, key: &[u8], name: &[u8], order: u32) -> Result<Sheet, String> {
+    /// One that already exists.
+    pub fn from(over: P, id: u64) -> Sheet { Sheet { over, id, tex: None, shown: false, told: false } }
+    pub unsafe fn new(over: P, key: &[u8], name: &[u8], order: u32) -> Result<Sheet, String> {
         let (mut id, mut e) = (0u64, -1); let find: extern "system" fn(*const c_char, *mut u64) -> i32 = f(over, 0); let make: extern "system" fn(*const c_char, *const c_char, *mut u64) -> i32 = f(over, 1);
         if find(key.as_ptr() as _, &mut id) != 0 { e = make(key.as_ptr() as _, name.as_ptr() as _, &mut id); if e != 0 { return Err(format!("could not make it ({e})")); } } let _ = e;
         let sort: extern "system" fn(u64, u32) -> i32 = f(over, 20); sort(id, order); Ok(Sheet { over, id, tex: None, shown: false, told: false })
     }
-    unsafe fn paint(&mut self, card: Option<&Card>, c: &Pic) {
+    pub unsafe fn paint(&mut self, card: Option<&Card>, c: &Pic) {
         let e = match card {
             Some(k) => {
                 if self.tex.as_ref().map(|t| (t.1, t.2)) != Some((c.w, c.h)) {
@@ -33,15 +35,15 @@ impl Sheet {
         };
         if e != 0 && !self.told { self.told = true; crate::log::write(&format!("wrist panel: SteamVR would not take the picture ({e})")); }
     }
-    unsafe fn put(&self, hand: u32, at: &M, meters: f32) { let w: extern "system" fn(u64, f32) -> i32 = f(self.over, 22); w(self.id, meters); let t: extern "system" fn(u64, u32, *const M) -> i32 = f(self.over, 35); t(self.id, hand, at); }
-    unsafe fn show(&mut self, on: bool) { if on == self.shown { return; } let g: extern "system" fn(u64) -> i32 = f(self.over, if on { 43 } else { 44 }); if g(self.id) == 0 { self.shown = on; } }
+    pub unsafe fn put(&self, hand: u32, at: &M, meters: f32) { let w: extern "system" fn(u64, f32) -> i32 = f(self.over, 22); w(self.id, meters); let t: extern "system" fn(u64, u32, *const M) -> i32 = f(self.over, 35); t(self.id, hand, at); }
+    pub unsafe fn show(&mut self, on: bool) { if on == self.shown { return; } let g: extern "system" fn(u64) -> i32 = f(self.over, if on { 43 } else { 44 }); if g(self.id) == 0 { self.shown = on; } }
 }
 /// The tag and the open panel are two pictures that never change size, so SteamVR has nothing to set up again when it opens or folds.
 pub struct Wrist { tag: Sheet, panel: Sheet, mark: Sheet, count: (u32, u32, Duration, Instant), spot: Option<M>, tag_drawn: Option<(String, bool, Paint)>, card: Option<Card>, touch: Touch, drawn: Option<(panel::View, Option<Id>, u32, Paint)>, marked: Option<Paint>, put: Option<(u32, M, f32)>, buzz: (u8, u32), mem: Mem, /// Trouble the Peak reported, shown for a few seconds.
     note: u32, bad: Option<(String, Instant)> }
 impl Drop for Wrist { fn drop(&mut self) { for s in [&self.tag, &self.panel, &self.mark] { unsafe { let d: extern "system" fn(u64) -> i32 = f(s.over, 3); d(s.id); } } } }
 /// SteamVR takes pictures from the graphics card the headset is on.
-unsafe fn card(v: &Vr) -> Option<Card> {
+pub unsafe fn card(v: &Vr) -> Option<Card> {
     let which: extern "system" fn(*mut i32) = f(v.sys, 8); let mut n = -1; which(&mut n);
     let a: Option<IDXGIAdapter> = CreateDXGIFactory1::<IDXGIFactory1>().ok().and_then(|x| x.EnumAdapters(n.max(0) as u32).ok()); let (mut d, mut c) = (None, None);
     let r = D3D11CreateDevice(a.as_ref(), if a.is_some() { D3D_DRIVER_TYPE_UNKNOWN } else { D3D_DRIVER_TYPE_HARDWARE }, Default::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut d), None, Some(&mut c));
@@ -79,7 +81,7 @@ impl Wrist {
         if self.buzz.0 > 0 { self.buzz.0 -= 1; let b: extern "system" fn(u32, u32, u16) = f(v.sys, 39); b(self.buzz.1, 0, 3000); }
         let open = self.touch.open; let held = (self.touch.held(now) * 16.0) as u32;
         // A picture is only made when something on it is different.
-        if open { let look = (view, self.touch.over, held, paint); if self.drawn.as_ref() != Some(&look) { let c = panel::draw(&look.0, &self.touch, &paint, now); self.panel.paint(self.card.as_ref(), &c); self.count.1 += 1; self.drawn = Some(look); } }
+        if open { let look = (view, self.touch.over, held, paint); if self.drawn.as_ref() != Some(&look) { let pic = sh.live.lock().unwrap().peak.pic.clone(); let c = panel::draw_with(&look.0, &self.touch, &paint, now, pic.as_ref().map(|p| &*p.1)); self.panel.paint(self.card.as_ref(), &c); self.count.1 += 1; self.drawn = Some(look); } }
         else { let look = (view.tag.clone(), view.hot, paint); if self.tag_drawn.as_ref() != Some(&look) { let c = panel::draw(&view, &self.touch, &paint, now); self.tag.paint(self.card.as_ref(), &c); self.count.1 += 1; self.tag_drawn = Some(look); } }
         let put = (hand, place, big); if self.put != Some(put) { self.panel.put(hand, &place, size(true).1); self.tag.put(hand, &place, size(false).1); self.put = Some(put); self.spot = None; } self.panel.show(open); self.tag.show(!open);
         // The mark only shows up close to the panel, so it is not in the way the rest of the time.

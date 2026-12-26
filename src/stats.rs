@@ -37,7 +37,8 @@ pub fn run(sh: Shared) {
             s.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
             let has = |n: &str| s.processes().values().any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(n));
             let (vr, vrc, other) = (has("vrserver.exe"), has("VRChat.exe"), has("MagicChatbox.exe"));
-            let mut l = sh.live.lock().unwrap();
+            let progs = crate::hub::progs(&has);
+            let mut l = sh.live.lock().unwrap(); l.x.hub.progs = progs;
             l.vr = vr; l.vrchat = vrc || l.app.eq_ignore_ascii_case("vrchat"); l.other = other;
         }
         tick += 1;

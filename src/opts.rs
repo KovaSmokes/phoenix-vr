@@ -10,6 +10,14 @@ fn defaults() -> &'static Map<String, Value> {
         m
     })
 }
+/// Numbers stay between the smallest and the biggest the window offers.
+pub fn limit(m: &mut Map<String, Value>) {
+    let v: Value = serde_json::from_str(SCHEMA).expect("options.json");
+    for i in v.as_array().into_iter().flatten().flat_map(|s| s["groups"].as_array().into_iter().flatten()).flat_map(|g| g["items"].as_array().into_iter().flatten()) {
+        let (Some(lo), Some(hi), Some(x)) = (i["min"].as_f64(), i["max"].as_f64(), i["k"].as_str().and_then(|k| m.get_mut(k))) else { continue };
+        if let Some(n) = x.as_f64() { if n < lo { *x = i["min"].clone(); } else if n > hi { *x = i["max"].clone(); } }
+    }
+}
 #[derive(Clone, Copy)]
 pub struct Opts<'a>(pub &'a Map<String, Value>);
 impl<'a> Opts<'a> {

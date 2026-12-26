@@ -51,12 +51,14 @@ mod imp {
     /// The clip Soundpad is playing, which it puts in its own window title.
     pub fn soundpad() -> Option<String> {
         unsafe extern "system" fn each(h: HWND, p: LPARAM) -> windows::core::BOOL {
+            // Our own windows would have to answer first, and they may be busy.
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid == std::process::id() { return true.into(); }
             let mut b = [0u16; 300];
             let n = GetWindowTextW(h, &mut b);
             let t = String::from_utf16_lossy(&b[..n.max(0) as usize]);
             if let Some(s) = t.strip_prefix("Soundpad - ") {
-                let mut pid = 0;
-                GetWindowThreadProcessId(h, Some(&mut pid));
                 if file_name(pid).map(|f| f.eq_ignore_ascii_case("Soundpad")).unwrap_or(false) { *(p.0 as *mut Option<String>) = Some(s.trim().to_string()); return false.into(); }
             }
             true.into()
@@ -222,6 +224,10 @@ mod imp {
             let t = p.to_string().ok(); CoTaskMemFree(Some(p.0 as *const _)); t
         }
     }
+    /// The bell a second copy rings, so the first one shows its window itself.
+    pub fn bell() -> Option<HANDLE> { unsafe { CreateEventW(None, false, false, w!("PhoenixVR-show")).ok() } }
+    /// Waits until another copy was started. False when that can't be known.
+    pub fn rung() -> bool { static B: std::sync::OnceLock<isize> = std::sync::OnceLock::new(); let h = *B.get_or_init(|| bell().map(|h| h.0 as isize).unwrap_or(0)); h != 0 && unsafe { WaitForSingleObject(HANDLE(h as _), INFINITE) == WAIT_OBJECT_0 } }
     /// After an update the old copy is still closing, so `wait` gives it a moment.
     pub fn only_copy(wait: bool) -> bool {
         unsafe {
@@ -233,7 +239,7 @@ mod imp {
                 std::mem::forget(m);
                 break again;
             };
-            if again { if let Ok(h) = FindWindowW(None, w!("Phoenix VR")) { let _ = ShowWindow(h, SW_SHOW); let _ = ShowWindow(h, SW_RESTORE); let _ = SetForegroundWindow(h); } }
+            if again { let _ = AllowSetForegroundWindow(ASFW_ANY); if let Some(h) = bell() { let _ = SetEvent(h); } }
             !again
         }
     }

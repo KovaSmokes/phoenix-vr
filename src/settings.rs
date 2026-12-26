@@ -67,24 +67,30 @@ pub struct Settings {
     pub favs: Vec<String>, /// The Puffco page, which stays out of the way until somebody turns it on.
     pub peak: Peak, /// Not a secret. The sign-in itself is kept apart from the settings.
     pub spotify_id: String, pub osc_host: String, pub osc_port: u16,
+    /// Everything new since version 2. The window changes it area by area, see x.rs.
+    pub x: crate::x::Cfgs,
+    /// Goes up when the program changes something itself, and the number of the last copy the window sent. Never saved.
+    #[serde(skip)] pub rev: (u64, u64),
 }
 pub fn default_features() -> Vec<Feature> {
     let f = |id: &str, on: bool, vr: bool, desk: bool, tpl: &str| Feature { id: id.into(), on, vr, desk, hidden: false, tpl: tpl.into(), flags: vec![] };
     // A headset has no PC to read, so those features are left out there.
-    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, "")]; }
+    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, ""), f("date", false, true, true, ""), f("countdown", false, true, true, ""), f("uptime", false, true, true, ""), f("counter", false, true, true, ""), f("lastfm", false, true, true, ""), f("blank", false, true, true, ""), f("blank2", false, true, true, ""), f("blank3", false, true, true, "")]; }
     vec![
         f("status", true, true, true, ""), f("heart", true, true, true, ""), f("app", true, true, true, ""), f("music", true, true, true, ""),
         f("spotify", false, true, true, ""), f("pc", true, true, true, ""), f("time", true, true, false, ""), f("weather", false, true, true, ""),
         f("world", false, true, true, ""), f("fps", false, true, true, ""), f("battery", false, true, true, ""), f("net", false, false, true, ""),
         f("tiktok", false, true, true, ""), f("sound", false, true, true, ""), f("dabs", false, true, true, ""), f("voice", false, true, true, ""),
+        f("date", false, true, true, ""), f("countdown", false, true, true, ""), f("uptime", false, true, true, ""), f("counter", false, true, true, ""), f("vrtime", false, true, true, ""), f("posture", false, true, true, ""), f("steps", false, true, true, ""),
+        f("lastfm", false, true, true, ""), f("volume", false, true, true, ""), f("blank", false, true, true, ""), f("blank2", false, true, true, ""), f("blank3", false, true, true, ""),
     ]
 }
 /// Features that work in this build. The rest are shown as coming later.
-pub const READY: [&str; 15] = ["dabs", "status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound", "tiktok", "spotify"];
+pub const READY: [&str; 27] = ["date", "countdown", "uptime", "counter", "vrtime", "posture", "steps", "lastfm", "volume", "blank", "blank2", "blank3", "dabs", "status", "heart", "app", "music", "pc", "time", "weather", "net", "world", "fps", "battery", "sound", "tiktok", "spotify"];
 impl Default for Settings {
     fn default() -> Self {
         Settings { version: 2, opts: Default::default(), apps: vec![], layout: Layout { id: "plain".into(), name: "Plain".into(), ..Default::default() }, my_layouts: vec![], status_icons: vec!["💬".into()], theme: Theme::default(), my_themes: vec![], mono_icons: false, sending: true, sep: "\n".into(), scene: "hang".into(), features: default_features(), heart: Heart::default(), status: Status::default(), away: Away::default(), weather: Weather::default(),
-            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, keys: Default::default(), says: vec![], favs: vec![], peak: Peak::default(), spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000 }
+            time24: false, private_apps: vec![], close_to_tray: false, start_windows: false, force_vr: false, auto_update: true, keys: Default::default(), says: vec![], favs: vec![], peak: Peak::default(), spotify_id: String::new(), osc_host: "127.0.0.1".into(), osc_port: 9000, x: Default::default(), rev: (0, 0) }
     }
 }
 impl Settings {
@@ -119,7 +125,7 @@ impl Settings {
     }
     pub fn normalize(&mut self) {
         self.upgrade();
-        self.peak.wrist.fix();
+        self.peak.wrist.fix(); self.x.fix();
         if !self.theme.ok() { self.theme = Theme::default(); }
         self.my_themes.retain(|t| t.ok());
         // 1.1.2 remembered the secret tab. Now it has to be found each time.
@@ -149,12 +155,20 @@ impl Settings {
         if self.osc_port == 0 { self.osc_port = 9000; }
         if self.heart.high <= self.heart.low { self.heart.high = self.heart.low + 1; }
     }
-    pub fn load() -> Settings {
-        let p = crate::log::dir().join("settings.json");
-        let mut s = match std::fs::read_to_string(&p) {
-            Ok(t) => serde_json::from_str(&t).unwrap_or_else(|e| { crate::log::write(&format!("settings unreadable, starting fresh: {e}")); let _ = std::fs::rename(&p, crate::log::dir().join("settings-broken.json")); Settings::default() }),
-            Err(_) => Settings::default(),
-        };
+    /// The first set-up is for new people. Settings from before version 2 don't mention it, so it counts as done.
+    pub fn known(&mut self, text: &str) { if !text.contains("\"mended\"") { self.x.shell.mended = true; self.x.looks.was = std::mem::take(&mut self.x.looks.id); self.x.tunes = Default::default(); if let Some(f) = self.features.iter_mut().find(|f| f.id == "lastfm") { f.on = false; } } if !text.contains("\"setup_done\"") { self.x.shell.setup_done = true; if crate::talk::old_words(self) { self.x.talk.tokens = false; } } }
+    pub fn load() -> Settings { Settings::load_from(&crate::log::dir()) }
+    /// Only a missing file means a new person. One that can't be read is tried again, then set aside for the daily backup.
+    fn load_from(d: &std::path::Path) -> Settings {
+        let p = d.join("settings.json"); let mut tries = 0;
+        let read = |p: &std::path::Path| std::fs::read(p).map(|b| String::from_utf8(b).unwrap_or_else(|e| { crate::log::write("settings had damaged letters"); String::from_utf8_lossy(e.as_bytes()).into_owned() }));
+        let parse = |t: &str| serde_json::from_str::<Settings>(t).map(|mut s| { s.known(t); s }).map_err(|e| e.to_string());
+        let got = loop { match read(&p) { Err(e) if e.kind() != std::io::ErrorKind::NotFound && tries < 10 => { tries += 1; std::thread::sleep(std::time::Duration::from_millis(100)); } r => break r } };
+        let bad = match got { Ok(t) => parse(&t), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()), Err(e) => Err(e.to_string()) };
+        let mut s = bad.unwrap_or_else(|e| {
+            crate::log::write(&format!("settings unreadable: {e}")); if let Err(e) = std::fs::rename(&p, d.join("settings-broken.json")) { crate::log::write(&format!("could not set them aside: {e}")); }
+            match read(&d.join("settings-backup.json")).map_err(|e| e.to_string()).and_then(|t| parse(&t)) { Ok(s) => { crate::log::write("using the settings backup"); s } Err(e) => { crate::log::write(&format!("no settings backup, starting fresh: {e}")); Settings::default() } }
+        });
         s.normalize();
         s
     }
@@ -169,5 +183,21 @@ impl Settings {
         if let Ok(t) = serde_json::to_string_pretty(self) {
             if let Err(e) = std::fs::write(&tmp, t).and_then(|_| std::fs::rename(&tmp, d.join("settings.json"))) { crate::log::write(&format!("could not save settings: {e}")); }
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn damaged_settings_come_back() {
+        let d = std::env::temp_dir().join(format!("phx-load-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let p = d.join("settings.json"); let mut s = Settings::default(); s.osc_port = 9111; let good = serde_json::to_vec(&s).unwrap();
+        assert_eq!(Settings::load_from(&d).osc_port, 9000);
+        let mut one = good.clone(); let at = one.windows(4).position(|w| w == b"Main").unwrap(); one[at] = 0xff; std::fs::write(&p, one).unwrap(); let n = Settings::load_from(&d); assert_eq!((n.osc_port, n.status.sets[0].name.as_str()), (9111, "\u{fffd}ain"));
+        std::fs::write(&p, &good[..50]).unwrap(); std::fs::write(d.join("settings-backup.json"), &good).unwrap(); assert_eq!(Settings::load_from(&d).osc_port, 9111); assert!(d.join("settings-broken.json").is_file() && !p.exists());
+        std::fs::create_dir(&p).unwrap(); assert_eq!(Settings::load_from(&d).osc_port, 9111); std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test] fn set_up_is_for_new_people() {
+        assert!(!Settings::default().x.shell.setup_done);
+        let ask = |t: &str| { let mut s: Settings = serde_json::from_str(t).unwrap(); s.known(t); s.x.shell.setup_done };
+        assert!(ask(r#"{"version":2,"sending":true}"#)); let words = |m: &str| { let t = format!(r#"{{"status":{{"sets":[{{"name":"a","messages":["{m}"]}}]}}}}"#); let mut s: Settings = serde_json::from_str(&t).unwrap(); s.known(&t); s.x.talk.tokens }; assert!(words("hi {there}") && !words("at {Time} ok")); let fresh = serde_json::to_string_pretty(&Settings::default()).unwrap(); assert!(!ask(&fresh)); assert!(ask(&fresh.replace("\"setup_done\": false", "\"setup_done\": true")));
     }
 }

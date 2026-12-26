@@ -8,7 +8,26 @@ use std::time::{Duration, Instant};
 #[derive(Default, Clone)]
 pub struct Keys { pub msg: String, pub at: String, pub bad: Vec<String> }
 impl Keys { pub fn state(&self) -> Value { json!({ "msg": self.msg, "at": self.at, "bad": self.bad }) } }
-pub const ACTIONS: [&str; 7] = ["afk", "mic", "next", "send", "play", "skip", "fav"];
+pub const ACTIONS: [&str; 13] = ["afk", "mic", "next", "send", "play", "skip", "fav", "look", "clear", "body_next", "body_back", "body_auto", "body_lock"];
+/// Things people make themselves can have hotkeys too, by their id.
+const MADE: [&str; 3] = ["phrase", "preset", "sound"];
+fn made(id: &str) -> Option<(&str, &str)> { id.split_once(':').filter(|(a, b)| MADE.contains(a) && !b.is_empty() && b.len() <= 40) }
+pub fn known(id: &str) -> bool { ACTIONS.contains(&id) || made(id).is_some() }
+/// Whether what a hotkey belongs to is still there.
+fn there(s: &crate::settings::Settings, id: &str) -> bool { match made(id) { Some(("phrase", i)) => s.x.talk.phrases.iter().any(|p| p.id == i), Some(("preset", i)) => s.x.preset.list.iter().any(|p| p.id == i), Some(_) => true, None => ACTIONS.contains(&id) } }
+/// The newer hotkeys. True when it was one of them.
+pub fn press(sh: &Shared, id: &str) -> bool {
+    match (id, made(id)) {
+        ("body_next" | "body_back" | "body_auto" | "body_lock", _) => crate::body::command(sh, &id[5..], &json!({})),
+        ("look", _) => crate::looks::command(sh, "next", &json!({})),
+        ("clear", _) => { let mut l = sh.live.lock().unwrap(); l.say = None; l.x.show = None; l.away = false; }
+        (_, Some(("phrase", i))) => { let t = sh.settings.lock().unwrap().x.talk.phrases.iter().find(|p| p.id == i).map(|p| p.text.clone()); if let Some(t) = t { crate::talk::command(sh, "say", &json!({"text": t})); } }
+        (_, Some(("preset", i))) => crate::preset::command(sh, "use", &json!({"id": i})),
+        (_, Some(("sound", i))) => crate::voice::command(sh, "sound", &json!({"id": i})),
+        _ => return false,
+    }
+    true
+}
 const ALT: u32 = 1; const CTRL: u32 = 2; const SHIFT: u32 = 4;
 /// Set while someone is picking keys, so the hotkeys they already have don't go off.
 static WAIT: Mutex<Option<Instant>> = Mutex::new(None);
@@ -37,10 +56,10 @@ pub fn read(t: &str) -> Result<(u32, u32), String> {
 }
 fn wanted(sh: &Shared) -> Vec<(String, String)> {
     let s = sh.settings.lock().unwrap();
-    ACTIONS.iter().filter_map(|a| s.keys.get(*a).map(|k| (a.to_string(), k.clone()))).chain(s.says.iter().map(|x| (format!("say:{}", x.id), x.keys.clone()))).filter(|x| !x.1.is_empty()).collect()
+    s.keys.iter().filter(|(a, _)| there(&s, a)).take(100).map(|(a, k)| (a.clone(), k.clone())).chain(s.says.iter().map(|x| (format!("say:{}", x.id), x.keys.clone()))).chain(crate::voice::hotkeys(&s)).filter(|x| !x.1.is_empty()).collect()
 }
 fn put(sh: &Shared, id: &str, keys: &str) {
-    { let mut s = sh.settings.lock().unwrap(); if let Some(i) = id.strip_prefix("say:") { if let Some(x) = s.says.iter_mut().find(|x| x.id == i) { x.keys = keys.into(); } } else if ACTIONS.contains(&id) { if keys.is_empty() { s.keys.remove(id); } else { s.keys.insert(id.into(), keys.into()); } } }
+    { let mut s = sh.settings.lock().unwrap(); if let Some(i) = id.strip_prefix("say:") { if let Some(x) = s.says.iter_mut().find(|x| x.id == i) { x.keys = keys.into(); } } else if crate::voice::put_key(&mut s, id, keys) {} else if known(id) { if keys.is_empty() { s.keys.remove(id); } else { s.keys.insert(id.into(), keys.into()); } } }
     sh.save_soon(); *sh.refresh_ui.lock().unwrap() = true;
 }
 /// Tries new keys, and only keeps them when Windows accepts them.
@@ -83,6 +102,10 @@ pub fn run(sh: Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn who() {
+        assert!(known("look") && known("phrase:1") && known("sound:ab")); for t in ["", "phrase:", "phrase", "other:1", "say:1"] { assert!(!known(t), "{t}"); }
+        let mut s = crate::settings::Settings::default(); assert!(there(&s, "phrase:1") && there(&s, "afk") && !there(&s, "preset:1")); s.x.talk.phrases.clear(); assert!(!there(&s, "phrase:1"));
+    }
     #[test] fn reads() {
         assert_eq!(read("Ctrl + Shift + A"), Ok((6, 65))); assert_eq!(read("F8"), Ok((0, 119))); assert_eq!(read("Alt + Num 3"), Ok((1, 99))); assert_eq!(read("Ctrl + -"), Ok((2, 189))); assert_eq!(read("Shift + Home"), Ok((4, 36))); assert_eq!(read("Ctrl + Num +"), Ok((2, 107)));
         for t in ["A", "Shift + A", "Shift + Space", "Ctrl", "Ctrl + C", "Alt + F4", "Ctrl + Tab", "Ctrl + A + B", "", "F25"] { assert!(read(t).is_err(), "{t}"); }
