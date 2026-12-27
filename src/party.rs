@@ -39,11 +39,12 @@ impl Party {
     /// Everybody's dabs together, once the server passes them along.
     pub fn dabs(&self) -> Option<u64> { if self.state != "in" { return None; } let v: Vec<u64> = self.people().iter().filter_map(|p| p["dabs"].as_u64()).collect(); (!v.is_empty()).then(|| v.iter().sum()) }
     /// What the chatbox says between "I'm in" and the start.
-    pub fn lines(&self, o: &Opts, now: Instant) -> Option<Vec<String>> {
+    pub fn lines(&self, o: &Opts, now: Instant, bars: &crate::settings::Bars, sides: f64) -> Option<Vec<String>> {
         if self.state != "in" || !self.ready { return None; } let n = self.people().len();
         if let Some(z) = self.zero { let left = z.saturating_duration_since(now).as_secs_f64().ceil() as u64; return Some(vec![format!("🔥 Puffco party of {n}"), if left > 0 { format!("starting in {left}") } else { "here we go".into() }]); }
         let late: Vec<&str> = self.people().iter().filter(|p| p["ready"] != true).filter_map(|p| p["name"].as_str()).collect();
-        Some(vec![format!("🔥 Puffco party {}/{n} {}", n - late.len(), o.l("ready")), if n < 2 { "waiting for friends".into() } else if late.len() == 1 { format!("waiting for {}", crate::compose::clip(late[0], 24)) } else { format!("waiting for {}", late.len()) }])
+        let mut v = vec![format!("🔥 Puffco party {}/{n} {}", n - late.len(), o.l("ready"))]; let b = crate::peak::draw(&bars.party, "none", (n - late.len()) as f64 / n.max(1) as f64, sides); if !b.is_empty() { v.push(b); }
+        v.push(if n < 2 { "waiting for friends".into() } else if late.len() == 1 { format!("waiting for {}", crate::compose::clip(late[0], 24)) } else { format!("waiting for {}", late.len()) }); Some(v)
     }
     pub fn json(&self, now: Instant) -> Value {
         let h = home(); json!({ "setup": !h.is_empty(), "state": if self.state.is_empty() { "off" } else { &self.state }, "msg": self.msg, "code": self.code, "link": if self.code.is_empty() { String::new() } else { format!("{PAGE}{}", self.code) }, "room": self.room, "ready": self.ready, "preset": self.preset, "asked": self.asked,
@@ -152,6 +153,6 @@ mod tests {
     #[test] fn codes_and_lines() {
         assert_eq!(code("https://phoenix-party.kova.workers.dev/k7qf2m/").as_deref(), Some("K7QF2M")); assert_eq!(code("https://kovasmokes.github.io/phoenix-vr/party/#K7QF2M").as_deref(), Some("K7QF2M")); assert_eq!(code(" K7Q-F2M ").as_deref(), Some("K7QF2M")); for bad in ["", "K7QF2", "K7QF2O", "https://x.dev/", "../../x"] { assert_eq!(code(bad), None, "{bad}"); }
         let m = serde_json::Map::new(); let o = Opts(&m); let now = Instant::now(); let mut p = Party { state: "in".into(), ready: true, room: json!({"people": [{"name": "Kova", "ready": true, "state": "ready"}, {"name": "Wraith", "ready": false, "state": "heat"}, {"name": "Stopped", "ready": false, "state": "idle"}]}), ..Default::default() };
-        assert_eq!(p.lines(&o, now).unwrap(), ["🔥 Puffco party 1/3 ʳᵉᵃᵈʸ", "waiting for 2"]); assert_eq!(p.size(), Some((2, 1))); p.zero = Some(now + Duration::from_millis(2500)); assert_eq!(p.lines(&o, now).unwrap()[1], "starting in 3"); p.ready = false; assert_eq!(p.lines(&o, now), None);
+        assert_eq!(p.lines(&o, now, &Default::default(), 0.0).unwrap(), ["🔥 Puffco party 1/3 ʳᵉᵃᵈʸ", "waiting for 2"]); { let mut b = crate::settings::Bars::default(); b.party.look = "hearts".into(); b.party.long = 6; assert_eq!(p.lines(&o, now, &b, 5.8).unwrap(), ["🔥 Puffco party 1/3 ʳᵉᵃᵈʸ", "♥♥♡♡♡♡", "waiting for 2"]); } assert_eq!(p.size(), Some((2, 1))); p.zero = Some(now + Duration::from_millis(2500)); assert_eq!(p.lines(&o, now, &Default::default(), 0.0).unwrap()[1], "starting in 3"); p.ready = false; assert_eq!(p.lines(&o, now, &Default::default(), 0.0), None);
     }
 }

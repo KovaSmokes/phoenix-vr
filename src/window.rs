@@ -1,5 +1,4 @@
 use crate::engine::{Shared, Ticker};
-use std::time::Duration;
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
@@ -84,7 +83,7 @@ pub fn run(sh: Shared) {
     let p = el.create_proxy();
     std::thread::spawn(move || while crate::win::rung() { if p.send_event(Ev::Show).is_err() { return; } });
     let (p, s2) = (el.create_proxy(), sh.clone());
-    std::thread::spawn(move || { let mut t = Ticker::new(); loop { let v = t.tick(&s2); if crate::update::LEAVE.load(std::sync::atomic::Ordering::SeqCst) { let _ = p.send_event(Ev::Quit); return; } if p.send_event(Ev::State(v.to_string())).is_err() { return; } std::thread::sleep(Duration::from_millis(400)); } });
+    std::thread::spawn(move || { let mut t = Ticker::new(); loop { let v = t.tick(&s2); if crate::update::LEAVE.load(std::sync::atomic::Ordering::SeqCst) { let _ = p.send_event(Ev::Quit); return; } if p.send_event(Ev::State(v.to_string())).is_err() { return; } crate::engine::rest(&s2); } });
     let bye = move |sh: &Shared| {
         crate::hub::bye(sh);
         crate::glide::bye(sh); crate::pose::bye(); crate::trips::bye();

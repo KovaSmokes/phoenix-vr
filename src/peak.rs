@@ -142,14 +142,47 @@ pub struct Copy { /// The way this firmware counts itself, and whether it only t
     pub missing: Vec<String> }
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Now { pub state: u8, pub temp: Option<f64>, pub battery: Option<u8>, pub charge: u8, pub profile: Option<i8>, pub gone: Option<f64>, pub all: Option<f64>, /// The temperature it is going for, in °C.
-    pub goal: Option<f64> }
+    pub goal: Option<f64>, /// How hard somebody is inhaling, from 0 to 1. Older Peaks do not say.
+    pub draw: Option<f64> }
+/// The seconds somebody inhaled in this session. It has nothing to do with the dab counter.
+const BLINKER: u64 = 10;
+fn sparks(secs: u64, beat: u8) -> String { let (a, b) = [("✨", "✨"), ("✦✨", "✨✦"), ("⋆✧", "✧⋆")][beat as usize % 3]; format!("{a} Inhaling {secs}s {b}") }
+#[derive(Clone, Default, Debug)]
+pub struct Pull { hit: f64, total: f64, on: bool, calm: bool, goal: Option<f64>, last: f64, top: f64, drain: bool, full: Option<Instant>, seen: Option<Instant>, end: Option<Instant> }
+impl Pull {
+    /// Takes in one look at the Peak. The reading is nothing when nobody inhales, a little for a gentle hit and 1 for a strong one, and
+    /// it goes up and down during a hit. It also reads high while the heater is still settling, with nobody near it, so nothing counts
+    /// until it was quiet once at this temperature. After a strong hit it takes a while to drain away, on a Proxy (`slow`) for seconds.
+    fn add(&mut self, state: u8, draw: Option<f64>, goal: Option<f64>, slow: bool, now: Instant) {
+        if !(7..=9).contains(&state) { *self = Pull::default(); return; } let (was, d) = (self.on, draw.unwrap_or(0.0));
+        if state != 8 || goal != self.goal { self.calm = false; } self.goal = goal; if state == 8 && draw.is_some_and(|d| d < 0.1) { self.calm = true; }
+        if d >= 0.9 { self.full = Some(now); }
+        if d < 0.1 || d >= 0.7 || d >= self.last + 0.1 { self.drain = false; } else if was && (d < 0.65 && self.full.is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(2500)) || slow && d < self.top * 0.5) { self.drain = true; }
+        self.on = self.calm && d >= 0.1 && !self.drain; self.top = if !self.on { 0.0 } else if was { self.top.max(d) } else { d }; self.last = d;
+        // A slow answer in the middle of a hit still counts in full. After the last look it may have ended at any moment.
+        if let Some(t) = self.seen.filter(|_| was) { let s = now.saturating_duration_since(t).as_secs_f64().min(if self.on { 6.0 } else { 1.0 }); self.hit += s; self.total += s; }
+        self.seen = Some(now);
+        // A short dip is still the same hit.
+        if was && !self.on { self.end = Some(now); } if self.on && !was && !self.end.is_some_and(|t| now.saturating_duration_since(t) <= Duration::from_millis(800)) { self.hit = 0.0; }
+    }
+    /// The heater was started again, so its reading has to settle again.
+    fn again(&mut self) { self.calm = false; }
+    pub fn on(&self) -> bool { self.on }
+    /// What the chatbox says about it: this hit while it lasts, from its first moment, and the whole session in between. The clock runs on
+    /// between two looks. From 10 seconds in one go, a blinker, sparks fly off both sides. `beat` picks which, and nothing is no sparks.
+    pub fn line(&self, now: Instant, beat: Option<u8>) -> Option<String> {
+        let s = |x: f64| x.round() as u64; let more = self.seen.filter(|_| self.on).map(|t| now.saturating_duration_since(t).as_secs_f64().min(1.0)).unwrap_or(0.0);
+        if self.on { let n = s(self.hit + more).max(1); Some(match beat.filter(|_| n >= BLINKER) { Some(b) => sparks(n, b), None => format!("🌬 Inhaling {n}s") }) } else if s(self.total) > 0 { Some(format!("🌬 Inhaled {}s", s(self.total))) } else { None }
+    }
+}
 #[derive(Default)]
 pub struct Info { pub state: String, pub msg: String, /// Address, name, and whether it looks like a Peak.
     pub found: Vec<(String, String, bool)>, pub copy: Option<Copy>, /// How the Peak was the first time it connected. This never changes.
     pub first: Option<Copy>, pub now: Option<Now>, /// What came of the last thing that was asked for: a number that goes up, whether it worked, and the words.
     pub note: (u32, bool, String), pub live: bool, /// How often the Peak got hot, by day. One counts when it reaches its temperature, once for each session.
-    pub dabs: Dabs, /// How many since the app opened, for parties, and whether the next time it gets hot is a new one.
-    pub run: u32, primed: Option<bool>, /// How the panel in VR is doing.
+    pub dabs: Dabs, pub pull: Pull, /// How many since the app opened, for parties, and whether the next time it gets hot is a new one.
+    pub run: u32, /// Goes up with every message, which makes the sparks flicker.
+    pub beat: u8, primed: Option<bool>, /// How the panel in VR is doing.
     pub wrist: &'static str, /// Somebody pressed Stop while the connection was gone. It is the first thing to do once it is back.
     pub stop: Option<Instant>, /// The same Peak is being picked up again after a drop.
     pub back: bool, /// This Peak has been read in full since Connect, when it was last seen hot, and how many degrees were added to the session.
@@ -174,7 +207,7 @@ impl Dabs {
 pub fn f(c: f64) -> i64 { (c * 1.8 + 32.0).round() as i64 }
 impl Info {
     /// Somebody chose a Peak. What was known about the last connection no longer counts, except a Stop that is still owed.
-    pub fn anew(&mut self) { self.back = false; self.whole = false; self.primed = None; self.extra = 0.0; }
+    pub fn anew(&mut self) { self.back = false; self.whole = false; self.primed = None; self.extra = 0.0; self.pull = Pull::default(); }
     /// It was hot a moment ago and cannot be heard now, so Stop still has to be there.
     pub fn lost_hot(&self) -> bool { self.now.is_none() && self.hot_at.map(|t| t.elapsed() < Duration::from_secs(150)).unwrap_or(false) }
     pub fn owe_stop(&mut self) { self.stop = Some(Instant::now()); }
@@ -184,7 +217,7 @@ impl Info {
         if state != 8 || !primed { return false; } self.primed = Some(false); self.run += 1; *self.dabs.0.entry(day).or_insert(0) += 1; true
     }
     /// What the chatbox says while the Peak is running, or nothing when it is not.
-    pub fn session(&self, o: &crate::opts::Opts, party: Option<(usize, usize)>) -> Option<Vec<String>> {
+    pub fn session(&self, o: &crate::opts::Opts, party: Option<(usize, usize)>, bars: &crate::settings::Bars, sides: f64) -> Option<Vec<String>> {
         let n = self.now.as_ref().filter(|n| (7..=9).contains(&n.state))?; let set = n.profile.and_then(|i| self.copy.as_ref()?.profiles.get(usize::try_from(i).ok()?));
         let name = set.map(|p| crate::compose::clip(&p.name, 24)).filter(|t| !t.is_empty()).map(|t| format!(": {t}")).unwrap_or_default();
         let (at, goal) = (n.temp.map(f), n.goal.map(f)); let mut v = vec![format!("{}{name}", match n.state { 7 => "🔥 Heating up", 8 => "💨 Ready", _ => "❄ Cooling down" })];
@@ -193,16 +226,37 @@ impl Info {
         let at = at.map(|a| match goal { Some(g) if n.state == 8 && (a - g).abs() <= 3 => g, _ => a });
         if let Some(a) = at { v.push(format!("{} {a}{}°F", o.l("temp"), goal.filter(|_| n.state != 9).map(|g| format!("/{g}")).unwrap_or_default())); }
         match (n.state, at, goal, n.gone, n.all) {
-            (7, Some(a), Some(g), ..) if g > 75 => v.push(crate::lines::bar((a - 75) as f64 / (g - 75) as f64, 10)),
-            (8, _, _, Some(t), Some(all)) if all > 0.0 => { let left = (all - t).max(0.0).round() as u64; v.push(format!("{} {}:{:02} {}", crate::lines::bar((all - t) / all, 10), left / 60, left % 60, o.l("left"))); } _ => {}
+            (7, Some(a), Some(g), ..) if g > 75 => v.push(draw(&bars.heat, "blocks", (a - 75) as f64 / (g - 75) as f64, sides)),
+            (8, _, _, Some(t), Some(all)) if all > 0.0 => { let left = (all - t).max(0.0).round() as u64; v.push(timed(o, bars, sides, left, all, all - t)); } _ => {}
         }
-        if let Some((all, hot)) = party.filter(|p| n.state != 9 && p.1 < p.0) { v.push(format!("{hot} of {all} ready")); }
-        Some(v)
+        if let Some((all, hot)) = party.filter(|p| n.state != 9 && p.1 < p.0) { let b = draw(&bars.party, "none", hot as f64 / all.max(1) as f64, sides + SIGNS); v.push(if b.is_empty() { format!("{hot} of {all} ready") } else { format!("{b} {hot}/{all} {}", o.l("ready")) }); }
+        v.retain(|x| !x.is_empty()); Some(v)
     }
     pub fn json(&self) -> Value {
         json!({ "whose": self.whose, "known": self.known, "pack": self.pack, "adding": self.adding, "wrong": self.wrong, "wrist": self.wrist, "lostHot": self.lost_hot(), "dabs": { "today": self.dabs.last(crate::win::day(), 1), "week": self.dabs.last(crate::win::day(), 7), "best": self.dabs.best(), "all": self.copy.as_ref().and_then(|c| c.total) }, "note": self.note, "live": self.live, "first": self.first.as_ref().map(|c| json!({ "at": c.at, "profiles": c.profiles.iter().map(|p| json!({ "name": p.name, "f": p.temp.map(f), "light": p.light })).collect::<Vec<_>>() })), "state": self.state, "msg": self.msg, "found": self.found, "copy": self.copy.as_ref().map(|c| { let mut v = serde_json::to_value(c).unwrap_or_default(); for (i, p) in c.profiles.iter().enumerate() { v["profiles"][i]["f"] = json!(p.temp.map(f)); } v }),
             "now": self.now.as_ref().map(|n| json!({ "is": word(n.state), "hot": (7..=9).contains(&n.state), "f": n.temp.map(f), "battery": n.battery, "charge": match n.charge { 0 | 1 => "Charging", 2 => "Fully charged", 3 => "Charging paused", _ => "" }, "profile": n.profile, "gone": n.gone, "all": n.all })) })
     }
+}
+/// How much of a row something next to a bar takes, in the unit of `lines::width`: the decoration, and the time or a count.
+pub fn sides(s: &crate::settings::Settings) -> f64 { crate::lines::width(&s.layout.l) + crate::lines::width(&s.layout.r) }
+const SIGNS: f64 = 6.4;
+/// One bar the way the person likes it, never longer than what fits on a row in VRChat. A block there is almost as wide as two letters.
+pub fn draw(b: &crate::settings::Bar, usual: &str, k: f64, taken: f64) -> String {
+    let look = if b.look.is_empty() { usual } else { &b.look }; if look == "none" { return String::new(); }
+    let (full, empty, mark) = match look { "squares" => ("■", "□", ""), "dots" => ("●", "○", ""), "hearts" => ("♥", "♡", ""), "stars" => ("★", "☆", ""), "thin" => ("━", "─", ""), "slider" => ("━", "─", "●"), "own" => (if b.full.is_empty() { "=" } else { b.full.as_str() }, if b.empty.is_empty() { "-" } else { b.empty.as_str() }, b.mark.as_str()), "smooth" => ("█", "░", ""), _ => ("▓", "░", "") };
+    let one = if look == "own" { (crate::lines::width(full).max(crate::lines::width(empty)) * 0.52).max(0.55) } else { 1.0 };
+    let n = (((15.0 - taken * 0.52) / one).floor().max(0.0) as usize).min(if b.long == 0 { 10 } else { b.long as usize }).max(4);
+    if look == "smooth" { return crate::tunes::bar(&crate::tunes::Cfg { bar: "smooth".into(), ..Default::default() }, k, n); }
+    crate::tunes::bar(&crate::tunes::Cfg { bar: "own".into(), full: full.into(), empty: empty.into(), mark: mark.into(), ..Default::default() }, k, n)
+}
+/// The time that is left, with its bar.
+fn timed(o: &crate::opts::Opts, bars: &crate::settings::Bars, taken: f64, secs: u64, all: f64, left: f64) -> String {
+    let b = draw(&bars.time, "blocks", left / all, taken + SIGNS); let t = format!("{}:{:02} {}", secs / 60, secs % 60, o.l("left")); if b.is_empty() { t } else { format!("{b} {t}") }
+}
+/// What the page shows while somebody picks, drawn by the same hand as the real ones.
+pub fn samples(o: &crate::opts::Opts, bars: &crate::settings::Bars, taken: f64, beat: u8) -> Value {
+    let p = draw(&bars.party, "none", 0.75, taken + SIGNS);
+    json!({ "heat": draw(&bars.heat, "blocks", 0.6, taken), "time": timed(o, bars, taken, 28, 45.0, 28.0), "spark": sparks(BLINKER, beat), "party": if p.is_empty() { "3 of 4 ready".into() } else { format!("{p} 3/4 {}", o.l("ready")) } })
 }
 pub fn word(s: u8) -> &'static str { match s { 0..=2 => "Starting", 3 => "Off", 4 => "Asleep", 5 => "Ready to heat", 6 => "Choosing a profile", 7 => "Heating up", 8 => "Ready, enjoy", 9 => "Cooling down", 10 => "Showing its version", 11 => "Showing its battery", 13 => "Pairing", _ => "Awake" } }
 fn model(n: u32) -> &'static str { match n { 0 | 21 | u32::MAX => "Original", 1 | 22 => "Opal", 2 => "Indiglow", 4 => "Guardian", 13 => "Onyx", 12 => "Pearl", 15 => "Desert", 17 => "Flourish", 19 => "Storm", 23 => "Daybreak", 25 => "Plasma", 26 => "Glacier", _ => "" } }
@@ -211,15 +265,17 @@ pub const MOST: f64 = 620.0;
 pub struct Peak<'a> { pub w: &'a mut dyn Wire, room: usize, loud: bool, /// Extra heat added to the session that is running, in °F.
     extra: f64, /// A Proxy, and whether it keeps whole numbers where a Peak keeps decimals. `sure` is when a preset of its own proved that.
     pub proxy: bool, whole: bool, sure: bool, /// How long its presets are, to tell what its clock counts in, and the state it was in last.
-    secs: [Option<f64>; 4], seen: u8 }
+    secs: [Option<f64>; 4], seen: u8, /// It does not say how hard somebody inhales, and what it said so far, for the log.
+    mute: bool, drew: Vec<String>, /// The last full look while it was ready, when that was, and how many quick ones came after it.
+    kept: Option<(Now, Instant, u8)> }
 /// The hottest a Proxy is set to, in °F.
 pub const MOST_PROXY: f64 = 600.0;
 /// How many of what a Proxy counts make one: tenths of a degree, steps of 5 ms, hundredths of a percent.
-fn steps(path: &str) -> f64 { if path.ends_with("/temp") || path.ends_with("/tcmd") { 10.0 } else if path.ends_with("/time") { 200.0 } else if path.ends_with("/soc") { 100.0 } else { 1.0 } }
+fn steps(path: &str) -> f64 { if path.ends_with("/temp") || path.ends_with("/tcmd") { 10.0 } else if path.ends_with("/time") { 200.0 } else if path.ends_with("/soc") { 100.0 } else if path.starts_with("/p/app/led/di") { 4096.0 } else { 1.0 } }
 impl<'a> Peak<'a> {
     /// Proves to the Peak that this is allowed to ask, then checks that it is a Peak Pro.
     pub fn open(w: &'a mut dyn Wire) -> Result<Peak<'a>, Fail> {
-        let mut p = Peak { room: w.most().min(125), w, loud: true, extra: 0.0, proxy: false, whole: false, sure: false, secs: [None; 4], seen: 0 };
+        let mut p = Peak { room: w.most().min(125), w, loud: true, extra: 0.0, proxy: false, whole: false, sure: false, secs: [None; 4], seen: 0, mute: false, drew: vec![], kept: None };
         match p.w.call(LIMITS, &[]) { Ok(b) if b.len() >= 2 => p.room = (u16::from_le_bytes([b[0], b[1]]) as usize).clamp(20, p.room.max(20)), Ok(_) => {} Err(e) => crate::log::write(&format!("puffco: limits {e:?}")) }
         let seed = p.w.call(SEED, &[])?; if seed.len() < 16 { return Err(Fail::Gone("it did not let Phoenix VR in".into())); }
         p.w.call(UNLOCK, &token(&seed)).map_err(|e| if let Fail::No(c) = e { Fail::Gone(format!("it did not let Phoenix VR in ({c})")) } else { e })?;
@@ -375,16 +431,27 @@ impl<'a> Peak<'a> {
             _ => no("Phoenix VR does not know how to do that."),
         }
     }
+    /// Puts the inhale readings in the log: seconds into the session, how hard, and the temperature.
+    fn drawn(&mut self) { if !self.drew.is_empty() { crate::log::write(&format!("puffco: inhale {}", self.drew.join(" "))); self.drew.clear(); } }
+    fn draws(&mut self, n: &Now, d: Option<f64>) { if n.state == 8 { self.drew.push(format!("{:.1}={:.2},{:.0}C", n.gone.unwrap_or(-1.0), d.unwrap_or(-1.0), n.temp.unwrap_or(-1.0))); if self.drew.len() >= 40 { self.drawn(); } } }
     pub fn now(&mut self) -> Result<Now, Fail> {
         self.loud = false; let ok = |r: Result<f64, Fail>| match r { Ok(v) => Ok(Some(v)), Err(Fail::No(_)) => Ok(None), Err(e) => Err(e) };
         let mut n = Now { state: self.byte("/p/app/stat/id")?, charge: 4, ..Default::default() }; if self.proxy && n.state != self.seen { self.seen = n.state; self.loud = true; }
+        // An inhale comes and goes quickly, so in between it is the only thing that is asked for.
+        if let Some((k, at, times)) = self.kept.take().filter(|k| n.state == 8 && !self.mute && k.2 < 3) {
+            let d = ok(self.real("/p/app/led/dif"))?; let mut n = k.clone(); n.draw = d.filter(|d| (0.0..=1.5).contains(d)); let past = at.elapsed().as_secs_f64(); n.gone = k.gone.map(|g| k.all.map_or(g + past, |a| (g + past).min(a.max(g)))); self.draws(&n, d); self.kept = Some((k, at, times + 1)); return Ok(n);
+        }
         n.temp = ok(self.real("/p/app/htr/temp"))?.filter(|t| (-20.0..=400.0).contains(t)); n.battery = ok(self.real("/p/bat/soc"))?.map(|b| b.round().clamp(0.0, 100.0) as u8);
         match self.byte("/p/bat/chg/stat") { Ok(v) => n.charge = v, Err(e @ Fail::Gone(_)) => return Err(e), _ => {} } match self.byte("/p/app/hcs") { Ok(v) => n.profile = Some(v as i8), Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
         if (7..=9).contains(&n.state) { n.gone = ok(self.real("/p/app/stat/elap"))?; n.all = ok(self.real("/p/app/stat/tott"))?; if self.whole {
             // Its clock is only shown when it fits the time the preset has.
             let want = n.profile.and_then(|i| *self.secs.get(usize::try_from(i).ok()?)?); let per = n.all.zip(want).filter(|_| n.state == 8).and_then(|(a, w)| [200.0, 1000.0, 100.0, 1.0].into_iter().find(|k| (a / k - w).abs() <= w * 0.25)); n.all = n.all.zip(per).map(|(a, k)| a / k); n.gone = n.gone.zip(per).map(|(a, k)| a / k);
-        } n.goal = ok(self.real("/p/app/htr/tcmd"))?.filter(|t| (150.0..=360.0).contains(t)); } else { self.extra = 0.0; }
-        Ok(n)
+        } n.goal = ok(self.real("/p/app/htr/tcmd"))?.filter(|t| (150.0..=360.0).contains(t));
+            if !self.mute { let d = ok(self.real("/p/app/led/dif"))?; if d.is_none() { self.mute = true; crate::log::write("puffco: does not say how hard somebody inhales"); } else {
+                self.draws(&n, d);
+            } n.draw = d.filter(|d| (0.0..=1.5).contains(d)); }
+        } else { self.extra = 0.0; self.drawn(); }
+        if n.state == 8 { self.kept = Some((n.clone(), Instant::now(), 0)); } Ok(n)
     }
 }
 pub fn set(sh: &Shared, s: &str, m: impl Into<String>) { let m = m.into(); let mut l = sh.live.lock().unwrap(); if l.peak.state != s || l.peak.msg != m { crate::log::write(&format!("puffco: {s} {m}")); } l.peak.state = s.into(); l.peak.msg = m; if s != "on" && s != "reading" { l.peak.now = None; } if s == "off" { l.peak.adding = false; } l.peak.wrong = false; }
@@ -539,10 +606,10 @@ pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
         if began.elapsed() > Duration::from_secs(3) { match sift(sh, rx, Duration::ZERO) { Err(()) => return End::Closing, Ok(Some(d)) => return End::Asked(d), Ok(None) => {} } if let Err(e) = owed(sh, &mut p, n.state) { return lost(e); } }
         // A Peak that keeps its goal to itself is still going for what the preset says, and whatever was added.
         if n.goal.is_none() { n.goal = n.profile.and_then(|i| copy.profiles.get(usize::try_from(i).ok()?)).and_then(|x| x.temp).map(|t| t + p.extra / 1.8); }
-        let wait = if (7..=9).contains(&n.state) { 500 } else if n.state <= 4 { 4000 } else if sh.live.lock().unwrap().vr { 3000 } else { 1500 };
+        let wait = if n.state == 8 && n.draw.is_some() { 120 } else if (7..=9).contains(&n.state) { 500 } else if n.state <= 4 { 4000 } else if sh.live.lock().unwrap().vr { 3000 } else { 1500 };
         // The Peak adds to its own count while it is hot or right after, so that is read again once it has cooled down.
         let hot = (7..=9).contains(&n.state); if was_hot && !hot { match p.count("/p/app/odom/0/nc") { Ok(t) => { copy.total = Some(t); store(COPY, &copy); sh.live.lock().unwrap().peak.copy = Some(copy.clone()); } Err(e @ Fail::Gone(_)) => return lost(e), _ => {} } } was_hot = hot; if late && !hot { all = true; late = false; }
-        { let mut l = sh.live.lock().unwrap(); if l.peak.tally(n.state, crate::win::day()) { if let Ok(b) = serde_json::to_vec(&l.peak.dabs) { if let Err(e) = std::fs::write(file(DABS), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } } if hot { l.peak.hot_at = Some(Instant::now()); } else { l.peak.hot_at = None; } l.peak.extra = p.extra; l.peak.now = Some(n); l.peak.live = live; }
+        { let mut l = sh.live.lock().unwrap(); if l.peak.tally(n.state, crate::win::day()) { if let Ok(b) = serde_json::to_vec(&l.peak.dabs) { if let Err(e) = std::fs::write(file(DABS), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } } if hot { l.peak.hot_at = Some(Instant::now()); } else { l.peak.hot_at = None; } l.peak.extra = p.extra; if n.gone.zip(l.peak.now.as_ref().and_then(|x| x.gone)).is_some_and(|(a, b)| a + 2.0 < b) { l.peak.pull.again(); } l.peak.pull.add(n.state, n.draw, n.goal, copy.proxy, Instant::now()); l.peak.now = Some(n); l.peak.live = live; }
         let mut next = match rx.recv_timeout(Duration::from_millis(wait)) { Ok(d) => Some(d), Err(RecvTimeoutError::Timeout) => None, Err(RecvTimeoutError::Disconnected) => return End::Closing };
         while let Some(d) = next.take() {
             match d {
@@ -551,7 +618,7 @@ pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
                 Do::Act(mut v) => {
                     // While somebody drags a slider only the newest look counts.
                     if v["do"] == "show" || v["do"] == "bright" { while let Ok(d) = rx.try_recv() { match d { Do::Act(n) if n["do"] == v["do"] => v = n, d => { next = Some(d); break; } } } }
-                    let before = copy.clone(); let r = p.act(&v, &mut copy, &mut live); sh.live.lock().unwrap().peak.extra = p.extra;
+                    p.kept = None; let before = copy.clone(); let r = p.act(&v, &mut copy, &mut live); sh.live.lock().unwrap().peak.extra = p.extra;
                     match r { Ok(w) => say(sh, &w), Err(Fail::No(0xf0)) => say(sh, "!Your Peak kept its old setting. Try once more."), Err(Fail::No(c)) => say(sh, &format!("!Your Peak did not accept that ({c}).")), Err(e) => { if v["do"] == "stop" { sh.live.lock().unwrap().peak.owe_stop(); say(sh, "!Lost your Peak. It stops as soon as it is back. To stop it now, use the button on the Peak."); } else if v["do"] == "heat" { sh.live.lock().unwrap().peak.hot_at = Some(Instant::now()); say(sh, "!Lost your Peak. It may be heating, so check it."); } else { say(sh, "!Lost your Peak before that was done."); } return lost(e); } }
                     if copy != before { store(COPY, &copy); } let mut l = sh.live.lock().unwrap(); l.peak.copy = Some(copy.clone()); l.peak.live = live; l.peak.extra = p.extra;
                 }
@@ -628,6 +695,44 @@ pub fn unpaired(c: i32) -> String {
 #[cfg(test)]
 mod pictures {
     use super::*;
+    #[test] fn a_blinker_throws_sparks() {
+        let t = Instant::now(); let at = |s: f64| t + Duration::from_secs_f64(s); let mut p = Pull::default(); p.add(8, Some(0.0), None, false, at(0.0)); let mut go = |p: &mut Pull, d: f64, from: u32, to: u32| for x in from..=to { p.add(8, Some(d), None, false, at(x as f64 * 0.5)); };
+        go(&mut p, 0.6, 1, 19); assert_eq!(p.line(at(9.5), Some(0)).unwrap(), "🌬 Inhaling 9s"); go(&mut p, 0.6, 20, 21);
+        assert_eq!([0, 1, 2, 3].map(|b| p.line(at(10.5), Some(b)).unwrap()), ["✨ Inhaling 10s ✨", "✦✨ Inhaling 10s ✨✦", "⋆✧ Inhaling 10s ✧⋆", "✨ Inhaling 10s ✨"]); assert_eq!(p.line(at(10.5), None).unwrap(), "🌬 Inhaling 10s", "switched off");
+        // Stopping ends them, and two short hits that make 10 seconds together are not a blinker.
+        go(&mut p, 0.0, 22, 24); assert_eq!(p.line(at(12.0), Some(1)).unwrap(), "🌬 Inhaled 11s"); go(&mut p, 0.6, 25, 30); assert_eq!(p.line(at(15.0), Some(1)).unwrap(), "🌬 Inhaling 3s");
+        for b in 0..3 { assert!(crate::lines::width(&sparks(119, b)) + 5.8 <= 29.0, "it fits between two stars"); }
+    }
+    #[test] fn bars_fit() {
+        use crate::settings::{Bar, Bars}; let b = |l: &str, long: u8| Bar { look: l.into(), long, ..Default::default() }; let n = |b: &Bar, taken: f64| draw(b, "blocks", 0.5, taken).chars().count();
+        // As measured in VRChat: 10 blocks fit between two stars, 10 blocks and the time do not.
+        assert_eq!((n(&b("", 0), 5.8), n(&b("", 0), 5.8 + SIGNS), n(&b("", 0), SIGNS), n(&b("", 14), 0.0), n(&b("", 14), 60.0)), (10, 8, 10, 14, 4));
+        for l in Bars::LOOKS { for k in [-1.0, 0.0, 0.5, 1.0, f64::NAN] { assert_eq!(draw(&b(l, 7), "blocks", k, 0.0).chars().count(), if l == "none" { 0 } else { 7 }, "{l} {k}"); } }
+        assert_eq!((draw(&b("dots", 4), "", 0.25, 0.0), draw(&b("slider", 5), "", 0.5, 0.0)), ("●○○○".into(), "━━●──".into()));
+        let mut x: Bars = serde_json::from_value(json!({ "heat": { "look": "nonsense", "long": 99, "full": "a\nbcd", "empty": " " } })).unwrap(); x.fix(); assert_eq!((x.heat.look.as_str(), x.heat.long, x.heat.full.as_str(), x.heat.empty.as_str()), ("", 14, "ab", ""));
+        let fire = Bar { look: "own".into(), long: 14, full: "🔥".into(), empty: "💨".into(), ..Default::default() }; assert_eq!(draw(&fire, "", 0.5, 5.8 + SIGNS), "🔥🔥🔥🔥💨💨💨💨");
+    }
+    #[test] fn inhale_seconds() {
+        // What a real Proxy and a real Peak said, with the seconds each reading came at. On video the first hit took about 7 seconds and the second about 3.
+        let proxy = [(1.2, 0.0), (2.3, 0.031), (3.8, 0.305), (5.0, 1.0), (6.0, 1.0), (6.9, 1.0), (7.9, 1.0), (8.9, 1.0), (9.9, 1.0), (10.9, 0.552), (11.9, 0.463), (12.9, 0.326), (14.0, 0.184), (15.1, 0.147), (16.4, 0.046), (17.9, 1.0), (19.3, 1.0), (20.4, 0.398), (21.7, 0.207), (22.8, 0.034), (23.8, 0.0)];
+        // Nobody touched these: a Peak, a Peak and a Proxy that had just reached their temperature.
+        let alone: [&[f64]; 3] = [&[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.66, 0.30, 0.20, 0.0], &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0], &[0.61, 0.38, 0.29, 0.45, 1.0, 0.33, 0.34, 0.25, 0.15, 0.18, 0.14, 0.05]];
+        let t = Instant::now(); let at = |s: f64| t + Duration::from_secs_f64(s); let mut p = Pull::default(); let mut said = vec![]; for (s, d) in proxy { p.add(8, Some(d), None, true, at(s)); if let Some(l) = p.line(p.seen.unwrap(), None) { if said.last() != Some(&l) { said.push(l); } } }
+        assert_eq!(said[..8].iter().map(|x| x.as_str()).collect::<Vec<_>>(), ["🌬 Inhaling 1s", "🌬 Inhaling 2s", "🌬 Inhaling 3s", "🌬 Inhaling 4s", "🌬 Inhaling 5s", "🌬 Inhaling 6s", "🌬 Inhaled 7s", "🌬 Inhaling 1s"]); assert_eq!(said[8..], ["🌬 Inhaled 10s"]);
+        for a in alone { let mut p = Pull::default(); for s in 0..6 { p.add(7, Some(0.0), None, true, at(s as f64)); } for (i, d) in a.iter().enumerate() { p.add(8, Some(*d), None, true, at(6.0 + i as f64)); assert_eq!(p.line(p.seen.unwrap(), None), None, "nobody inhaled"); } p.add(8, Some(0.9), None, true, at(30.0)); p.add(8, Some(1.0), None, true, at(33.0)); assert_eq!(p.line(p.seen.unwrap(), None).unwrap(), "🌬 Inhaling 3s", "but a hit after that counts"); }
+        // A Peak on video: nobody touched it for the first 7 seconds, then one gentle hit of about 7 seconds.
+        let gentle = [(1.3, 1.0), (2.2, 1.0), (3.2, 1.0), (4.1, 1.0), (5.2, 1.0), (6.1, 0.53), (6.9, 0.34), (7.7, 0.0), (8.5, 0.12), (9.4, 0.12), (10.1, 0.18), (10.9, 0.35), (11.7, 0.49), (12.5, 0.42), (13.3, 0.26), (14.1, 0.34), (14.8, 0.29), (15.5, 0.06), (16.4, 0.0), (17.3, 0.0), (29.7, 0.04), (30.8, 0.0)];
+        let mut p = Pull::default(); for (s, d) in gentle { p.add(8, Some(d), None, false, at(s)); if s < 8.0 { assert_eq!(p.line(p.seen.unwrap(), None), None); } else if (10.0..15.0).contains(&s) { assert!(p.line(p.seen.unwrap(), None).unwrap().starts_with("🌬 Inhaling"), "{s}"); } else if s > 15.0 { assert_eq!(p.line(p.seen.unwrap(), None).unwrap(), "🌬 Inhaled 7s"); } }
+        // More heat in the middle of a session makes the heater work too.
+        let mut p = Pull::default(); p.add(8, Some(0.0), Some(260.0), true, at(0.0)); for s in 1..5 { p.add(8, Some(1.0), Some(265.0), true, at(s as f64)); } assert_eq!(p.line(p.seen.unwrap(), None), None);
+        let mut p = Pull::default(); p.add(8, Some(0.0), None, true, at(0.0)); for s in 0..9 { p.add(8, Some(0.4), None, true, at(s as f64)); } assert_eq!(p.line(p.seen.unwrap(), None).unwrap(), "🌬 Inhaling 8s", "a gentle one counts too");
+        let mut p = Pull::default(); for s in 0..9 { p.add(8, None, None, true, at(s as f64)); } assert_eq!(p.line(p.seen.unwrap(), None), None, "an older Peak shows nothing");
+        // Several hits are still one dab, and the next session starts at nothing.
+        let mut i = Info::default(); let mut dabs = 0; let mut s = 0.0; for (state, d) in [(5, 0.0), (7, 0.0), (8, 0.0), (8, 1.0), (8, 1.0), (8, 0.1), (8, 0.0), (8, 1.0), (8, 1.0), (9, 0.1), (9, 0.0)] { s += 1.0; dabs += i.tally(state, 10) as u32; i.pull.add(state, Some(d), None, true, at(s)); }
+        assert_eq!((dabs, i.run, i.dabs.last(10, 1), i.pull.line(at(s), None).unwrap()), (1, 1, 1, "🌬 Inhaled 4s".into())); i.pull.add(5, Some(0.0), None, true, at(s + 1.0)); assert_eq!(i.pull.line(at(s + 1.0), None), None);
+        // It shows at once, runs on between two looks, and a heater that was started again has to settle again.
+        let mut p = Pull::default(); p.add(8, Some(0.0), None, false, at(0.0)); p.add(8, Some(0.57), None, false, at(0.3)); assert_eq!((p.line(at(0.3), None).unwrap(), p.line(at(1.9), None).unwrap()), ("🌬 Inhaling 1s".into(), "🌬 Inhaling 1s".into())); p.add(8, Some(0.6), None, false, at(1.4)); assert_eq!(p.line(at(2.1), None).unwrap(), "🌬 Inhaling 2s"); p.again(); p.add(8, Some(1.0), None, false, at(2.2)); assert!(!p.on());
+    }
     #[test] fn a_wrong_pick_is_not_kept() {
         let k = [Known { address: "A4:C1:38:00:00:01".into(), ..Default::default() }]; assert!(met(&k, "A4:C1:38:00:00:01") && !met(&k, "A4:C1:38:00:00:02") && !met(&k, ""));
         let t = not_yours("Friend's Peak", &unpaired(7)); assert!(t.starts_with("\"Friend's Peak\" did not connect") && t.contains("pick it again") && !t.contains("press Connect") && t.ends_with("(code 7)")); assert!(not_yours(" ", "x").starts_with("The one you picked"));
@@ -724,12 +829,32 @@ mod tests {
         // Until it can be heard again Stop stays on the page.
         { let mut l = sh.live.lock().unwrap(); assert!(!l.peak.lost_hot()); l.peak.now = None; assert!(l.peak.lost_hot()); l.peak.anew(); assert!(l.peak.lost_hot()); }
     }
+    #[test] fn bars_of_ones_own() {
+        use crate::settings::{Bar, Bars}; let m = serde_json::Map::new(); let o = crate::opts::Opts(&m); let look = |l: &str, long: u8| Bar { look: l.into(), long, ..Default::default() };
+        let mut i = Info { copy: Some(Peak::open(&mut toy()).unwrap().copy().unwrap()), ..Default::default() }; let hot = |state: u8, gone: f64| Some(Now { state, temp: Some(155.6), goal: Some(265.56), profile: Some(1), gone: Some(gone), all: Some(45.0), ..Default::default() });
+        let mut b = Bars { heat: look("hearts", 6), time: look("dots", 5), party: look("squares", 8) }; i.now = hot(7, 0.0); assert_eq!(i.session(&o, None, &b, 0.0).unwrap()[2], "♥♥♥♡♡♡"); assert_eq!(i.session(&o, Some((4, 3)), &b, 0.0).unwrap()[3], "■■■■■■□□ 3/4 ʳᵉᵃᵈʸ");
+        i.now = hot(8, 9.0); assert_eq!(i.session(&o, None, &b, 0.0).unwrap()[2], "●●●●○ 0:36 ˡᵉᶠᵗ");
+        i.now = hot(8, 36.0); assert_eq!(i.session(&o, None, &b, 0.0).unwrap()[2], "●○○○○ 0:09 ˡᵉᶠᵗ"); i.beat = 1; assert_eq!(i.session(&o, None, &b, 0.0).unwrap()[2], "●○○○○ 0:09 ˡᵉᶠᵗ", "the time bar holds still");
+        b.time.look = "none".into(); b.heat.look = "none".into(); assert_eq!(i.session(&o, None, &b, 0.0).unwrap()[2], "0:09 ˡᵉᶠᵗ"); i.now = hot(7, 0.0); assert_eq!(i.session(&o, None, &b, 0.0).unwrap().len(), 2);
+    }
     #[test] fn chatbox() {
-        let m = serde_json::Map::new(); let o = crate::opts::Opts(&m); let mut i = Info { copy: Some(Peak::open(&mut toy()).unwrap().copy().unwrap()), ..Default::default() }; assert_eq!(i.session(&o, None), None);
-        let n = Now { state: 7, temp: Some(155.6), goal: Some(265.56), profile: Some(1), ..Default::default() }; i.now = Some(n.clone()); assert_eq!(i.session(&o, None).unwrap(), ["🔥 Heating up: Medium", "ᵗᵉᵐᵖ 312/510°F", "▓▓▓▓▓░░░░░"]);
-        i.now = Some(Now { state: 8, temp: Some(264.6), gone: Some(7.0), all: Some(45.0), ..n.clone() }); assert_eq!(i.session(&o, None).unwrap(), ["💨 Ready: Medium", "ᵗᵉᵐᵖ 510/510°F", "▓▓▓▓▓▓▓▓░░ 0:38 ˡᵉᶠᵗ"]); assert_eq!(i.session(&o, Some((4, 3))).unwrap(), ["💨 Party of 4: Medium", "ᵗᵉᵐᵖ 510/510°F", "▓▓▓▓▓▓▓▓░░ 0:38 ˡᵉᶠᵗ", "3 of 4 ready"]); assert_eq!(i.session(&o, Some((4, 4))).unwrap()[0], "💨 Party of 4, cheers!");
-        i.now = Some(Now { state: 9, temp: Some(221.7), ..n.clone() }); assert_eq!(i.session(&o, None).unwrap(), ["❄ Cooling down: Medium", "ᵗᵉᵐᵖ 431°F"]);
-        i.now = Some(Now { state: 7, temp: None, goal: None, profile: Some(-1), ..n.clone() }); assert_eq!(i.session(&o, None).unwrap(), ["🔥 Heating up"]); i.now = Some(Now { state: 5, ..n }); assert_eq!(i.session(&o, None), None);
+        let usual = crate::settings::Bars::default();
+        let m = serde_json::Map::new(); let o = crate::opts::Opts(&m); let mut i = Info { copy: Some(Peak::open(&mut toy()).unwrap().copy().unwrap()), ..Default::default() }; assert_eq!(i.session(&o, None, &usual, 0.0), None);
+        let n = Now { state: 7, temp: Some(155.6), goal: Some(265.56), profile: Some(1), ..Default::default() }; i.now = Some(n.clone()); assert_eq!(i.session(&o, None, &usual, 0.0).unwrap(), ["🔥 Heating up: Medium", "ᵗᵉᵐᵖ 312/510°F", "▓▓▓▓▓░░░░░"]);
+        i.now = Some(Now { state: 8, temp: Some(264.6), gone: Some(7.0), all: Some(45.0), ..n.clone() }); assert_eq!(i.session(&o, None, &usual, 0.0).unwrap(), ["💨 Ready: Medium", "ᵗᵉᵐᵖ 510/510°F", "▓▓▓▓▓▓▓▓░░ 0:38 ˡᵉᶠᵗ"]); assert_eq!(i.session(&o, Some((4, 3)), &usual, 0.0).unwrap(), ["💨 Party of 4: Medium", "ᵗᵉᵐᵖ 510/510°F", "▓▓▓▓▓▓▓▓░░ 0:38 ˡᵉᶠᵗ", "3 of 4 ready"]); assert_eq!(i.session(&o, Some((4, 4)), &usual, 0.0).unwrap()[0], "💨 Party of 4, cheers!");
+        i.now = Some(Now { state: 9, temp: Some(221.7), ..n.clone() }); assert_eq!(i.session(&o, None, &usual, 0.0).unwrap(), ["❄ Cooling down: Medium", "ᵗᵉᵐᵖ 431°F"]);
+        i.now = Some(Now { state: 7, temp: None, goal: None, profile: Some(-1), ..n.clone() }); assert_eq!(i.session(&o, None, &usual, 0.0).unwrap(), ["🔥 Heating up"]); i.now = Some(Now { state: 5, ..n }); assert_eq!(i.session(&o, None, &usual, 0.0), None);
+    }
+    #[test] fn reads_the_inhale() {
+        for whole in [false, true] {
+            let mut t = if whole { proxy() } else { toy() }; let b = |x: f32| if whole { ((x * 4096.0) as i32).to_le_bytes().to_vec() } else { x.to_le_bytes().to_vec() };
+            t.files.insert("/p/app/stat/id".into(), vec![9]); { let mut p = Peak::open(&mut t).unwrap(); assert_eq!(p.now().unwrap().draw, None); assert!(p.mute); }
+            t.files.insert("/p/app/led/dif".into(), b(0.5)); let mut p = Peak::open(&mut t).unwrap(); assert_eq!(p.now().unwrap().draw, Some(0.5)); assert!(!p.mute);
+            // Three quick looks after each full one: they only ask whether it is still hot and how hard somebody inhales, and Stop is seen at once.
+            t.files.insert("/p/app/stat/id".into(), vec![8]); let mut p = Peak::open(&mut t).unwrap(); let full = p.now().unwrap(); for _ in 0..3 { let q = p.now().unwrap(); assert_eq!((q.state, q.draw, q.goal, q.profile, q.battery), (8, Some(0.5), full.goal, full.profile, full.battery)); }
+            assert_eq!(p.kept.as_ref().unwrap().2, 3); p.now().unwrap(); assert_eq!(p.kept.as_ref().unwrap().2, 0); p.act(&json!({"do": "stop"}), &mut Copy::default(), &mut false).unwrap(); assert_ne!(p.now().unwrap().state, 8); assert!(p.kept.is_none());
+            t.asked.clear(); t.files.insert("/p/app/stat/id".into(), vec![8]); { let mut p = Peak::open(&mut t).unwrap(); p.now().unwrap(); } let one = t.asked.len(); t.asked.clear(); { let mut p = Peak::open(&mut t).unwrap(); p.now().unwrap(); p.now().unwrap(); } assert_eq!(t.asked.len(), one + 2);
+        }
     }
     #[test] fn dab_counter() {
         let mut i = Info::default(); let mut go = |s: &[u8], d: i64| s.iter().filter(|x| i.tally(**x, d)).count(); assert_eq!(go(&[5, 7, 7, 8, 8, 9, 5], 10), 1); assert_eq!(go(&[7, 5, 7, 9, 5], 10), 0, "stopped before it was hot"); assert_eq!(go(&[7, 8, 7, 8, 9, 5, 7, 8], 11), 2, "a boost is not a new one");

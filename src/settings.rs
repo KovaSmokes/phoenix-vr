@@ -29,8 +29,27 @@ pub struct AppRule { pub name: String, pub title: bool, pub private: bool, pub a
 pub struct Peak { /// Keeps a session out of the chatbox.
     pub quiet: bool, /// The name in parties, whether the person said they are an adult, and how many seconds this Peak takes to heat up.
     pub nick: String, /// Keeps the dab count out of a session's chatbox.
-    pub no_dabs: bool, pub adult: bool, pub warm: Option<f64>, pub alone: bool, pub on: bool, pub address: String, pub name: String, /// Lights and colors the person made and kept.
-    pub lights: Vec<serde_json::Value>, pub colors: Vec<String>, pub wrist: Wrist }
+    pub no_dabs: bool, /// Keeps the inhale seconds out of it.
+    pub no_inhale: bool, /// No sparks for a blinker, which is one inhale of 10 seconds.
+    pub no_sparks: bool, pub adult: bool, pub warm: Option<f64>, pub alone: bool, pub on: bool, pub address: String, pub name: String, /// Lights and colors the person made and kept.
+    pub lights: Vec<serde_json::Value>, pub colors: Vec<String>, pub wrist: Wrist, pub bars: Bars }
+/// How one bar in the chatbox looks. An empty look is the usual one, and no length is 10. The signs are for a look of its own.
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct Bar { pub look: String, pub long: u8, pub full: String, pub empty: String, pub mark: String }
+/// The bars of a Puffco session: heating up, the time that is left, and who in the party is ready.
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct Bars { pub heat: Bar, pub time: Bar, pub party: Bar }
+impl Bars {
+    pub const LOOKS: [&'static str; 10] = ["none", "blocks", "smooth", "squares", "dots", "hearts", "stars", "thin", "slider", "own"];
+    pub fn fix(&mut self) {
+        for b in [&mut self.heat, &mut self.time, &mut self.party] {
+            if !Self::LOOKS.contains(&b.look.as_str()) { b.look.clear(); } if b.long != 0 { b.long = b.long.clamp(4, 14); }
+            for t in [&mut b.full, &mut b.empty, &mut b.mark] { *t = t.chars().filter(|c| !c.is_control() && !c.is_whitespace()).take(2).collect(); }
+        }
+    }
+}
 /// The panel in VR, worn like a watch: which wrist, how wide, and where. Centimeters and degrees.
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -125,7 +144,7 @@ impl Settings {
     }
     pub fn normalize(&mut self) {
         self.upgrade();
-        self.peak.wrist.fix(); self.x.fix();
+        self.peak.wrist.fix(); self.peak.bars.fix(); self.x.fix();
         if !self.theme.ok() { self.theme = Theme::default(); }
         self.my_themes.retain(|t| t.ok());
         // 1.1.2 remembered the secret tab. Now it has to be found each time.

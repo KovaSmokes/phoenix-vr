@@ -231,7 +231,7 @@ fn autos(sh: &Shared, now: Instant) {
     let quiet = if l.vr || s.force_vr { l.vr_idle.unwrap_or(0).min(l.idle) } else { l.idle }; let quiet = if quiet == u64::MAX { 0 } else { quiet };
     let mut t = std::mem::take(&mut l.x.preset.timers); let ready = due(&mut t, &s.x.preset.auto, quiet, now);
     // While heating, or in a party, the Peak has the chatbox.
-    #[cfg(not(feature = "quest"))] let busy = s.peak.on && !s.peak.quiet && { let o = crate::opts::Opts(&s.opts); l.peak.session(&o, None).is_some() || (!s.peak.alone && l.party.lines(&o, now).is_some()) };
+    #[cfg(not(feature = "quest"))] let busy = s.peak.on && !s.peak.quiet && { let o = crate::opts::Opts(&s.opts); l.peak.session(&o, None, &s.peak.bars, 0.0).is_some() || (!s.peak.alone && l.party.lines(&o, now, &s.peak.bars, 0.0).is_some()) };
     #[cfg(feature = "quest")] let busy = false;
     if let Some((at, idle)) = t.mine {
         if l.x.show.as_ref().map(|x| x.at != at).unwrap_or(true) { t.mine = None; }

@@ -1,13 +1,25 @@
-# Phoenix VR v1.10.1
-My Puffco shows the right picture for every New Proxy and Peak Pro by itself. Everything from 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.2
+My Puffco counts how long you inhale, throws sparks when you hit a blinker, and lets you pick your own bars for the chatbox. Everything from 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
-- My Puffco: pictures of the Pine and Haze Core Proxy.
+- My Puffco (beta): your chatbox counts the seconds while you inhale and shows the total when you stop. It works with newer Peaks and the New Proxy, and does not change the dab counter. You can turn it off.
+- My Puffco (beta): sparks on both sides of the count when one inhale reaches 10 seconds. You can turn them off.
+- My Puffco (beta): pick how the bars for heating up and time left look and how long they are, or make one from your own signs or emoji.
+- My Puffco (beta): a bar that shows how many people in your party are ready. It is off until you pick one, in the Party tab.
 
 ### Changed
+- My Puffco (beta): the time bar gets shorter when your chatbox has decorations on the sides, so the line stays on one row in VRChat.
+
+### Good to know
+- On a Peak, an inhale in about the first 8 seconds after Ready may not be counted.
+
+### Added in 1.10.1
+- My Puffco: pictures of the Pine and Haze Core Proxy.
+
+### Changed in 1.10.1
 - My Puffco: a Proxy gets its picture from its serial number, so its name does not matter any more. A picture you picked yourself stays.
 
-### Fixed
+### Fixed in 1.10.1
 - My Puffco: a Pine Core, Haze Core or Onyx Core Proxy could show up as a different one.
 - My Puffco: some Desert Peaks showed up as Onyx.
 

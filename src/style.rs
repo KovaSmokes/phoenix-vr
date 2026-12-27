@@ -269,8 +269,10 @@ fn fits(t: &str, room: (usize, usize)) -> bool { len(t) <= room.0 && t.split('\n
 /// The decoration as picked, then without its sides, then none.
 fn layouts(s: &Settings) -> Vec<Layout> { let y = s.layout.clone(); if crate::opts::Opts(&s.opts).b("give") { vec![y.clone(), Layout { l: String::new(), r: String::new(), ..y }, Layout::default()] } else { vec![y, Layout::default()] } }
 fn whole(v: &Parts, s: &Settings, room: (usize, usize)) -> Option<Built> { layouts(s).iter().map(|y| render(v, y, &s.sep)).find(|r| fits(&r.1, room)).map(|r| Built { text: r.1, parts: r.0, dropped: vec![], close: false }) }
+/// A bar made of other signs is not an icon either.
+fn barlike(a: &str) -> bool { let c: Vec<char> = a.chars().collect(); c.len() > 3 && c.windows(2).any(|w| w[0] == w[1]) }
 /// The sign a part begins with, and the rest of it.
-fn icon(t: &str) -> (&str, &str) { match t.split_once(' ') { Some((a, b)) if !a.is_empty() && !words(a) && !b.trim().is_empty() && !a.chars().any(|c| "▓░█▒".contains(c)) => (a, b.trim_start()), _ => ("", t) } }
+fn icon(t: &str) -> (&str, &str) { match t.split_once(' ') { Some((a, b)) if !a.is_empty() && !words(a) && !b.trim().is_empty() && !a.chars().any(|c| "▓░█▒".contains(c)) && !barlike(a) => (a, b.trim_start()), _ => ("", t) } }
 /// Where a moving text may begin: at words, at least `by` letters apart.
 fn stops(v: &[String], by: usize) -> Vec<usize> {
     let mut o = vec![0]; let mut last = 0;
