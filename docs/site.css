@@ -50,8 +50,9 @@ svg.art{display:block;width:100%;height:100%;overflow:visible;stroke:var(--ink);
 /* Speech bubbles, tail toward the chick */
 .say{position:absolute;z-index:2;left:5vw;background:var(--butter);border:var(--line);border-width:3px;border-radius:44px;box-shadow:6px 8px 0 var(--ink);padding:clamp(24px,3vw,48px) clamp(24px,3.2vw,56px)}
 .say::after{content:"";position:absolute;width:44px;height:44px;background:inherit;border:solid var(--ink);border-width:3px 3px 0 0;right:-24.5px;top:46%;transform:rotate(45deg) skew(12deg,12deg)}
-.sky .say{top:calc(var(--bar-h) + 9svh);width:min(50vw,900px);transform:translate3d(calc(var(--mx)*-10px),calc(var(--my)*-6px - var(--p)*50svh),0) rotate(calc(-2deg - var(--p)*8deg))}
-.sky .say h1{font-size:min(8vw,17svh)}
+.sky .say{top:calc(var(--bar-h) + 5svh);width:min(50vw,900px);transform:translate3d(calc(var(--mx)*-10px),calc(var(--my)*-6px - var(--p)*50svh),0) rotate(calc(-2deg - var(--p)*8deg))}
+/* The last part keeps the headline above the clouds in short windows. */
+.sky .say h1{font-size:clamp(44px,(73svh - min(10.5vw,190px) - min(6vw,96px) - 88px)/3,min(8vw,17svh,148px))}
 .end .say,.end .chips{visibility:hidden}
 .chips .chip{z-index:3;transform:translate3d(calc(var(--mx)*var(--d)*1px + var(--p)*var(--d)*var(--s)*8px),calc(var(--my)*var(--d)*1px - var(--p)*var(--d)*7px),0) rotate(var(--r))}
 .chip.a{--d:34;--s:1;--r:6deg;right:4vw;top:22svh;background:var(--pink)}.chip.b{--d:46;--s:-1;--r:-7deg;right:auto;left:42vw;top:10svh;background:var(--peach)}.chip.c{--d:26;--s:1;--r:-5deg;right:3vw;top:60svh;background:var(--mint)}
@@ -109,7 +110,7 @@ input[type=text]{width:100%;height:54px;border:var(--line);border-radius:16px;ba
 
 /* A gap in the page, with the sky behind it */
 .window{position:relative;z-index:1;height:100svh}
-.say.two{top:calc(var(--bar-h) + 12svh);width:min(48vw,820px);background:var(--pink);transform:rotate(-2deg)}.two h2{font-size:min(8vw,17svh)}.two .get{justify-content:flex-start;margin-top:26px}
+.say.two{top:calc(var(--bar-h) + 12svh);width:min(48vw,820px);background:var(--pink);transform:rotate(-2deg)}.two h2{font-size:min(8vw,17svh,148px)}.two .get{justify-content:flex-start;margin-top:26px}
 .release{font-size:16px;font-weight:500;min-height:1.5em;margin-top:18px}
 
 .info{position:relative;z-index:2;background:var(--paper);border-top:var(--line)}
