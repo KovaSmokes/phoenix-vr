@@ -1,20 +1,32 @@
-# Phoenix VR v1.9.8
-Full body works in your bed, and your legs stay still when they should. Everything from 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.9.9
+Connecting a Puffco is more reliable, and picking the wrong one no longer gets you stuck. Everything from 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- My Puffco: a Back to the list button when the Peak you picked did not connect.
+
+### Changed
+- My Puffco: pairing tries up to three times by itself before it gives up.
+- My Puffco: when pairing fails, the message says what to do and ends with a code, so a picture of it is enough to get help.
+
+### Fixed
+- My Puffco: a Peak you picked by mistake was saved, and Connect kept going back to it. A Peak that never connected is not saved any more, and the one you had before stays yours.
+- My Puffco: one failed pairing could make the next ones fail too.
+- My Puffco: Pair again did not always remove the old pairing.
+
+### Added in 1.9.8
 - Full body (beta): your bed. Lay your left controller on it, press Set bed height, and your body rests at that height while you are in bed.
 - Full body (beta): it can notice when you lie down in bed and when you get up. You can also switch by hand, with a hotkey, or by tapping the bed twice with both controllers.
 - Full body (beta): sitting up in bed, with your legs out or crossed.
 - Full body (beta): lying on your left or right side is noticed by itself, also with your head propped up on your hand.
 - Full body (beta): a slider for how easily a chair is noticed, smoothing, a choice to stay above the floor, and pushing your hips into place with a controller.
 
-### Changed
-- Full body (beta): Walk when I use the stick now follows VRChat. When walking animations in full body are off in VRChat, your legs stay still. To walk anyway, turn off Follow VRChat's switch on the Full body page, under Walking.
+### Changed in 1.9.8
+- Full body (beta): Walk when I use the stick now follows VRChat. When walking animations in full body are off in VRChat, your legs stay still. To walk anyway, turn off Follow VRChat's switch on the Full body page, under Walking. On Quest, Phoenix VR can't see VRChat's switch, so turn off Walk when I use the stick for still legs.
 - Full body (beta): feet stand a little wider and turned out, and knees are further apart when you sit.
 - Full body (beta): sitting down on a chair is noticed sooner, and slouching no longer changes the pose.
 - Full body (beta): hips and feet tremble less while you hold still.
 
-### Fixed
+### Fixed in 1.9.8
 - Full body (beta): using the stick while lying down or sitting on the floor made your body stand up and lie down again.
 - Full body (beta): your body could stay kneeling or jump to sitting while you lay on your side.
 - Full body (beta): small head movements moved your legs while you were lying down.

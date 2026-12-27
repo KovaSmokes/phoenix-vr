@@ -1,6 +1,6 @@
 //! Finds a Puffco over Windows Bluetooth, pairs with it and carries questions to it. What they mean is in peak.rs.
 use crate::engine::Shared;
-use crate::hr::{bluetooth_problem, bytes, mac, pair};
+use crate::hr::{bluetooth_problem, bytes, mac};
 use crate::peak::{answer, frame, set, visit, Do, End, Fail, Wire};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
@@ -10,7 +10,7 @@ use windows::core::{Error, Ref, Result as Win, GUID};
 use windows::Devices::Bluetooth::Advertisement::*;
 use windows::Devices::Bluetooth::GenericAttributeProfile::*;
 use windows::Devices::Bluetooth::*;
-use windows::Devices::Enumeration::DeviceUnpairingResultStatus;
+use windows::Devices::Enumeration::*;
 use windows::Foundation::TypedEventHandler;
 use windows::Storage::Streams::DataWriter;
 const SERVICE: GUID = GUID::from_u128(0xe276967f_ea8a_478a_a92e_d78f5dd15dd5);
@@ -58,15 +58,24 @@ impl Wire for Link {
     }
 }
 /// Pairing with the button is the one step the person has to help with, so its failures say what to do.
-enum Bad { Pair, Stale, Final(String), Again(String) }
+enum Bad { Pair(i32), Stale, Final(String), Again(String) }
 fn said(w: &'static str) -> impl Fn(Error) -> Bad { move |e| Bad::Again(format!("{w} ({:08X})", e.code().0)) }
+/// Pairs once. Some PCs refuse the usual way, so later tries only ask for encryption. The number says why it failed.
+fn bond(d: &BluetoothLEDevice, go: u32) -> Result<(), i32> {
+    let r = (|| -> Win<DevicePairingResultStatus> {
+        let c = d.DeviceInformation()?.Pairing()?.Custom()?; let t = c.PairingRequested(&TypedEventHandler::new(|_, a: Ref<'_, DevicePairingRequestedEventArgs>| { if let Some(a) = a.as_ref() { a.Accept()?; } Ok(()) }))?;
+        let r = if go == 0 { c.PairAsync(DevicePairingKinds::ConfirmOnly) } else { c.PairWithProtectionLevelAsync(DevicePairingKinds::ConfirmOnly, DevicePairingProtectionLevel::Encryption) }.and_then(|o| o.get()).and_then(|r| r.Status()); let _ = c.RemovePairingRequested(t); r
+    })();
+    crate::log::write(&format!("puffco: pairing try {go}: {}", match &r { Ok(s) => format!("result {}", s.0), Err(e) => format!("{:08X} {}", e.code().0, e.message()) }));
+    match r { Ok(DevicePairingResultStatus::Paired | DevicePairingResultStatus::AlreadyPaired) => Ok(()), Ok(s) => Err(s.0), Err(e) => Err(e.code().0) }
+}
 fn paired(d: &BluetoothLEDevice) -> bool { d.DeviceInformation().and_then(|i| i.Pairing()).and_then(|p| p.IsPaired()).unwrap_or(false) }
 fn find(s: &GattDeviceService, id: GUID) -> Result<GattCharacteristic, Bad> {
     let r = s.GetCharacteristicsForUuidWithCacheModeAsync(id, BluetoothCacheMode::Uncached).and_then(|o| o.get()).map_err(said("could not read it"))?; let st = r.Status().map_err(said("could not read it"))?;
     let l = r.Characteristics().map_err(said("could not read it"))?; if st != GattCommunicationStatus::Success || l.Size().unwrap_or(0) == 0 { return Err(Bad::Again(format!("it did not share everything ({})", st.0))); } l.GetAt(0).map_err(said("could not read it"))
 }
 /// Gets as far as the Peak being ready for questions. What was opened is kept in `k`, so it is closed again whatever happens.
-fn ready(k: &mut Link, tx: &std::sync::mpsc::Sender<Vec<u8>>, sh: &Shared) -> Result<(), Bad> {
+fn ready(k: &mut Link, tx: &std::sync::mpsc::Sender<Vec<u8>>, sh: &Shared, tries: u32) -> Result<(), Bad> {
     let all = k.device.GetGattServicesWithCacheModeAsync(BluetoothCacheMode::Uncached).and_then(|o| o.get()).map_err(said("could not reach it"))?; let st = all.Status().map_err(said("could not reach it"))?;
     if st != GattCommunicationStatus::Success { return Err(Bad::Again("it is out of range, asleep, or busy with another app".into())); }
     let l = all.Services().map_err(said("could not read it"))?; let mut ids = vec![];
@@ -74,10 +83,11 @@ fn ready(k: &mut Link, tx: &std::sync::mpsc::Sender<Vec<u8>>, sh: &Shared) -> Re
     crate::log::write(&format!("puffco: services {ids:?}, paired {}", paired(&k.device)));
     if k.service.is_none() { return Err(if ids.contains(&OLD) { Bad::Final("Your Peak's software is too old for this. Update it once in the Puffco app, then connect again.".into()) } else if ids.is_empty() { Bad::Again("it did not share anything".into()) } else { Bad::Final("That device is not a Peak Pro.".into()) }); }
     if !paired(&k.device) {
-        set(sh, "connecting", "Pairing with your Peak");
-        match pair(&k.device) { Ok(true) => { // Windows starts over after pairing, so what was opened before is no use any more.
+        set(sh, "connecting", if tries == 0 { "Pairing with your Peak" } else { "Pairing again. Keep the logo glowing blue" });
+        if tries > 0 { if let Some(s) = k.service.take() { let _ = s.Close(); } }
+        match bond(&k.device, tries) { Ok(()) => { // Windows starts over after pairing, so what was opened before is no use any more.
             if let Some(s) = k.service.take() { let _ = s.Close(); } std::thread::sleep(Duration::from_millis(1200)); return Err(Bad::Again("paired, connecting again".into())); }
-            Ok(false) => return Err(Bad::Pair), Err(e) => { crate::log::write(&format!("puffco: pairing {:08X}", e.code().0)); return Err(Bad::Pair); } }
+            Err(c) => return Err(Bad::Pair(c)) }
     }
     let s = k.service.clone().unwrap();
     // The Peak only answers over a protected connection, and reading this is what makes Windows protect it.
@@ -92,29 +102,34 @@ fn ready(k: &mut Link, tx: &std::sync::mpsc::Sender<Vec<u8>>, sh: &Shared) -> Re
     while Instant::now() < end { size = k.session.as_ref().and_then(|s| s.MaxPduSize().ok()).unwrap_or(size); if size > 60 { break; } std::thread::sleep(Duration::from_millis(100)); }
     crate::log::write(&format!("puffco: piece size {size}")); k.size = size as usize; k.ask = Some(ask); Ok(())
 }
-fn open(sh: &Shared, a: u64, kind: Option<BluetoothAddressType>) -> Result<Link, String> {
-    let mut last = String::new();
-    for go in 0..5 {
+/// When it fails, it says why, and whether Pair again is what helps.
+fn open(sh: &Shared, a: u64, kind: Option<BluetoothAddressType>) -> Result<Link, (String, bool)> {
+    let mut last = String::new(); let (mut tries, began) = (0, Instant::now());
+    for go in 0..8 {
         let dev = match kind { Some(k) => BluetoothLEDevice::FromBluetoothAddressWithBluetoothAddressTypeAsync(a, k), None => BluetoothLEDevice::FromBluetoothAddressAsync(a) }.and_then(|o| o.get());
         let device = match dev { Ok(d) => d, Err(e) => { last = format!("could not reach it ({:08X})", e.code().0); std::thread::sleep(Duration::from_secs(1)); continue; } };
         let session = device.BluetoothDeviceId().and_then(|i| GattSession::FromDeviceIdAsync(&i)).and_then(|o| o.get()).ok(); if let Some(s) = &session { let _ = s.SetMaintainConnection(true); }
         let (tx, rx) = channel(); let mut k = Link { device, session, service: None, ask: None, reply: None, rx, seq: 0, size: 23 };
-        match ready(&mut k, &tx, sh) {
+        match ready(&mut k, &tx, sh, tries) {
             Ok(()) => return Ok(k),
-            Err(Bad::Final(w)) => return Err(w),
-            Err(Bad::Pair) => return Err("Your Peak did not pair. Hold its button until the logo glows blue, then press Connect. If it keeps failing, restart your PC and try once more.".into()),
+            Err(Bad::Final(w)) => return Err((w, false)),
+            Err(Bad::Pair(c)) => {
+                tries += 1; if tries > 2 || began.elapsed() > Duration::from_secs(45) { drop(k); unpair(a, kind); return Err((crate::peak::unpaired(c), false)); }
+                // Windows can keep half of a failed pairing, and then every next one fails too.
+                drop(k); unpair(a, kind); std::thread::sleep(Duration::from_millis(1500)); continue;
+            }
             Err(Bad::Stale) => { crate::log::write("puffco: the pairing was not accepted"); last = "stale".into(); }
             Err(Bad::Again(w)) => { crate::log::write(&format!("puffco: try {go}: {w}")); last = w; }
         }
         drop(k); set(sh, "connecting", "Connecting to your Peak"); std::thread::sleep(Duration::from_millis(900));
     }
-    Err(if last == "stale" { "Windows is using an old pairing that your Peak no longer accepts. Press Pair again.".into() } else { format!("Could not connect: {last}. Tap your Peak's button to wake it, close the Puffco app on your phone, and try again.") })
+    let stale = last == "stale"; Err((if stale { "Windows is using an old pairing that your Peak no longer accepts. Press Pair again.".into() } else { format!("Could not connect: {last}. Tap your Peak's button to wake it, close the Puffco app on your phone, and try again.") }, stale))
 }
-fn unpair(a: u64) { let r = BluetoothLEDevice::FromBluetoothAddressAsync(a).and_then(|o| o.get()).and_then(|d| d.DeviceInformation()?.Pairing()?.UnpairAsync()?.get()?.Status()); crate::log::write(&format!("puffco: unpaired {}", r.map(|s| s == DeviceUnpairingResultStatus::Unpaired || s == DeviceUnpairingResultStatus::AlreadyUnpaired).unwrap_or(false))); }
+fn unpair(a: u64, kind: Option<BluetoothAddressType>) { let r = match kind { Some(k) => BluetoothLEDevice::FromBluetoothAddressWithBluetoothAddressTypeAsync(a, k), None => BluetoothLEDevice::FromBluetoothAddressAsync(a) }.and_then(|o| o.get()).and_then(|d| d.DeviceInformation()?.Pairing()?.UnpairAsync()?.get()?.Status()); crate::log::write(&format!("puffco: unpaired {}", r.map(|s| s == DeviceUnpairingResultStatus::Unpaired || s == DeviceUnpairingResultStatus::AlreadyUnpaired).unwrap_or(false))); }
 fn number(a: &str) -> u64 { u64::from_str_radix(&a.replace(':', ""), 16).unwrap_or(0) }
 /// Looks around until there is one Peak to connect to, or somebody picks from the list. With `skip` it is for another Peak: those are
 /// left out, and somebody always picks, because it could be a friend's.
-fn look(sh: &Shared, rx: &Receiver<Do>, list: &List, want: &str, skip: Option<&[u64]>) -> Result<(u64, String), Option<Do>> {
+fn look(sh: &Shared, rx: &Receiver<Do>, list: &List, want: &str, skip: Option<&[u64]>, wrong: &[u64]) -> Result<(u64, String), Option<Do>> {
     if let Some(p) = bluetooth_problem() { set(sh, "error", p); return Err(None); }
     list.lock().unwrap().clear(); sh.live.lock().unwrap().peak.found.clear(); set(sh, "scanning", "");
     let _s = match scan(list) { Ok(s) => s, Err(e) => { set(sh, "error", format!("Could not search: {}", e.message())); return Err(None); } }; let (began, mut first, mut wide) = (Instant::now(), None::<Instant>, false);
@@ -122,7 +137,7 @@ fn look(sh: &Shared, rx: &Receiver<Do>, list: &List, want: &str, skip: Option<&[
         match rx.recv_timeout(Duration::from_millis(400)) { Ok(Do::Pick(a, n)) => return Ok((number(&a), n)), Ok(Do::Act(v)) if v["do"] == "stop" => sh.live.lock().unwrap().peak.owe_stop(), Ok(Do::Connect | Do::Add) | Ok(Do::Read) | Ok(Do::Act(_)) | Err(RecvTimeoutError::Timeout) => {} Ok(d) => return Err(Some(d)), Err(RecvTimeoutError::Disconnected) => return Err(Some(Do::Off)) }
         let l = list.lock().unwrap(); if let Some(x) = l.get(&number(want)).filter(|_| !want.is_empty()) { return Ok((number(want), x.name.clone())); }
         let mut ours: Vec<_> = l.iter().filter(|x| x.1.ours && !skip.is_some_and(|s| s.contains(x.0))).collect(); ours.sort_by_key(|x| -x.1.signal); if !ours.is_empty() && first.is_none() { first = Some(Instant::now()); }
-        if skip.is_none() && want.is_empty() && ours.len() == 1 && first.map(|t| t.elapsed() > Duration::from_secs(3)).unwrap_or(false) { return Ok((*ours[0].0, ours[0].1.name.clone())); }
+        if skip.is_none() && want.is_empty() && ours.len() == 1 && !wrong.contains(ours[0].0) && first.map(|t| t.elapsed() > Duration::from_secs(3)).unwrap_or(false) { return Ok((*ours[0].0, ours[0].1.name.clone())); }
         // A renamed Peak does not say what it is, so everything nearby with a name is offered: right away when it is a new one, and after a while when it is about the one from last time.
         wide |= want.is_empty() || began.elapsed() > Duration::from_secs(12); let mut show: Vec<_> = l.iter().filter(|x| (x.1.ours || wide && !x.1.name.is_empty()) && !skip.is_some_and(|s| s.contains(x.0))).collect(); show.sort_by_key(|x| -x.1.signal);
         let f: Vec<_> = show.iter().map(|(a, x)| (mac(**a), if x.name.is_empty() { "Puffco".into() } else { x.name.clone() }, x.ours || crate::peak::peakish(&x.name))).collect(); drop(l);
@@ -132,7 +147,7 @@ fn look(sh: &Shared, rx: &Receiver<Do>, list: &List, want: &str, skip: Option<&[
 }
 pub fn run(sh: Shared, rx: Receiver<Do>) {
     unsafe { let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
-    let list: List = Default::default(); let mut next: Option<Do> = None;
+    let list: List = Default::default(); let mut next: Option<Do> = None; let mut wrong: Vec<u64> = vec![];
     // It only ever connects because somebody pressed Connect, never when the app opens. The Peak takes one connection at a time.
     loop {
         let d = match next.take() { Some(d) => d, None => match rx.recv() { Ok(d) => d, Err(_) => return } };
@@ -141,17 +156,18 @@ pub fn run(sh: Shared, rx: Receiver<Do>) {
         let (mut a, mut n) = match d {
             Do::Act(v) => { let mut l = sh.live.lock().unwrap(); let hot = v["do"] == "stop" && l.peak.lost_hot(); if hot { l.peak.owe_stop(); } drop(l); crate::peak::say(&sh, if hot { "!Press Connect, and it stops as soon as your Peak is back. To stop it now, use the button on the Peak." } else { "!Connect your Peak first." }); continue; }
             Do::Off | Do::Read => { sh.live.lock().unwrap().peak.stop = None; set(&sh, "off", ""); continue; }
-            Do::Repair => { if !saved.is_empty() { unpair(number(&saved)); std::thread::sleep(Duration::from_secs(1)); } match look(&sh, &rx, &list, &saved, None) { Ok(x) => x, Err(d) => { next = d; continue; } } }
-            Do::Connect => match look(&sh, &rx, &list, &saved, None) { Ok(x) => x, Err(d) => { next = d; continue; } },
-            Do::Add => { let known: Vec<u64> = sh.live.lock().unwrap().peak.known.iter().map(|k| number(&k.address)).collect(); match look(&sh, &rx, &list, "", Some(&known)) { Ok(x) => { let mut l = sh.live.lock().unwrap(); l.peak.anew(); l.peak.stop = None; l.peak.hot_at = None; x } Err(d) => { next = d; continue; } } }
+            Do::Repair => { if !saved.is_empty() { let a = number(&saved); let kind = list.lock().unwrap().get(&a).map(|x| x.kind); unpair(a, kind); std::thread::sleep(Duration::from_secs(1)); } match look(&sh, &rx, &list, &saved, None, &wrong) { Ok(x) => x, Err(d) => { next = d; continue; } } }
+            // One that never connected was a wrong pick, so it is not waited for.
+            Do::Connect => match look(&sh, &rx, &list, if crate::peak::met(&sh.live.lock().unwrap().peak.known.clone(), &saved) { &saved } else { "" }, None, &wrong) { Ok(x) => x, Err(d) => { next = d; continue; } },
+            Do::Add => { let known: Vec<u64> = sh.live.lock().unwrap().peak.known.iter().map(|k| number(&k.address)).collect(); match look(&sh, &rx, &list, "", Some(&known), &wrong) { Ok(x) => { let mut l = sh.live.lock().unwrap(); l.peak.anew(); l.peak.stop = None; l.peak.hot_at = None; x } Err(d) => { next = d; continue; } } }
             Do::Pick(a, n) => (number(&a), n),
         };
         sh.live.lock().unwrap().peak.adding = false; let mut again = 0;
         loop {
             set(&sh, "connecting", "Connecting to your Peak"); let kind = list.lock().unwrap().get(&a).map(|x| x.kind);
             // Kept before connecting too, so Pair again knows which one it is about.
-            { let mut s = sh.settings.lock().unwrap(); s.peak.address = mac(a); s.peak.name = n.clone(); s.save(); } crate::peak::turn_to(&sh, &mac(a));
-            let mut k = match open(&sh, a, kind) { Ok(k) => k, Err(w) => { set(&sh, "error", w); break; } };
+            let was = { let mut s = sh.settings.lock().unwrap(); let was = (s.peak.address.clone(), s.peak.name.clone()); s.peak.address = mac(a); s.peak.name = n.clone(); s.save(); was }; crate::peak::turn_to(&sh, &mac(a));
+            let mut k = match open(&sh, a, kind) { Ok(k) => k, Err((w, stale)) => { let met = crate::peak::met(&sh.live.lock().unwrap().peak.known, &mac(a)); if met || stale { set(&sh, "error", w); } else { crate::log::write("puffco: never connected, so not kept"); wrong.push(a); crate::peak::unpick(&sh, was, &n, &w); } break; } }; wrong.retain(|x| *x != a);
             let end = crate::peak::sift(&sh, &rx, Duration::ZERO); let began = Instant::now(); let end = match end { Err(()) => End::Closing, Ok(Some(d)) => End::Asked(d), Ok(None) => visit(&sh, &mut k, &rx) }; drop(k);
             match end {
                 End::Closing => return,

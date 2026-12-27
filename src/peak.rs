@@ -155,7 +155,8 @@ pub struct Info { pub state: String, pub msg: String, /// Address, name, and whe
     pub looks: Vec<(String, Vec<String>, Value)>, /// Which Peak all of this is about, the ones that connected before, newest first, and its picture for the panel.
     pub whose: String, pub known: Vec<Known>, /// The colors with a picture of their own on this PC.
     pub pack: Vec<String>, /// The search is for another Peak, not for the one from last time.
-    pub adding: bool, pub pic: Option<(u32, std::sync::Arc<crate::panel::Pic>)> }
+    pub adding: bool, /// The one just picked never connected, so it was not kept.
+    pub wrong: bool, pub pic: Option<(u32, std::sync::Arc<crate::panel::Pic>)> }
 /// A Peak that connected before. `look` is a color the person picked, and empty means the one it reports.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -197,7 +198,7 @@ impl Info {
         Some(v)
     }
     pub fn json(&self) -> Value {
-        json!({ "whose": self.whose, "known": self.known, "pack": self.pack, "adding": self.adding, "wrist": self.wrist, "lostHot": self.lost_hot(), "dabs": { "today": self.dabs.last(crate::win::day(), 1), "week": self.dabs.last(crate::win::day(), 7), "best": self.dabs.best(), "all": self.copy.as_ref().and_then(|c| c.total) }, "note": self.note, "live": self.live, "first": self.first.as_ref().map(|c| json!({ "at": c.at, "profiles": c.profiles.iter().map(|p| json!({ "name": p.name, "f": p.temp.map(f), "light": p.light })).collect::<Vec<_>>() })), "state": self.state, "msg": self.msg, "found": self.found, "copy": self.copy.as_ref().map(|c| { let mut v = serde_json::to_value(c).unwrap_or_default(); for (i, p) in c.profiles.iter().enumerate() { v["profiles"][i]["f"] = json!(p.temp.map(f)); } v }),
+        json!({ "whose": self.whose, "known": self.known, "pack": self.pack, "adding": self.adding, "wrong": self.wrong, "wrist": self.wrist, "lostHot": self.lost_hot(), "dabs": { "today": self.dabs.last(crate::win::day(), 1), "week": self.dabs.last(crate::win::day(), 7), "best": self.dabs.best(), "all": self.copy.as_ref().and_then(|c| c.total) }, "note": self.note, "live": self.live, "first": self.first.as_ref().map(|c| json!({ "at": c.at, "profiles": c.profiles.iter().map(|p| json!({ "name": p.name, "f": p.temp.map(f), "light": p.light })).collect::<Vec<_>>() })), "state": self.state, "msg": self.msg, "found": self.found, "copy": self.copy.as_ref().map(|c| { let mut v = serde_json::to_value(c).unwrap_or_default(); for (i, p) in c.profiles.iter().enumerate() { v["profiles"][i]["f"] = json!(p.temp.map(f)); } v }),
             "now": self.now.as_ref().map(|n| json!({ "is": word(n.state), "hot": (7..=9).contains(&n.state), "f": n.temp.map(f), "battery": n.battery, "charge": match n.charge { 0 | 1 => "Charging", 2 => "Fully charged", 3 => "Charging paused", _ => "" }, "profile": n.profile, "gone": n.gone, "all": n.all })) })
     }
 }
@@ -359,7 +360,7 @@ impl<'a> Peak<'a> {
         Ok(n)
     }
 }
-pub fn set(sh: &Shared, s: &str, m: impl Into<String>) { let m = m.into(); let mut l = sh.live.lock().unwrap(); if l.peak.state != s || l.peak.msg != m { crate::log::write(&format!("puffco: {s} {m}")); } l.peak.state = s.into(); l.peak.msg = m; if s != "on" && s != "reading" { l.peak.now = None; } if s == "off" { l.peak.adding = false; } }
+pub fn set(sh: &Shared, s: &str, m: impl Into<String>) { let m = m.into(); let mut l = sh.live.lock().unwrap(); if l.peak.state != s || l.peak.msg != m { crate::log::write(&format!("puffco: {s} {m}")); } l.peak.state = s.into(); l.peak.msg = m; if s != "on" && s != "reading" { l.peak.now = None; } if s == "off" { l.peak.adding = false; } l.peak.wrong = false; }
 fn file(n: &str) -> std::path::PathBuf { crate::log::dir().join(n) }
 fn read(n: &str) -> Option<Copy> { std::fs::read(file(n)).ok().and_then(|b| serde_json::from_slice(&b).ok()) }
 fn store(n: &str, c: &Copy) { if let Ok(b) = serde_json::to_vec_pretty(c) { if let Err(e) = std::fs::write(file(n), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
@@ -396,6 +397,15 @@ fn know(sh: &Shared, c: &Copy) {
     let a = sh.live.lock().unwrap().peak.whose.clone(); if a.is_empty() { return; } store(&own(COPY, &a), c);
     let mut l = sh.live.lock().unwrap(); let old = l.peak.known.iter().position(|k| k.address == a).map(|i| l.peak.known.remove(i)).unwrap_or_default();
     let k = Known { address: a, name: c.name.clone(), model: c.model.clone(), code: c.code, chamber: c.chamber.clone(), day: crate::win::day(), ..old }; l.peak.known.insert(0, k); l.peak.known.truncate(20); let k = l.peak.known.clone(); drop(l); remember(&k);
+}
+/// Whether this Peak was ever connected and read. Only those are gone back to.
+pub fn met(known: &[Known], a: &str) -> bool { !a.is_empty() && known.iter().any(|k| k.address == a) }
+fn not_yours(n: &str, w: &str) -> String { let n = if n.trim().is_empty() { "The one you picked".into() } else { format!("\"{}\"", n.trim()) }; format!("{n} did not connect, so it was not saved. If it is yours: {}", w.replace("press Connect", "pick it again")) }
+/// A pick that never connected leaves nothing behind: the Peak from before is the current one again.
+pub fn unpick(sh: &Shared, was: (String, String), n: &str, w: &str) {
+    let was = if met(&sh.live.lock().unwrap().peak.known, &was.0) { was } else { Default::default() };
+    turn_to(sh, &was.0); { let mut s = sh.settings.lock().unwrap(); s.peak.address = was.0; s.peak.name = was.1; s.save(); }
+    set(sh, "error", not_yours(n, w)); sh.live.lock().unwrap().peak.wrong = true;
 }
 /// From here on it is about this Peak. What is on the page belongs to the one before, unless it is the same one.
 pub fn turn_to(sh: &Shared, a: &str) {
@@ -545,9 +555,25 @@ pub mod pretend {
         if matches!(d, Do::Add) { sh.live.lock().unwrap().peak.found.clear(); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(2500)); let known: Vec<String> = sh.live.lock().unwrap().peak.known.iter().map(|k| k.address.clone()).collect(); sh.live.lock().unwrap().peak.found = [("A4:C1:38:00:00:02", "Peak Pro"), ("10:00:00:00:00:01", "GBK_H6144_42D1"), ("10:00:00:00:00:02", "Quest Pro"), ("A4:C1:38:00:00:07", "Peak Pro"), ("A4:C1:38:00:00:08", "Kova's DayBreak"), ("10:00:00:00:00:03", "Room A/C"), ("A4:C1:38:00:00:09", "Kova's Glacier"), ("10:00:00:00:00:04", "Dryer"), ("10:00:00:00:00:05", "G42"), ("10:00:00:00:00:06", "Washer"), ("10:00:00:00:00:07", "KS03~441B6E"), ("10:00:00:00:00:08", "Living room TV")].iter().filter(|x| !known.iter().any(|k| k == x.0)).map(|x| (x.0.into(), x.1.into(), peakish(x.1))).collect(); match rx.recv() { Ok(Do::Off) => set(&sh, "off", ""), Ok(d) => next = Some(d), Err(_) => return } continue; }
         if matches!(d, Do::Connect | Do::Pick(..)) { let a = match &d { Do::Pick(a, _) => a.clone(), _ => { let s = sh.settings.lock().unwrap(); if s.peak.address.is_empty() { "A4:C1:38:00:00:01".into() } else { s.peak.address.clone() } } }; { let mut s = sh.settings.lock().unwrap(); s.peak.address = a.clone(); } turn_to(&sh, &a); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(1500)); match visit(&sh, &mut t, &rx) { End::Lost(w) => set(&sh, "error", w), End::Asked(d @ (Do::Pick(..) | Do::Add)) => next = Some(d), _ => set(&sh, "off", "") } } } }
 }
+/// What to do when pairing failed. The numbers are the ones Windows uses, and the code is shown so a picture of it is enough to help.
+pub fn unpaired(c: i32) -> String {
+    let w = match c {
+        1 | 7 | 14 => "Your Peak did not answer in time. Hold its button until the logo glows blue, then press Connect while it still glows.",
+        5 => "Your Peak is connected to something else. Close the Puffco app and turn off Bluetooth on your phone, then press Connect.",
+        6 => "Bluetooth on this PC had a problem. Turn Bluetooth off and on in Windows settings, then press Connect.",
+        15 => "Windows is still busy pairing. Wait a minute, then press Connect.",
+        _ => "Your Peak did not pair. Turn off Bluetooth on your phone. In Windows Bluetooth settings, remove your Peak if it is listed. Then hold its button until the logo glows blue and press Connect.",
+    };
+    if c < 0 { format!("{w} (code {c:08X})") } else { format!("{w} (code {c})") }
+}
 #[cfg(test)]
 mod pictures {
     use super::*;
+    #[test] fn a_wrong_pick_is_not_kept() {
+        let k = [Known { address: "A4:C1:38:00:00:01".into(), ..Default::default() }]; assert!(met(&k, "A4:C1:38:00:00:01") && !met(&k, "A4:C1:38:00:00:02") && !met(&k, ""));
+        let t = not_yours("Friend's Peak", &unpaired(7)); assert!(t.starts_with("\"Friend's Peak\" did not connect") && t.contains("pick it again") && !t.contains("press Connect") && t.ends_with("(code 7)")); assert!(not_yours(" ", "x").starts_with("The one you picked"));
+    }
+    #[test] fn says_why_pairing_failed() { assert!(unpaired(7).contains("in time") && unpaired(7).ends_with("(code 7)")); assert!(unpaired(19).contains("remove your Peak") && unpaired(19).ends_with("(code 19)")); assert!(unpaired(-2147024891).ends_with("(code 80070005)")); }
     #[test] fn every_color_has_a_picture() {
         assert_eq!(packed().len(), 12);
         for n in packed() { assert!(photo(&format!("/peakpic/color-{n}.png")).unwrap().starts_with(b"\x89PNG"), "{n}"); }
