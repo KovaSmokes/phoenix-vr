@@ -1,12 +1,31 @@
-# Phoenix VR v1.9.7
-Full chatboxes keep more of their lines, and hold still. Everything from 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.9.8
+Full body works in your bed, and your legs stay still when they should. Everything from 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+
+### Added
+- Full body (beta): your bed. Lay your left controller on it, press Set bed height, and your body rests at that height while you are in bed.
+- Full body (beta): it can notice when you lie down in bed and when you get up. You can also switch by hand, with a hotkey, or by tapping the bed twice with both controllers.
+- Full body (beta): sitting up in bed, with your legs out or crossed.
+- Full body (beta): lying on your left or right side is noticed by itself, also with your head propped up on your hand.
+- Full body (beta): a slider for how easily a chair is noticed, smoothing, a choice to stay above the floor, and pushing your hips into place with a controller.
 
 ### Changed
+- Full body (beta): Walk when I use the stick now follows VRChat. When walking animations in full body are off in VRChat, your legs stay still. To walk anyway, turn off Follow VRChat's switch on the Full body page, under Walking.
+- Full body (beta): feet stand a little wider and turned out, and knees are further apart when you sit.
+- Full body (beta): sitting down on a chair is noticed sooner, and slouching no longer changes the pose.
+- Full body (beta): hips and feet tremble less while you hold still.
+
+### Fixed
+- Full body (beta): using the stick while lying down or sitting on the floor made your body stand up and lie down again.
+- Full body (beta): your body could stay kneeling or jump to sitting while you lay on your side.
+- Full body (beta): small head movements moved your legs while you were lying down.
+- Full body (beta): the pose could keep switching between kneeling and sitting cross-legged.
+
+### Changed in 1.9.7
 - Chatbox: when everything does not fit, the wording gets shorter before a whole line is left out. Temperatures show only °F instead of both, the word for the sky goes, and then small PC stats like the fan.
 - Frames: the gaps in the top and bottom rows close when the chatbox is too full.
 - Song looks: when "Artist - Song" does not fit, the song name shows instead of the artist.
 
-### Fixed
+### Fixed in 1.9.7
 - Chatbox: the weather, the clock and the PC stats disappeared and came back as your status message changed.
 - Song looks: the title was cut very short in a full chatbox with a frame.
 - Song looks: words in the top and bottom lines of your own layout could lose their spaces in a very full chatbox. This came with 1.9.6.

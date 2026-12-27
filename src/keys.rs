@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 #[derive(Default, Clone)]
 pub struct Keys { pub msg: String, pub at: String, pub bad: Vec<String> }
 impl Keys { pub fn state(&self) -> Value { json!({ "msg": self.msg, "at": self.at, "bad": self.bad }) } }
-pub const ACTIONS: [&str; 13] = ["afk", "mic", "next", "send", "play", "skip", "fav", "look", "clear", "body_next", "body_back", "body_auto", "body_lock"];
+pub const ACTIONS: [&str; 14] = ["afk", "mic", "next", "send", "play", "skip", "fav", "look", "clear", "body_next", "body_back", "body_auto", "body_lock", "body_bed"];
 /// Things people make themselves can have hotkeys too, by their id.
 const MADE: [&str; 3] = ["phrase", "preset", "sound"];
 fn made(id: &str) -> Option<(&str, &str)> { id.split_once(':').filter(|(a, b)| MADE.contains(a) && !b.is_empty() && b.len() <= 40) }
@@ -18,7 +18,7 @@ fn there(s: &crate::settings::Settings, id: &str) -> bool { match made(id) { Som
 /// The newer hotkeys. True when it was one of them.
 pub fn press(sh: &Shared, id: &str) -> bool {
     match (id, made(id)) {
-        ("body_next" | "body_back" | "body_auto" | "body_lock", _) => crate::body::command(sh, &id[5..], &json!({})),
+        ("body_next" | "body_back" | "body_auto" | "body_lock" | "body_bed", _) => crate::body::command(sh, &id[5..], &json!({})),
         ("look", _) => crate::looks::command(sh, "next", &json!({})),
         ("clear", _) => { let mut l = sh.live.lock().unwrap(); l.say = None; l.x.show = None; l.away = false; }
         (_, Some(("phrase", i))) => { let t = sh.settings.lock().unwrap().x.talk.phrases.iter().find(|p| p.id == i).map(|p| p.text.clone()); if let Some(t) = t { crate::talk::command(sh, "say", &json!({"text": t})); } }

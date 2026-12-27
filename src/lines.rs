@@ -405,7 +405,7 @@ pub fn built(s: &Settings, l: &Live, now: Instant, vr: bool, free: (usize, usize
     // Still too much. Wording, gaps and small extras go before a whole part does, and a frame gives up its gaps.
     let close = crate::frame::close; let thin = Layout { top: close(&layouts[last].top), bot: close(&layouts[last].bot), ..layouts[last].clone() };
     let give = crate::frame::gives(s); let wide = (free.0.saturating_sub(give), free.1);
-    let ways: Vec<Vec<(String, String)>> = (0..8u8).map(|n| gather_as(&shorter(s, n), (true, 3, match (look, n) { (true, 0..=3) if small => 8, (true, _) | (_, 3..) => 7, _ => 6 }))).collect();
+    let ways: Vec<Vec<(String, String)>> = (0..8u8).map(|n| gather_as(&shorter(s, n), (true, 3, match (look, n) { (true, 0..=3) if small => 8, (true, _) | (false, 3..=u8::MAX) => 7, _ => 6 }))).collect();
     let all = gather((true, 3, 3)).len(); let whole = |v: &[(String, String)]| v.len() == all;
     let done = |v: &[(String, String)], hold: usize, dropped: &[String]| { let r = draw(v, &thin); fits_in(&r.1, hold, wide).then(|| Built { close: give > 0, text: r.1, parts: r.0, dropped: dropped.to_vec() }) };
     // The same for as many statuses as possible, so nothing moves while they rotate.

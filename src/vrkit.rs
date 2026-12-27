@@ -53,7 +53,7 @@ pub trait Guest {
     /// SteamVR is going away, or nobody wants this any more.
     fn leave(&mut self, _k: &mut dyn Stage, _sh: &Shared) {}
 }
-pub fn guests() -> Vec<Box<dyn Guest>> { [crate::watch::guest(), crate::alert::guest(), crate::glide::guest(), crate::pose::guest(), crate::overlay::guest()].into_iter().flatten().collect() }
+pub fn guests() -> Vec<Box<dyn Guest>> { [crate::watch::guest(), crate::alert::guest(), crate::glide::guest(), crate::pose::guest(), crate::body::guest(), crate::overlay::guest()].into_iter().flatten().collect() }
 /// Everyone in SteamVR at the moment.
 pub struct Party { list: Vec<(Box<dyn Guest>, bool, Instant)>, asked: Option<Instant> }
 impl Party {

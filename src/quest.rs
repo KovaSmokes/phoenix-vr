@@ -20,6 +20,7 @@ fn zone_of(city: &str) -> (i64, String) { ZONES.lock().unwrap().as_ref().and_the
 fn local(city: &str) -> i64 { secs() + zone_of(city).0 * 60 }
 pub fn stamp() -> String { let t = local(""); let (y, m, d) = date(t.div_euclid(86400)); let s = t.rem_euclid(86400); format!("{y}-{m:02}-{d:02} {:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
 fn date(z: i64) -> (i64, i64, i64) { let z = z + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m, doy - (153 * mp + 2) / 5 + 1) }
+pub fn vrc_walks() -> Option<bool> { None }
 pub fn day() -> i64 { local("").div_euclid(86400) }
 pub fn clock_in(city: &str) -> (u16, u16, String) { let s = local(city).rem_euclid(86400); ((s / 3600) as u16, (s / 60 % 60) as u16, zone_of(city).1) }
 /// Android knows how to look up addresses on this network, so it is asked.

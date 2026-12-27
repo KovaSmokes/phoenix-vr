@@ -150,6 +150,12 @@ mod imp {
         let n = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
         Some((n(i), n(k) + n(u)))
     }
+    /// VRChat's own switch for walking animations in full body. Nothing when VRChat never saved it. The number is part of its name.
+    pub fn vrc_walks() -> Option<bool> {
+        let (mut v, mut n) = (0u32, 4u32);
+        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\VRChat\\VRChat"), w!("VRC_IK_FBT_LOCOMOTION_h2043840926"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as _), Some(&mut n)) };
+        r.is_ok().then_some(v != 0)
+    }
     pub fn cpu_name() -> String {
         let mut b = vec![0u16; 256];
         let mut n = (b.len() * 2) as u32;
@@ -269,6 +275,7 @@ mod other {
     pub fn clock() -> (u16, u16) { (0, 12) }
     pub fn zone() -> String { "EST".into() }
     pub fn day() -> i64 { 20000 }
+    pub fn vrc_walks() -> Option<bool> { None }
     pub fn clock_in(_: &str) -> (u16, u16, String) { (0, 39, "EST".into()) }
     pub fn foreground_title() -> String { "avatar_final.blend".into() }
     pub fn soundpad() -> Option<String> { std::env::var("PHOENIX_SOUND").ok() }
