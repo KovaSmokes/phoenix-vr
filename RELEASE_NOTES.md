@@ -1,14 +1,23 @@
-# Phoenix VR v1.9.9
-Connecting a Puffco is more reliable, and picking the wrong one no longer gets you stuck. Everything from 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.0
+My Puffco works with the New Proxy too. Everything from 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
-- My Puffco: a Back to the list button when the Peak you picked did not connect.
+- My Puffco (beta): connect a New Proxy over Bluetooth. Heat it up and stop it, see its temperature and battery, and change the name, temperature and time of its presets.
+- My Puffco (beta): one plain color for each preset on a Proxy.
+- My Puffco: pictures of the Onyx, Haze, Pine Core and Onyx Core Proxy, built into the app.
 
 ### Changed
+- My Puffco: the list of nearby devices shows a Proxy next to the Peaks, and Add another Peak is now called Add another device.
+- My Puffco: a Proxy goes up to 600°F. Adding time or heat during a session, boost and vapor do not work on a Proxy yet.
+
+### Added in 1.9.9
+- My Puffco: a Back to the list button when the Peak you picked did not connect.
+
+### Changed in 1.9.9
 - My Puffco: pairing tries up to three times by itself before it gives up.
 - My Puffco: when pairing fails, the message says what to do and ends with a code, so a picture of it is enough to get help.
 
-### Fixed
+### Fixed in 1.9.9
 - My Puffco: a Peak you picked by mistake was saved, and Connect kept going back to it. A Peak that never connected is not saved any more, and the one you had before stays yours.
 - My Puffco: one failed pairing could make the next ones fail too.
 - My Puffco: Pair again did not always remove the old pairing.

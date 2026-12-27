@@ -22,7 +22,7 @@ struct Seen { name: String, ours: bool, kind: BluetoothAddressType, signal: i16 
 type List = Arc<Mutex<HashMap<u64, Seen>>>;
 struct Scan(BluetoothLEAdvertisementWatcher);
 impl Drop for Scan { fn drop(&mut self) { let _ = self.0.Stop(); } }
-fn looks(name: &str) -> bool { let n = name.to_lowercase(); !n.contains("pivot") && ["puffco", "peak pro", "peak"].iter().any(|x| n.contains(x)) }
+fn looks(name: &str) -> bool { let n = name.to_lowercase(); !n.contains("pivot") && ["puffco", "proxy", "peak"].iter().any(|x| n.contains(x)) }
 fn scan(list: &List) -> Win<Scan> {
     let w = BluetoothLEAdvertisementWatcher::new()?; w.SetScanningMode(BluetoothLEScanningMode::Active)?; let list = list.clone();
     w.Received(&TypedEventHandler::new(move |_, a: Ref<'_, BluetoothLEAdvertisementReceivedEventArgs>| {
@@ -81,7 +81,7 @@ fn ready(k: &mut Link, tx: &std::sync::mpsc::Sender<Vec<u8>>, sh: &Shared, tries
     let l = all.Services().map_err(said("could not read it"))?; let mut ids = vec![];
     for i in 0..l.Size().unwrap_or(0) { let Ok(s) = l.GetAt(i) else { continue }; let id = s.Uuid().unwrap_or_default(); ids.push(id); if id == SERVICE && k.service.is_none() { k.service = Some(s); } else { let _ = s.Close(); } }
     crate::log::write(&format!("puffco: services {ids:?}, paired {}", paired(&k.device)));
-    if k.service.is_none() { return Err(if ids.contains(&OLD) { Bad::Final("Your Peak's software is too old for this. Update it once in the Puffco app, then connect again.".into()) } else if ids.is_empty() { Bad::Again("it did not share anything".into()) } else { Bad::Final("That device is not a Peak Pro.".into()) }); }
+    if k.service.is_none() { return Err(if ids.contains(&OLD) { Bad::Final("Your Peak's software is too old for this. Update it once in the Puffco app, then connect again.".into()) } else if ids.is_empty() { Bad::Again("it did not share anything".into()) } else { Bad::Final("That device is not a Peak Pro or a New Proxy.".into()) }); }
     if !paired(&k.device) {
         set(sh, "connecting", if tries == 0 { "Pairing with your Peak" } else { "Pairing again. Keep the logo glowing blue" });
         if tries > 0 { if let Some(s) = k.service.take() { let _ = s.Close(); } }

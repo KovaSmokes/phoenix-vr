@@ -61,7 +61,7 @@ PX.page({ id: 'heart', name: 'Heart rate', art: 'heart', group: 'Your chatbox', 
 PX.page({ id: 'themes', name: 'Themes', art: 'themes', group: 'Phoenix VR', order: 40, sub: 'How Phoenix VR itself looks', words: 'color dark light', view: (a, s) => a.themes(s) });
 PX.page({ id: 'options', name: 'Settings', art: 'settings', group: 'Phoenix VR', order: 41, split: true, sub: 'Every option, feature by feature', words: 'options', view: (a, s, l) => a.options(s, l) });
 PX.page({ id: 'updates', name: 'Updates', art: 'update', group: 'Phoenix VR', order: 42, sub: 'New versions, and what changed', view: (a, s, l) => a.updates(s, l) });
-PX.page({ id: 'peak', name: 'My Puffco', art: 'dabs', group: 'Phoenix VR', order: 43, sub: 'Your Peak Pro', hide: (a, s, l) => l.quest || !s.peak || !s.peak.on, view: (a, s, l) => a.puffco(s, l) });
+PX.page({ id: 'peak', name: 'My Puffco', art: 'dabs', group: 'Phoenix VR', order: 43, sub: 'Your Peak or Proxy', words: 'puffco peak proxy dab', hide: (a, s, l) => l.quest || !s.peak || !s.peak.on, view: (a, s, l) => a.puffco(s, l) });
 PX.page({ id: 'crew', name: 'First flight', art: 'crew', group: 'Phoenix VR', order: 44, sub: 'The people who tried it first', hide: (a) => !a.state.found, view: (a) => a.crew() });
 // Reached from other pages, so they are not in the sidebar.
 PX.page({ id: 'status', name: 'Messages', art: 'status', side: false, from: 'chatbox', sub: 'Your status messages and away messages', words: 'status afk away', view: (a, s, l) => html`${a.sets(s, l)}${a.status(s, l)}` });

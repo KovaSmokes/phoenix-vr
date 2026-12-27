@@ -135,7 +135,8 @@ pub struct Profile { pub name: String, pub temp: Option<f64>, pub secs: Option<f
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Copy { /// The way this firmware counts itself, and whether it only takes plain colors.
-    pub api: u32, pub plain: bool, pub at: String, pub name: String, pub model: String, /// The number its color goes by, also when nobody here knows it yet.
+    pub api: u32, pub plain: bool, /// It is a Proxy, not a Peak.
+    pub proxy: bool, pub at: String, pub name: String, pub model: String, /// The number its color goes by, also when nobody here knows it yet.
     pub code: Option<u32>, pub firmware: String, pub chamber: String, pub profiles: Vec<Profile>, pub bright: Option<Vec<u8>>, pub stealth: Option<bool>, pub lantern: Option<Light>, pub lantern_secs: Option<f64>, pub limit: Option<f64>, pub ready: Option<i8>, pub total: Option<f64>, pub daily: Option<f64>, pub left: Option<f64>, /// Settings this Peak would not share.
     pub missing: Vec<String> }
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -207,15 +208,24 @@ fn model(n: u32) -> &'static str { match n { 0 | 21 | u32::MAX => "Original", 1 
 /// The hottest Phoenix VR sets, in °F.
 pub const MOST: f64 = 620.0;
 pub struct Peak<'a> { pub w: &'a mut dyn Wire, room: usize, loud: bool, /// Extra heat added to the session that is running, in °F.
-    extra: f64 }
+    extra: f64, /// A Proxy, and whether it keeps whole numbers where a Peak keeps decimals. `sure` is when a preset of its own proved that.
+    pub proxy: bool, whole: bool, sure: bool, /// How long its presets are, to tell what its clock counts in, and the state it was in last.
+    secs: [Option<f64>; 4], seen: u8 }
+/// The hottest a Proxy is set to, in °F.
+pub const MOST_PROXY: f64 = 600.0;
+/// How many of what a Proxy counts make one: tenths of a degree, steps of 5 ms, hundredths of a percent.
+fn steps(path: &str) -> f64 { if path.ends_with("/temp") || path.ends_with("/tcmd") { 10.0 } else if path.ends_with("/time") { 200.0 } else if path.ends_with("/soc") { 100.0 } else { 1.0 } }
 impl<'a> Peak<'a> {
     /// Proves to the Peak that this is allowed to ask, then checks that it is a Peak Pro.
     pub fn open(w: &'a mut dyn Wire) -> Result<Peak<'a>, Fail> {
-        let mut p = Peak { room: w.most().min(125), w, loud: true, extra: 0.0 };
+        let mut p = Peak { room: w.most().min(125), w, loud: true, extra: 0.0, proxy: false, whole: false, sure: false, secs: [None; 4], seen: 0 };
         match p.w.call(LIMITS, &[]) { Ok(b) if b.len() >= 2 => p.room = (u16::from_le_bytes([b[0], b[1]]) as usize).clamp(20, p.room.max(20)), Ok(_) => {} Err(e) => crate::log::write(&format!("puffco: limits {e:?}")) }
         let seed = p.w.call(SEED, &[])?; if seed.len() < 16 { return Err(Fail::Gone("it did not let Phoenix VR in".into())); }
         p.w.call(UNLOCK, &token(&seed)).map_err(|e| if let Fail::No(c) = e { Fail::Gone(format!("it did not let Phoenix VR in ({c})")) } else { e })?;
-        match p.long("/p/sys/fw/api") { Ok(v) if v >> 16 != 0 => return Err(Fail::Gone("this page is made for the Peak Pro, and this is a different Puffco".into())), Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
+        match p.long("/p/sys/fw/api") { Ok(v) if v >> 16 == 1 => p.proxy = true, Ok(v) if v >> 16 != 0 => return Err(Fail::Gone("this page is made for the Peak Pro and the New Proxy, and this is a different Puffco".into())), Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
+        // Read the wrong way, a temperature turns into nonsense, so a preset has to make sense before anything is changed.
+        p.whole = p.proxy; match p.exact::<4>("/u/app/hc/0/temp") { Ok(b) => { let (real, whole) = (f32::from_le_bytes(b) as f64, u32::from_le_bytes(b)); if (100.0..=400.0).contains(&real) { p.whole = false; p.sure = true; } else if (1000..=4000).contains(&whole) { p.whole = true; p.proxy = true; p.sure = true; } } Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
+        if p.proxy { crate::log::write(&format!("puffco: a Proxy, whole numbers {}, sure {}", p.whole, p.sure)); }
         Ok(p)
     }
     fn part(&mut self, path: &str, at: usize, size: usize) -> Result<Vec<u8>, Fail> {
@@ -230,16 +240,19 @@ impl<'a> Peak<'a> {
     fn byte(&mut self, path: &str) -> Result<u8, Fail> { Ok(self.exact::<1>(path)?[0]) }
     /// Some answers only come when more is asked for than the one byte that matters.
     fn first(&mut self, path: &str, size: usize) -> Result<u8, Fail> { let n = size.min(self.room); self.part(path, 0, n)?.first().copied().ok_or(Fail::No(0xff)) }
-    fn real(&mut self, path: &str) -> Result<f64, Fail> { let x = f32::from_le_bytes(self.exact(path)?) as f64; if x.is_finite() { Ok(x) } else { Err(Fail::No(0xfe)) } }
+    /// Only for the log, until it is known what a Proxy means by it.
+    fn peek(&mut self, path: &str) -> Result<(), Fail> { match self.part(path, 0, self.room.min(16)) { Err(e @ Fail::Gone(_)) => Err(e), _ => Ok(()) } }
+    fn real(&mut self, path: &str) -> Result<f64, Fail> { if self.whole { return Ok(i32::from_le_bytes(self.exact(path)?) as f64 / steps(path)); } let x = f32::from_le_bytes(self.exact(path)?) as f64; if x.is_finite() { Ok(x) } else { Err(Fail::No(0xfe)) } }
     /// These counters are only given out in one longer piece.
-    fn count(&mut self, path: &str) -> Result<f64, Fail> { let v = self.part(path, 0, 12)?; let x = f32::from_le_bytes(v.get(..4).and_then(|x| x.try_into().ok()).ok_or(Fail::No(0xff))?) as f64; if x.is_finite() && x >= 0.0 { Ok(x.round()) } else { Err(Fail::No(0xfe)) } }
+    fn count(&mut self, path: &str) -> Result<f64, Fail> { let v = self.part(path, 0, 12)?; let b: [u8; 4] = v.get(..4).and_then(|x| x.try_into().ok()).ok_or(Fail::No(0xff))?; let x = if self.whole { u32::from_le_bytes(b) as f64 } else { f32::from_le_bytes(b) as f64 }; if x.is_finite() && x >= 0.0 { Ok(x.round()) } else { Err(Fail::No(0xfe)) } }
     fn text(&mut self, path: &str) -> Result<String, Fail> { let v = self.part(path, 0, self.room.min(64))?; Ok(String::from_utf8_lossy(v.split(|b| *b == 0).next().unwrap_or(&[])).trim().chars().filter(|c| !c.is_control()).take(40).collect()) }
     fn whole(&mut self, path: &str) -> Result<Vec<u8>, Fail> { let mut v = vec![]; while v.len() < 8192 { let p = self.part(path, v.len(), self.room)?; let n = p.len(); v.extend(p); if n < self.room { break; } } if v.is_empty() { Err(Fail::No(0xff)) } else { Ok(v) } }
     fn profile(&mut self, i: usize, miss: &mut Vec<String>) -> Result<Profile, Fail> {
         macro_rules! get { ($what:expr, $e:expr) => { match $e { Ok(v) => Some(v), Err(Fail::No(_)) => { miss.push($what.to_string()); None } Err(e) => return Err(e) } } }
             let (at, n) = (|k: &str| format!("/u/app/hc/{i}/{k}"), i + 1); let mut p = Profile::default();
             p.name = get!(format!("Profile {n} name"), self.text(&at("name"))).filter(|x| !x.is_empty()).unwrap_or(format!("Profile {n}"));
-            p.temp = get!(format!("Profile {n} temperature"), self.real(&at("temp"))); p.secs = get!(format!("Profile {n} time"), self.real(&at("time")));
+            p.temp = get!(format!("Profile {n} temperature"), self.real(&at("temp"))).filter(|t| !self.whole || (100.0..=400.0).contains(t)); p.secs = get!(format!("Profile {n} time"), self.real(&at("time"))).filter(|t| !self.whole || (1.0..=600.0).contains(t)); if let Some(x) = self.secs.get_mut(i) { *x = p.secs; }
+            if self.proxy { for k in ["intn", "btmp", "btim"] { self.peek(&at(k))?; } p.light = get!(format!("Profile {n} light"), self.whole(&at("colr"))).map(|b| light(&b)); return Ok(p); }
             p.vapor = get!(format!("Profile {n} vapor"), self.real(&at("intn"))).map(|v| if v < 0.25 { "Smooth" } else if v < 0.75 { "Bold" } else if v < 1.25 { "Intense" } else { "Extreme" }).unwrap_or("").into();
             p.boost = get!(format!("Profile {n} boost"), self.real(&at("btmp"))); p.boost_secs = get!(format!("Profile {n} boost time"), self.real(&at("btim")));
             p.light = get!(format!("Profile {n} light"), self.whole(&at("colr"))).map(|b| light(&b));
@@ -247,17 +260,21 @@ impl<'a> Peak<'a> {
     }
     /// Reads every setting. What the Peak won't share is listed, and only a lost connection stops it.
     pub fn copy(&mut self) -> Result<Copy, Fail> {
-        self.loud = true; let mut c = Copy { at: crate::win::stamp(), ..Default::default() }; let mut miss: Vec<String> = vec![];
+        self.loud = true; let mut c = Copy { at: crate::win::stamp(), proxy: self.proxy, ..Default::default() }; let mut miss: Vec<String> = vec![];
         macro_rules! get { ($what:expr, $e:expr) => { match $e { Ok(v) => Some(v), Err(Fail::No(_)) => { miss.push($what.to_string()); None } Err(e) => return Err(e) } } }
         c.name = get!("Name", self.text("/u/sys/name")).unwrap_or_default();
-        c.code = get!("Model", self.long("/p/sys/hw/mdcd")); c.model = c.code.map(model).unwrap_or("").into();
+        c.code = get!("Model", self.long("/p/sys/hw/mdcd")); c.model = if self.proxy { proxy_look(&c.name) } else { c.code.map(model).unwrap_or("") }.into();
         c.firmware = get!("Firmware", self.first("/p/sys/fw/ver", 125)).map(|v| revision(v as u32)).unwrap_or_default();
-        c.chamber = match get!("Chamber", self.byte("/p/htr/chmt")) { Some(0) => "No chamber", Some(1) => "Classic", Some(2) => "XL", Some(3) => "3D", _ => "" }.into();
+        c.chamber = match get!("Chamber", self.byte("/p/htr/chmt")) { Some(0) => "No chamber", Some(1) => "Classic", Some(2) => "XL", Some(3 | 4) => "3D", _ => "" }.into();
         c.api = match self.long("/p/sys/fw/api") { Ok(v) => v & 0xffff, Err(Fail::No(_)) => self.first("/p/sys/fw/ver", 125).unwrap_or(0) as u32, Err(e) => return Err(e) };
         for i in 0..4 { let p = self.profile(i, &mut miss)?; c.profiles.push(p); }
         c.plain = c.profiles.iter().any(|p| p.light.as_ref().map(|l| l.raw.len() <= 16).unwrap_or(false));
         c.bright = get!("Brightness", self.exact::<4>("/u/app/ui/lbrt")).map(|b| b.to_vec()); c.stealth = get!("Stealth mode", self.first("/u/app/ui/stlm", 4)).map(|v| v == 1);
-        c.lantern = get!("Lantern light", self.whole("/p/app/ltrn/colr")).map(|b| light(&b)); c.lantern_secs = get!("Lantern time", self.real("/p/app/ltrn/time"));
+        c.lantern = get!("Lantern light", self.whole("/p/app/ltrn/colr")).map(|b| light(&b));
+        if self.proxy { // The last part of the serial number is only theirs, so that stays out of the log.
+            self.loud = false; let s = self.text("/p/sys/hw/ser"); self.loud = true; match s { Ok(s) => { let s = s.rsplit_once('-').map(|x| x.0).unwrap_or("").to_string(); crate::log::write(&format!("puffco: Proxy color {:?}, serial starts with {s}", c.code)); } Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
+            c.total = get!("Total hits", self.count("/p/app/odom/0/nc")); for k in ["/p/app/ltrn/time", "/u/bat/msoc", "/u/app/rdym/hc", "/p/app/info/dpd", "/p/app/info/drem", "/p/app/tmpo", "/p/app/timo", "/p/app/stat/elap", "/p/app/stat/tott"] { self.peek(k)?; } c.missing = miss; return Ok(c); }
+        c.lantern_secs = get!("Lantern time", self.real("/p/app/ltrn/time"));
         c.limit = get!("Charge limit", self.real("/u/bat/msoc")).filter(|x| *x > 0.0 && *x <= 100.0); c.ready = get!("Ready mode", self.real("/u/app/rdym/hc")).map(|v| v as i8);
         c.total = get!("Total hits", self.count("/p/app/odom/0/nc")); c.daily = get!("Hits a day", self.count("/p/app/info/dpd")); c.left = get!("Hits left", self.count("/p/app/info/drem"));
         c.missing = miss; Ok(c)
@@ -266,7 +283,7 @@ impl<'a> Peak<'a> {
         let mut b = (at as u16).to_le_bytes().to_vec(); b.push(flags); b.extend(path.as_bytes()); b.push(0); b.extend(data);
         let r = self.w.call(WRITE, &b).map(|_| ()); crate::log::write(&format!("puffco: write {path} {at} {flags} {} {r:?}", hex(data))); r
     }
-    fn real_to(&mut self, path: &str, v: f64) -> Result<(), Fail> { self.put(path, 0, 0, &(v as f32).to_le_bytes()) }
+    fn real_to(&mut self, path: &str, v: f64) -> Result<(), Fail> { if self.whole { self.put(path, 0, 0, &((v * steps(path)).round() as i32).to_le_bytes()) } else { self.put(path, 0, 0, &(v as f32).to_le_bytes()) } }
     /// Saves a number and checks that it stayed.
     fn keep(&mut self, path: &str, v: f64) -> Result<(), Fail> { self.real_to(path, v)?; if (self.real(path)? - v).abs() < 0.6 { Ok(()) } else { Err(Fail::No(0xf0)) } }
     /// Saves something longer in pieces that each fit one message, then reads it back.
@@ -293,12 +310,16 @@ impl<'a> Peak<'a> {
     fn act(&mut self, v: &Value, c: &mut Copy, live: &mut bool) -> Result<String, Fail> {
         self.loud = true; let i = v["i"].as_u64().unwrap_or(9) as usize; let hot = |s: u8| (7..=9).contains(&s); let no = |w: &str| Ok(format!("!{w}"));
         let what = v["do"].as_str().unwrap_or(""); if *live && !matches!(what, "show" | "calm" | "stop") { *live = false; self.calm(c)?; }
+        // Nobody has worked these out on a Proxy yet, and guessing could make it far too hot.
+        if self.proxy && matches!(what, "longer" | "hotter" | "lantern_time") { return no("That does not work on a Proxy yet."); }
+        if self.proxy && what == "profile" && (!self.sure || c.profiles.get(i).is_none_or(|p| p.temp.is_none() || v["secs"].is_number() && p.secs.is_none())) { return no("Your Proxy keeps its temperatures in a way Phoenix VR does not know, so nothing was changed."); }
+        if self.proxy && !c.plain && matches!(what, "light" | "show") && !v["light"]["raw"].is_string() { return no("New lights do not work on a Proxy yet."); }
         match what {
             "heat" if i < 4 => {
                 let s = self.byte("/p/app/stat/id")?; if hot(s) { return no("Your Peak is already heating."); } if self.byte("/p/htr/chmt").ok() == Some(0) { return no("Put the chamber in first."); }
                 self.put("/p/app/hcs", 0, 0, &[i as u8])?; self.extra = 0.0; self.mode(7)?;
                 // A party light is only lent to this session. The preset keeps its own.
-                if let Some(b) = v.get("light").filter(|l| l.is_object() && !c.plain && (l["kind"] != "particles" || c.api >= PARTICLES)).and_then(build) { if let Err(e @ Fail::Gone(_)) = self.blob("/p/app/thc/colr", &b) { return Err(e); } }
+                if let Some(b) = v.get("light").filter(|l| l.is_object() && !c.plain && !self.proxy && (l["kind"] != "particles" || c.api >= PARTICLES)).and_then(build) { if let Err(e @ Fail::Gone(_)) = self.blob("/p/app/thc/colr", &b) { return Err(e); } }
                 Ok(String::new())
             }
             "stop" => {
@@ -315,9 +336,9 @@ impl<'a> Peak<'a> {
             "profile" if i < 4 => {
                 if hot(self.byte("/p/app/stat/id")?) { return no("Wait until your Peak has finished heating."); }
                 let at = |k: &str| format!("/u/app/hc/{i}/{k}"); let n = |k: &str, lo: f64, hi: f64| v[k].as_f64().filter(|x| x.is_finite()).map(|x| x.clamp(lo, hi));
-                if let Some(x) = n("f", 400.0, MOST) { self.keep(&at("temp"), (x - 32.0) / 1.8)?; } if let Some(x) = n("secs", 15.0, 120.0) { self.keep(&at("time"), x)?; }
-                if let Some(x) = match v["vapor"].as_str() { Some("Smooth") => Some(0.0), Some("Bold") => Some(0.5), Some("Intense") => Some(1.0), Some("Extreme") => Some(1.5), _ => None } { self.real_to(&at("intn"), x)?; }
-                if let Some(x) = n("boost", 1.0, 36.0) { self.keep(&at("btmp"), x)?; } if let Some(x) = n("boost_secs", 1.0, 60.0) { self.keep(&at("btim"), x)?; }
+                if let Some(x) = n("f", 400.0, if self.proxy { MOST_PROXY } else { MOST }) { self.keep(&at("temp"), (x - 32.0) / 1.8)?; } if let Some(x) = n("secs", 15.0, 120.0) { self.keep(&at("time"), x)?; }
+                if let Some(x) = match v["vapor"].as_str() { Some("Smooth") => Some(0.0), Some("Bold") => Some(0.5), Some("Intense") => Some(1.0), Some("Extreme") => Some(1.5), _ => None }.filter(|_| !self.proxy) { self.real_to(&at("intn"), x)?; }
+                if self.proxy {} else if let Some(x) = n("boost", 1.0, 36.0) { self.keep(&at("btmp"), x)?; } if self.proxy {} else if let Some(x) = n("boost_secs", 1.0, 60.0) { self.keep(&at("btim"), x)?; }
                 if let Some(t) = v["name"].as_str() { let mut b = String::new(); for ch in t.trim().chars().filter(|c| !c.is_control()) { if b.len() + ch.len_utf8() > 20 { break; } b.push(ch); } if !b.is_empty() { let mut b = b.into_bytes(); b.push(0); self.put(&at("name"), 0, 0, &b)?; } }
                 if self.byte("/p/app/hcs").ok() == Some(i as u8) { self.put("/p/app/hcs", 0, 0, &[i as u8])?; }
                 c.profiles[i] = self.profile(i, &mut vec![])?; Ok(format!("{} is saved on your Peak", c.profiles[i].name))
@@ -331,7 +352,7 @@ impl<'a> Peak<'a> {
                     if t == "lantern" { self.blob("/p/app/ltrn/colr", &b)?; c.lantern = Some(light(&b)); done.push("the lantern".to_string()); }
                     else if let Some(k) = t.as_u64().filter(|k| *k < 4).map(|k| k as usize) {
                         self.blob(&format!("/u/app/hc/{k}/colr"), &b)?;
-                        if c.plain { for s in ["phcl", "accl"] { if let Err(e @ Fail::Gone(_)) = self.put(&format!("/u/app/hc/{k}/{s}"), 0, 0, &b) { return Err(e); } } }
+                        if c.plain && !self.proxy { for s in ["phcl", "accl"] { if let Err(e @ Fail::Gone(_)) = self.put(&format!("/u/app/hc/{k}/{s}"), 0, 0, &b) { return Err(e); } } }
                         if on == k { if let Err(e @ Fail::Gone(_)) = self.blob("/p/app/thc/colr", &b) { return Err(e); } }
                         c.profiles[k].light = Some(light(&b)); done.push(c.profiles[k].name.clone());
                     }
@@ -353,10 +374,13 @@ impl<'a> Peak<'a> {
     }
     pub fn now(&mut self) -> Result<Now, Fail> {
         self.loud = false; let ok = |r: Result<f64, Fail>| match r { Ok(v) => Ok(Some(v)), Err(Fail::No(_)) => Ok(None), Err(e) => Err(e) };
-        let mut n = Now { state: self.byte("/p/app/stat/id")?, charge: 4, ..Default::default() };
+        let mut n = Now { state: self.byte("/p/app/stat/id")?, charge: 4, ..Default::default() }; if self.proxy && n.state != self.seen { self.seen = n.state; self.loud = true; }
         n.temp = ok(self.real("/p/app/htr/temp"))?.filter(|t| (-20.0..=400.0).contains(t)); n.battery = ok(self.real("/p/bat/soc"))?.map(|b| b.round().clamp(0.0, 100.0) as u8);
         match self.byte("/p/bat/chg/stat") { Ok(v) => n.charge = v, Err(e @ Fail::Gone(_)) => return Err(e), _ => {} } match self.byte("/p/app/hcs") { Ok(v) => n.profile = Some(v as i8), Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
-        if (7..=9).contains(&n.state) { n.gone = ok(self.real("/p/app/stat/elap"))?; n.all = ok(self.real("/p/app/stat/tott"))?; n.goal = ok(self.real("/p/app/htr/tcmd"))?.filter(|t| (150.0..=360.0).contains(t)); } else { self.extra = 0.0; }
+        if (7..=9).contains(&n.state) { n.gone = ok(self.real("/p/app/stat/elap"))?; n.all = ok(self.real("/p/app/stat/tott"))?; if self.whole {
+            // Its clock is only shown when it fits the time the preset has.
+            let want = n.profile.and_then(|i| *self.secs.get(usize::try_from(i).ok()?)?); let per = n.all.zip(want).filter(|_| n.state == 8).and_then(|(a, w)| [200.0, 1000.0, 100.0, 1.0].into_iter().find(|k| (a / k - w).abs() <= w * 0.25)); n.all = n.all.zip(per).map(|(a, k)| a / k); n.gone = n.gone.zip(per).map(|(a, k)| a / k);
+        } n.goal = ok(self.real("/p/app/htr/tcmd"))?.filter(|t| (150.0..=360.0).contains(t)); } else { self.extra = 0.0; }
         Ok(n)
     }
 }
@@ -372,7 +396,7 @@ fn own(n: &str, a: &str) -> String { n.replace(".json", &format!("-{}.json", pla
 fn shot(a: &str) -> std::path::PathBuf { file(&format!("puffco-{}.png", plain(a))) }
 fn remember(k: &[Known]) { if let Ok(b) = serde_json::to_vec_pretty(k) { if let Err(e) = std::fs::write(file(KNOWN), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
 /// The pictures for the colors that come with the app. They are part of it, because updates from before 1.9.1 leave folders out.
-const COLORS: [(&str, &[u8]); 12] = [
+const COLORS: [(&str, &[u8]); 16] = [
     ("Original", include_bytes!("../assets/peak/Original.png")),
     ("Onyx", include_bytes!("../assets/peak/Onyx.png")),
     ("Pearl", include_bytes!("../assets/peak/Pearl.png")),
@@ -385,9 +409,21 @@ const COLORS: [(&str, &[u8]); 12] = [
     ("Daybreak", include_bytes!("../assets/peak/Daybreak.png")),
     ("Plasma", include_bytes!("../assets/peak/Plasma.png")),
     ("Glacier", include_bytes!("../assets/peak/Glacier.png")),
+    ("ProxyOnyx", include_bytes!("../assets/peak/ProxyOnyx.png")),
+    ("ProxyHaze", include_bytes!("../assets/peak/ProxyHaze.png")),
+    ("ProxyPine", include_bytes!("../assets/peak/ProxyPine.png")),
+    ("ProxyCore", include_bytes!("../assets/peak/ProxyCore.png")),
 ];
 /// Somebody can use their own instead, from a folder called peak-pictures, next to the app or with its settings.
 fn color_file(n: &str) -> Option<std::path::PathBuf> { let mut v = vec![crate::log::dir()]; if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) { v.insert(0, d); } v.into_iter().map(|d| d.join("peak-pictures").join(format!("{n}.png"))).find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 4_000_000)) }
+/// The number a Proxy reports for its color, the way `model` does it for a Peak. Only numbers seen on a real one belong here.
+fn proxy_model(_: u32) -> &'static str { "" }
+/// The number decides. One that is not in the list is learned: once somebody picked a picture for it, every Proxy with that number gets it. The name is only a guess for the first time.
+fn proxy_color(known: &[Known], at: &str, code: Option<u32>, name: &str) -> String {
+    if let Some(n) = code { let m = proxy_model(n); if !m.is_empty() { return m.into(); } let like = |k: &&Known| k.code == Some(n) && k.address != at && k.model.starts_with("Proxy"); if let Some(k) = known.iter().filter(like).find(|k| k.look.starts_with("Proxy")) { return k.look.clone(); } }
+    proxy_look(name).into()
+}
+fn proxy_look(name: &str) -> &'static str { let n = name.to_lowercase(); let has = |w: &[&str]| w.iter().any(|x| n.contains(x)); if has(&["pine", "green"]) { "ProxyPine" } else if has(&["haze"]) { "ProxyHaze" } else if n.contains("core") { "ProxyCore" } else { "ProxyOnyx" } }
 fn color_picture(n: &str) -> Option<Vec<u8>> { color_file(n).and_then(|p| std::fs::read(p).ok()).or_else(|| COLORS.iter().find(|c| c.0 == n).map(|c| c.1.to_vec())) }
 fn packed() -> Vec<String> { COLORS.iter().map(|c| c.0.to_string()).collect() }
 /// For the window: "/peakpic/A4C1....png".
@@ -395,8 +431,8 @@ pub fn photo(path: &str) -> Option<Vec<u8>> { let n = path.strip_prefix("/peakpi
 /// Puts the Peak that was just read on top of the list.
 fn know(sh: &Shared, c: &Copy) {
     let a = sh.live.lock().unwrap().peak.whose.clone(); if a.is_empty() { return; } store(&own(COPY, &a), c);
-    let mut l = sh.live.lock().unwrap(); let old = l.peak.known.iter().position(|k| k.address == a).map(|i| l.peak.known.remove(i)).unwrap_or_default();
-    let k = Known { address: a, name: c.name.clone(), model: c.model.clone(), code: c.code, chamber: c.chamber.clone(), day: crate::win::day(), ..old }; l.peak.known.insert(0, k); l.peak.known.truncate(20); let k = l.peak.known.clone(); drop(l); remember(&k);
+    let mut l = sh.live.lock().unwrap(); let model = if c.proxy { proxy_color(&l.peak.known, &a, c.code, &c.name) } else { c.model.clone() }; let old = l.peak.known.iter().position(|k| k.address == a).map(|i| l.peak.known.remove(i)).unwrap_or_default();
+    let k = Known { address: a, name: c.name.clone(), model, code: c.code, chamber: c.chamber.clone(), day: crate::win::day(), ..old }; l.peak.known.insert(0, k); l.peak.known.truncate(20); let k = l.peak.known.clone(); drop(l); remember(&k);
 }
 /// Whether this Peak was ever connected and read. Only those are gone back to.
 pub fn met(known: &[Known], a: &str) -> bool { !a.is_empty() && known.iter().any(|k| k.address == a) }
@@ -435,13 +471,13 @@ pub fn load(address: &str, name: &str) -> Info {
 }
 fn start() -> Info { Info { state: "off".into(), first: read(FIRST), dabs: std::fs::read(file(DABS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), ..Default::default() } }
 /// People name a Peak after its color, so a name can give it away. It only decides which list it is in.
-pub fn peakish(name: &str) -> bool { let n = name.to_lowercase(); !n.contains("pivot") && !n.contains("proxy") && ["puffco", "peak", "onyx", "pearl", "opal", "indiglow", "guardian", "desert", "flourish", "storm", "daybreak", "plasma", "glacier"].iter().any(|x| n.contains(x)) }
+pub fn peakish(name: &str) -> bool { let n = name.to_lowercase(); !n.contains("pivot") && ["puffco", "proxy", "peak", "onyx", "pearl", "opal", "indiglow", "guardian", "desert", "flourish", "storm", "daybreak", "plasma", "glacier"].iter().any(|x| n.contains(x)) }
 /// What is on the page stays where it is. New ones go below, so nothing moves away from under the mouse.
 pub fn line_up(list: &mut Vec<(String, String, bool)>, now: impl IntoIterator<Item = (String, String, bool)>) {
     for x in now { if let Some(y) = list.iter_mut().find(|y| y.0 == x.0) { y.1 = x.1; y.2 |= x.2; } else if list.len() < 100 { list.push(x); } }
 }
 /// Tells the page what came of something. Words that start with ! are bad news.
-pub fn say(sh: &Shared, w: &str) { if w.is_empty() { return; } crate::log::write(&format!("puffco: {w}")); let mut l = sh.live.lock().unwrap(); let n = l.peak.note.0 + 1; l.peak.note = (n, !w.starts_with('!'), w.trim_start_matches('!').into()); }
+pub fn say(sh: &Shared, w: &str) { if w.is_empty() { return; } let w = &if sh.live.lock().unwrap().peak.copy.as_ref().is_some_and(|c| c.proxy) { w.replace("Peak", "Proxy") } else { w.to_string() }; crate::log::write(&format!("puffco: {w}")); let mut l = sh.live.lock().unwrap(); let n = l.peak.note.0 + 1; l.peak.note = (n, !w.starts_with('!'), w.trim_start_matches('!').into()); }
 /// Goes through what was pressed while the Peak could not hear it, for as long as `wait`. A Stop is kept and done first once it is back.
 /// Anything else is dropped, so nothing heats up later when nobody expects it any more. Hands back a request about the connection itself.
 pub fn sift(sh: &Shared, rx: &Receiver<Do>, wait: Duration) -> Result<Option<Do>, ()> {
@@ -535,6 +571,13 @@ pub mod pretend {
         p("/p/app/stat/id".into(), vec![5]); p("/p/app/htr/temp".into(), fl(24.4)); p("/p/bat/soc".into(), fl(82.)); p("/p/bat/chg/stat".into(), vec![4]); p("/p/app/hcs".into(), vec![1]); p("/p/app/htr/tcmd".into(), fl(265.56));
         Toy { files: m, open: false, polls: 0, asked: vec![] }
     }
+    /// The same for a Proxy, which keeps whole numbers.
+    pub fn proxy() -> Toy {
+        let mut t = toy(); let n = |x: u32| x.to_le_bytes().to_vec(); let mut p = |k: String, v: Vec<u8>| { t.files.insert(k, v); };
+        for (i, (f, c)) in [(2544u32, [0u8, 0x60, 0xff]), (2656, [0, 0xff, 0x40]), (2767, [0xff, 0x20, 0]), (2850, [0xff, 0xff, 0xff])].into_iter().enumerate() { let a = |k: &str| format!("/u/app/hc/{i}/{k}"); p(a("temp"), n(f)); p(a("time"), n(8000)); p(a("btmp"), n(56)); p(a("btim"), n(3000)); p(a("intn"), n(50)); p(a("colr"), [&c[..], &[0; 5]].concat()); }
+        p("/u/sys/name".into(), b"Kovas Proxy pine".to_vec()); p("/p/sys/fw/api".into(), n(1 << 16 | 12)); p("/p/sys/hw/mdcd".into(), n(3)); p("/p/htr/chmt".into(), vec![4]); p("/p/app/ltrn/colr".into(), vec![0, 0xff, 0x40, 0, 0, 0, 0, 0]);
+        p("/p/app/odom/0/nc".into(), n(312)); p("/p/app/htr/temp".into(), n(231)); p("/p/bat/soc".into(), n(9471)); p("/p/app/htr/tcmd".into(), n(2656)); t
+    }
     impl Wire for Toy {
         fn call(&mut self, op: u8, b: &[u8]) -> Result<Vec<u8>, Fail> {
             if op == READ && b.ends_with(b"/p/app/stat/id") { self.warm(); } self.asked.push(op); let seed = [7u8; 16];
@@ -550,10 +593,10 @@ pub mod pretend {
             }
         }
     }
-    impl Toy { fn warm(&mut self) { if self.files["/p/app/stat/id"][0] < 7 { return; } self.polls += 1; let t = (24.4 + self.polls as f32 * 40.0).min(265.6); self.files.insert("/p/app/htr/temp".into(), t.to_le_bytes().to_vec()); if t > 265.0 { self.files.insert("/p/app/stat/id".into(), vec![8]); self.files.insert("/p/app/stat/elap".into(), (self.polls as f32 * 0.5).to_le_bytes().to_vec()); self.files.insert("/p/app/stat/tott".into(), 45f32.to_le_bytes().to_vec()); } } }
-    pub fn run(sh: Shared, rx: Receiver<Do>) { let mut t = toy(); let mut next = None; loop { let d = match next.take() { Some(d) => d, None => match rx.recv() { Ok(d) => d, Err(_) => return } }; if matches!(d, Do::Act(_)) { say(&sh, "!Connect your Peak first."); } sh.live.lock().unwrap().peak.adding = matches!(d, Do::Add);
-        if matches!(d, Do::Add) { sh.live.lock().unwrap().peak.found.clear(); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(2500)); let known: Vec<String> = sh.live.lock().unwrap().peak.known.iter().map(|k| k.address.clone()).collect(); sh.live.lock().unwrap().peak.found = [("A4:C1:38:00:00:02", "Peak Pro"), ("10:00:00:00:00:01", "GBK_H6144_42D1"), ("10:00:00:00:00:02", "Quest Pro"), ("A4:C1:38:00:00:07", "Peak Pro"), ("A4:C1:38:00:00:08", "Kova's DayBreak"), ("10:00:00:00:00:03", "Room A/C"), ("A4:C1:38:00:00:09", "Kova's Glacier"), ("10:00:00:00:00:04", "Dryer"), ("10:00:00:00:00:05", "G42"), ("10:00:00:00:00:06", "Washer"), ("10:00:00:00:00:07", "KS03~441B6E"), ("10:00:00:00:00:08", "Living room TV")].iter().filter(|x| !known.iter().any(|k| k == x.0)).map(|x| (x.0.into(), x.1.into(), peakish(x.1))).collect(); match rx.recv() { Ok(Do::Off) => set(&sh, "off", ""), Ok(d) => next = Some(d), Err(_) => return } continue; }
-        if matches!(d, Do::Connect | Do::Pick(..)) { let a = match &d { Do::Pick(a, _) => a.clone(), _ => { let s = sh.settings.lock().unwrap(); if s.peak.address.is_empty() { "A4:C1:38:00:00:01".into() } else { s.peak.address.clone() } } }; { let mut s = sh.settings.lock().unwrap(); s.peak.address = a.clone(); } turn_to(&sh, &a); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(1500)); match visit(&sh, &mut t, &rx) { End::Lost(w) => set(&sh, "error", w), End::Asked(d @ (Do::Pick(..) | Do::Add)) => next = Some(d), _ => set(&sh, "off", "") } } } }
+    impl Toy { fn warm(&mut self) { if self.files["/p/app/stat/id"][0] < 7 { return; } if self.files["/p/sys/fw/api"][2] == 1 { self.polls += 1; let t = (231 + self.polls * 400).min(2656); let n = |x: u32| x.to_le_bytes().to_vec(); self.files.insert("/p/app/htr/temp".into(), n(t)); if t > 2650 { self.files.insert("/p/app/stat/id".into(), vec![8]); self.files.insert("/p/app/stat/elap".into(), n(self.polls * 100)); self.files.insert("/p/app/stat/tott".into(), n(8000)); } return; } self.polls += 1; let t = (24.4 + self.polls as f32 * 40.0).min(265.6); self.files.insert("/p/app/htr/temp".into(), t.to_le_bytes().to_vec()); if t > 265.0 { self.files.insert("/p/app/stat/id".into(), vec![8]); self.files.insert("/p/app/stat/elap".into(), (self.polls as f32 * 0.5).to_le_bytes().to_vec()); self.files.insert("/p/app/stat/tott".into(), 45f32.to_le_bytes().to_vec()); } } }
+    pub fn run(sh: Shared, rx: Receiver<Do>) { let mut t; let mut next = None; loop { let d = match next.take() { Some(d) => d, None => match rx.recv() { Ok(d) => d, Err(_) => return } }; if matches!(d, Do::Act(_)) { say(&sh, "!Connect your Peak first."); } sh.live.lock().unwrap().peak.adding = matches!(d, Do::Add);
+        if matches!(d, Do::Add) { sh.live.lock().unwrap().peak.found.clear(); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(2500)); let known: Vec<String> = sh.live.lock().unwrap().peak.known.iter().map(|k| k.address.clone()).collect(); sh.live.lock().unwrap().peak.found = [("A4:C1:38:00:00:02", "Peak Pro"), ("10:00:00:00:00:01", "GBK_H6144_42D1"), ("10:00:00:00:00:02", "Quest Pro"), ("A4:C1:38:00:00:07", "Peak Pro"), ("A4:C1:38:00:00:08", "Kova's DayBreak"), ("A4:C1:38:00:00:10", "Kovas Proxy pine"), ("10:00:00:00:00:03", "Room A/C"), ("A4:C1:38:00:00:09", "Kova's Glacier"), ("10:00:00:00:00:04", "Dryer"), ("10:00:00:00:00:05", "G42"), ("10:00:00:00:00:06", "Washer"), ("10:00:00:00:00:07", "KS03~441B6E"), ("10:00:00:00:00:08", "Living room TV")].iter().filter(|x| !known.iter().any(|k| k == x.0)).map(|x| (x.0.into(), x.1.into(), peakish(x.1))).collect(); match rx.recv() { Ok(Do::Off) => set(&sh, "off", ""), Ok(d) => next = Some(d), Err(_) => return } continue; }
+        if matches!(d, Do::Connect | Do::Pick(..)) { let a = match &d { Do::Pick(a, _) => a.clone(), _ => { let s = sh.settings.lock().unwrap(); if s.peak.address.is_empty() { "A4:C1:38:00:00:01".into() } else { s.peak.address.clone() } } }; { let mut s = sh.settings.lock().unwrap(); s.peak.address = a.clone(); } turn_to(&sh, &a); set(&sh, "scanning", ""); std::thread::sleep(Duration::from_millis(1500)); t = if a.ends_with(":10") { proxy() } else { toy() }; match visit(&sh, &mut t, &rx) { End::Lost(w) => set(&sh, "error", w), End::Asked(d @ (Do::Pick(..) | Do::Add)) => next = Some(d), _ => set(&sh, "off", "") } } } }
 }
 /// What to do when pairing failed. The numbers are the ones Windows uses, and the code is shown so a picture of it is enough to help.
 pub fn unpaired(c: i32) -> String {
@@ -575,7 +618,7 @@ mod pictures {
     }
     #[test] fn says_why_pairing_failed() { assert!(unpaired(7).contains("in time") && unpaired(7).ends_with("(code 7)")); assert!(unpaired(19).contains("remove your Peak") && unpaired(19).ends_with("(code 19)")); assert!(unpaired(-2147024891).ends_with("(code 80070005)")); }
     #[test] fn every_color_has_a_picture() {
-        assert_eq!(packed().len(), 12);
+        assert_eq!(packed().len(), 16);
         for n in packed() { assert!(photo(&format!("/peakpic/color-{n}.png")).unwrap().starts_with(b"\x89PNG"), "{n}"); }
         assert!(photo("/peakpic/color-Nope.png").is_none()); assert!(photo("/peakpic/color-../x.png").is_none());
     }
@@ -585,9 +628,27 @@ mod pictures {
 mod tests {
     use super::*;
     use super::pretend::*;
+    #[test] fn a_proxy_gets_its_color_by_number() {
+        let k = |a: &str, code, look: &str| Known { address: a.into(), model: "ProxyOnyx".into(), code, look: look.into(), ..Default::default() }; let known = [k("1", Some(3), "ProxyHaze"), k("2", Some(4), ""), Known { model: "Onyx".into(), ..k("3", Some(5), "Pearl") }];
+        assert_eq!(proxy_color(&known, "9", Some(3), "My pine one"), "ProxyHaze"); assert_eq!(proxy_color(&known, "9", Some(4), "Kovas Proxy pine"), "ProxyPine"); assert_eq!(proxy_color(&known, "9", Some(5), "Proxy 00764"), "ProxyOnyx"); assert_eq!(proxy_color(&known, "1", Some(3), "x"), "ProxyOnyx", "its own pick is kept apart, so Automatic stays honest");
+    }
+    #[test] fn a_proxy_counts_in_whole_numbers() {
+        let mut t = pretend::proxy(); let mut p = Peak::open(&mut t).unwrap(); assert!(p.proxy && p.whole && p.sure); let mut c = p.copy().unwrap(); let mut live = false;
+        assert!(c.proxy && c.plain && c.model == "ProxyPine" && proxy_look("Proxy 00764") == "ProxyOnyx" && c.chamber == "3D"); assert_eq!((c.total, c.profiles[0].temp.map(f), c.profiles[0].secs), (Some(312.0), Some(490), Some(40.0))); assert!(c.profiles.iter().all(|p| p.boost.is_none() && p.vapor.is_empty()));
+        let n = p.now().unwrap(); assert_eq!((n.battery, n.temp), (Some(95), Some(23.1)));
+        p.act(&json!({"do": "profile", "i": 0, "f": 700, "secs": 50, "boost": 30, "vapor": "Extreme"}), &mut c, &mut live).unwrap(); assert_eq!((c.profiles[0].temp.map(f), c.profiles[0].secs), (Some(600), Some(50.0)));
+        for d in ["longer", "hotter", "lantern_time"] { assert!(p.act(&json!({"do": d}), &mut c, &mut live).unwrap().starts_with('!')); }
+        p.act(&json!({"do": "heat", "i": 1, "light": {"kind": "steps"}}), &mut c, &mut live).unwrap(); let mut s = p.now().unwrap(); for _ in 0..9 { s = p.now().unwrap(); } assert_eq!((s.state, s.all, s.goal.map(f)), (8, Some(40.0), Some(510)));
+        p.act(&json!({"do": "stop"}), &mut c, &mut live).unwrap(); let _ = p; let g = |k: &str| u32::from_le_bytes(t.files[k][..4].try_into().unwrap());
+        assert_eq!((g("/u/app/hc/0/temp"), g("/u/app/hc/0/time"), g("/u/app/hc/0/btmp"), g("/u/app/hc/0/intn")), (3156, 10000, 56, 50)); assert!(!t.files.contains_key("/p/app/tmpo") && !t.files.contains_key("/p/app/thc/colr"));
+        // A Peak that does not say what it is is still read the right way, and numbers that make no sense are never written over.
+        let mut t = pretend::toy(); t.files.remove("/p/sys/fw/api"); assert!(!Peak::open(&mut t).unwrap().whole);
+        let mut t = pretend::proxy(); t.files.remove("/p/sys/fw/api"); assert!(Peak::open(&mut t).unwrap().proxy);
+        let mut t = pretend::proxy(); t.files.insert("/u/app/hc/0/temp".into(), 254u32.to_le_bytes().to_vec()); { let mut p = Peak::open(&mut t).unwrap(); let mut c = p.copy().unwrap(); assert!(p.act(&json!({"do": "profile", "i": 0, "f": 500}), &mut c, &mut live).unwrap().starts_with('!')); } assert_eq!(t.files["/u/app/hc/0/temp"], 254u32.to_le_bytes());
+    }
     #[test] fn the_list_stays_put() {
         let f = |a: &str, n: &str| (a.to_string(), n.to_string(), peakish(n)); let mut l = vec![]; line_up(&mut l, [f("1", "Dryer"), f("2", "Kova's DayBreak")]); line_up(&mut l, [f("3", "Washer"), f("2", "Kova's DayBreak"), f("1", "Dryer 2")]); line_up(&mut l, [f("2", "Kova's DayBreak")]);
-        assert_eq!(l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Dryer 2", "Kova's DayBreak", "Washer"]); assert!(l[1].2 && !l[0].2 && !peakish("Kovas Proxy pine"));
+        assert_eq!(l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Dryer 2", "Kova's DayBreak", "Washer"]); assert!(l[1].2 && !l[0].2 && peakish("Kovas Proxy pine"));
     }
     #[test] fn everything_comes_over() {
         let mut t = toy(); let mut p = Peak::open(&mut t).unwrap(); let c = p.copy().unwrap(); let n = p.now().unwrap();
@@ -649,7 +710,7 @@ mod tests {
     #[test] fn odd_answers() {
         let mut t = toy(); t.files.remove("/u/app/rdym/hc"); t.files.insert("/u/app/hc/2/colr".into(), vec![1, 2, 3, 0, 0, 0, 0, 0]); t.files.insert("/u/app/hc/3/colr".into(), vec![0xa1; 60]); t.files.insert("/u/app/hc/0/temp".into(), f32::NAN.to_le_bytes().to_vec());
         let c = Peak::open(&mut t).unwrap().copy().unwrap(); assert_eq!(c.missing, ["Profile 1 temperature", "Ready mode"]); assert_eq!(c.profiles[2].light.as_ref().unwrap().colors, ["#010203"]); assert_eq!(c.profiles[3].light.as_ref().unwrap().style, "Custom");
-        let mut t = toy(); t.files.insert("/p/sys/fw/api".into(), 65541u32.to_le_bytes().to_vec()); assert!(matches!(Peak::open(&mut t), Err(Fail::Gone(_))));
+        let mut t = toy(); t.files.insert("/p/sys/fw/api".into(), (2u32 << 16 | 5).to_le_bytes().to_vec()); assert!(matches!(Peak::open(&mut t), Err(Fail::Gone(_))));
         assert_eq!((revision(1), revision(21), revision(22), revision(27)), ("A".into(), "Z".into(), "AA".into(), "AF".into())); assert_eq!(answer(&frame(258, 0, &[9])), Some((258, 0, vec![9]))); assert_eq!(answer(&[1]), None);
         for n in 0..200usize { let b: Vec<u8> = (0..n).map(|i| (i * 37 + n * 11) as u8).collect(); let _ = light(&b); }
     }
