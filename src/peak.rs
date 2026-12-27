@@ -37,6 +37,8 @@ fn color(b: &[u8]) -> String { format!("#{}", hex(&b[..3])) }
 enum C { Num(f64), Bytes(Vec<u8>), Text(String), List(Vec<C>), Map(Vec<(C, C)>), Other }
 impl C {
     fn at(&self, k: &str) -> Option<&C> { if let C::Map(m) = self { m.iter().find(|x| matches!(&x.0, C::Text(t) if t == k)).map(|x| &x.1) } else { None } }
+    /// A Proxy names everything by number.
+    fn nth(&self, k: u8) -> Option<&C> { if let C::Map(m) = self { m.iter().find(|x| x.0 == C::Num(k as f64)).map(|x| &x.1) } else { None } }
     fn list(&self) -> Vec<f64> { if let C::List(l) = self { l.iter().map(|x| x.num().unwrap_or(-1.0)).collect() } else { vec![] } }
     fn num(&self) -> Option<f64> { if let C::Num(n) = self { Some(*n) } else { None } }
 }
@@ -87,10 +89,90 @@ pub fn build(v: &Value) -> Option<Vec<u8>> {
     };
     let c = C::Map(vec![(name("lamp"), C::Map(vec![(name("name"), name(lamp)), (name("param"), C::Map(param.into_iter().map(|(k, x)| (name(k), x)).collect()))]))]); let mut o = vec![]; pack(&c, &mut o); Some(o)
 }
+/// Which part of a Peak shows which color when nothing moves, for one to six colors.
+const PARTS: [[f64; 20]; 6] = { const F: f64 = 65536.; const A: f64 = 4096.; const B: f64 = 8192.; const D: f64 = 12288.; const E: f64 = 16384.; const G: f64 = 20480.; [
+    [0., 0., 0., 0., 0., 0., F, 0., 0., F, 0., 0., F, F, 0., 0., F, F, F, 0.], [0., 0., 0., 0., 0., 0., F, 0., 0., F, A, A, F, F, A, A, F, F, F, A], [0., 0., 0., 0., 0., 0., F, B, B, F, A, A, F, F, A, A, F, F, F, A],
+    [0., 0., 0., 0., 0., 0., F, B, D, F, A, A, F, F, A, A, F, F, F, A], [0., 0., E, E, E, 0., F, B, D, F, A, A, F, F, A, A, F, F, F, A], [0., 0., E, E, E, 0., F, B, D, F, A, A, F, F, G, G, F, F, F, A]] };
+/// A light of a Proxy, said the way a Peak says it. A Proxy keeps the same lights, with numbers in place of names, whole numbers in place of
+/// fractions, and 12 lights in place of 20. Each kind of light becomes the same kind on a Peak. Nothing for a light that is not a Proxy's.
+fn from_proxy(c: &C) -> Option<C> {
+    let lamp = c.nth(0)?; let kind = lamp.nth(0)?.num()?; let p = lamp.nth(1)?; let none = C::Other; let about = c.nth(1).unwrap_or(&none);
+    let name = |t: &str| C::Text(t.into()); let map = |v: Vec<(&str, C)>| C::Map(v.into_iter().map(|(k, x)| (name(k), x)).collect()); let n = |k: u8| p.nth(k).and_then(C::num);
+    let bytes = |x: Option<&C>| match x { Some(C::Bytes(b)) if b.len() >= 3 => Some(b.clone()), _ => None }; let mood = about.nth(4).and_then(C::num);
+    let steps = |color: Vec<u8>, len: f64, offset: Vec<f64>, speed: f64, rest: f64, pull: f64, more: (f64, f64, f64, f64, f64)| ("pikaled2", map(vec![("bright", C::Num(more.0)), ("speed", C::Num(speed)), ("speedDi0", C::Num(rest)), ("speedDi1", C::Num(pull)), ("anim", C::Num(more.1)), ("plNum", C::Num(more.2)), ("plDenom", C::Num(more.3)), ("offset", C::List(offset.into_iter().map(C::Num).collect())), ("color", C::Bytes(color)), ("colorLen", C::Num(len)), ("diFrac", C::Num(more.4))]));
+    let (what, param) = if kind == 1.0 { steps(bytes(p.nth(0))?, 32.0, PARTS[0].to_vec(), 64.0, 16.0, 128.0, (255.0, 1.0, 0.0, 1.0, 0.0)) }
+    else if kind == 0.0 {
+        let color = bytes(p.nth(6))?; let count = color.len() / 3; let len = n(7).unwrap_or(count as f64); let own = (len / 5.0).round().max(1.0); let anim = n(2).unwrap_or(1.0);
+        // Some lights of a Proxy move between two places. The first one says enough about which kind it is.
+        let at: Vec<f64> = match p.nth(5) { Some(C::List(l)) => l.iter().map(|x| match x { C::List(q) => q.first().and_then(C::num).unwrap_or(0.0), x => x.num().unwrap_or(0.0) }).collect(), _ => vec![] };
+        let is = |m: f64, look: bool| mood.map_or(look, |x| x == m); let disco = DISCO_12; let split = [7680., 0., 7680., 15360., 23040.];
+        let offset = if len == 32.0 && count <= 6 { PARTS[count - 1].to_vec() } else if anim != 1.0 || at.iter().all(|x| *x == 0.0) { vec![0.0; 20] } else if is(1.0, at.len() == 12 && at.iter().zip(disco).all(|(a, d)| (a - d * own).abs() < 2.0)) { DISCO.map(|x| (x * own + 0.5).floor()).to_vec() }
+            else if is(4.0, at.starts_with(&split)) { self::split(if own <= 2.0 { 25600. } else if own <= 4.0 { 46080. } else { 66560. }).to_vec() } else if is(5.0, at.starts_with(&[5973., 10240., 14507., 18087., 20480.])) { FILL.to_vec() } else { (0..20).map(|i| at.get(i * at.len() / 20).copied().unwrap_or(0.0)).collect() };
+        steps(color, len, offset, n(1).unwrap_or(640.0) / 16.0, n(8).map_or(16.0, |x| x / 16.0), n(9).map_or(128.0, |x| x / 16.0), (n(0).unwrap_or(255.0), anim, n(3).unwrap_or(0.0), n(4).unwrap_or(0.0), n(10).unwrap_or(0.0) / 256.0))
+    } else if kind == 2.0 {
+        let table: Vec<String> = bytes(p.nth(3))?.chunks_exact(3).map(color).collect(); let q = p.nth(0)?; let lava = match mood { Some(m) if m == 9.0 || m == 10.0 => m == 9.0, _ => matches!(q.nth(1), Some(C::List(l)) if l.len() > 2) };
+        // How fast and how full it was set comes along with most of them. How full can also be told from the fewest it shows.
+        // The rest of them tell it by how often a new one comes.
+        let often = q.nth(5).and_then(|s| s.nth(6)).and_then(C::num).filter(|x| *x > 0.0).map(|x| x / 32768.0); let slow = |x: f64| if lava { (x + 0.28).powf(-1.0 / 1.5) - 0.35 } else { (0.0625 + (0.32 / x - 0.5)).max(0.0).sqrt() - 0.25 };
+        let t = about.nth(13).and_then(C::num).map(|x| x / 32768.0).or(often.map(slow)).map_or(0.5, |x| x.clamp(0.0, 1.0)); let few = q.nth(12).and_then(C::num).unwrap_or(4.0); let full = about.nth(11).and_then(C::num).map_or(if lava { (few - 1.0) * 2.5 } else { 2.0 + (few - 2.0) * 1.25 }, |x| x / 4096.0).round().clamp(0.0, 12.0);
+        let speed = (t * 0.9 + 0.1).powi(2) * if lava { 4.0 } else { 20.0 };
+        let v = json!({ "kind": "particles", "lava": lava, "table": table, "speed": speed, "rest": speed * if lava { 0.5 } else { 0.25 }, "pull": speed * if lava { 3.0 } else { 2.0 }, "inhale": n(4).unwrap_or(0.0) > 0.0, "few": full, "many": full.max(1.0) + if lava { 2.0 } else { 4.0 }, "short": if lava { 4 } else { 2 }, "long": if lava { 8 } else { 4 }, "often": if lava { 0.5 } else { 5.0 }, "glow": if lava { 2.0 / 3.0 } else { 0.5 }, "soft": 3.0 });
+        ("migrtn1", cbor(&build(&v)?, &mut 0, 0)?.at("lamp")?.at("param")?.clone())
+    } else { return None; };
+    let mut meta = vec![]; if let Some(C::Text(t)) = about.nth(2) { meta.push(("moodName", name(t))); } if let Some(b) = bytes(about.nth(9)) { meta.push(("userColors", C::List(b.chunks_exact(3).map(|x| C::Bytes(x.to_vec())).collect()))); }
+    Some(map(vec![("lamp", map(vec![("name", name(what)), ("param", param)])), ("meta", map(meta))]))
+}
+/// Where each of a Proxy's 12 lights starts, for the kinds that move, and for colors that stand still.
+const DISCO_12: [f64; 12] = [18773., 17067., 15360., 13653., 11947., 10240., 8533., 6827., 5120., 3413., 1707., 0.];
+const FILL_12: [f64; 12] = [5973., 10240., 14507., 18087., 20480., 18087., 14507., 10240., 5973., 2393., 0., 2393.];
+const PARTS_12: [[f64; 12]; 6] = { const F: f64 = 65536.; const A: f64 = 4096.; const B: f64 = 8192.; const D: f64 = 12288.; const E: f64 = 16384.; const G: f64 = 20480.; [[0.; 12], [0., 0., 0., 0., F, A, A, A, A, A, F, 0.], [0., 0., F, A, A, A, F, B, B, B, F, 0.], [0., 0., 0., A, A, A, B, B, B, D, D, D], [0., 0., A, A, B, B, D, D, D, E, E, 0.], [0., 0., A, A, B, B, D, D, E, E, G, G]] };
+fn split_12(n: usize) -> C {
+    let (two, five, mid, end) = match n { 0..=2 => (7680., 0., 33280., 25600.), 3 => (7680., 0., 53760., 46080.), 4 => (69120., 61440., 53760., 46080.), 5 => (7680., 0., 74240., 66560.), _ => (89600., 81920., 74240., 66560.) }; let x = C::Num; let slide = || C::List(vec![x(23040.), x(160.), x(two), x(160.)]);
+    C::List(vec![x(7680.), x(0.), x(7680.), x(15360.), slide(), x(five), x(mid), x(end), x(mid), x(five), slide(), x(15360.)])
+}
+fn by_number(v: Vec<(u8, C)>) -> C { C::Map(v.into_iter().map(|(k, x)| (C::Num(k as f64), x)).collect()) }
+/// A Peak's light, said the way a Proxy keeps it: the other way around from `from_proxy`, with the numbers Puffco's own app uses for each kind.
+fn for_proxy(b: &[u8]) -> Option<Vec<u8>> {
+    let c = cbor(b, &mut 0, 0)?; let lamp = c.at("lamp")?; let p = lamp.at("param")?; let n = |k: &str, or: f64| p.at(k).and_then(C::num).filter(|x| x.is_finite()).unwrap_or(or); let num = |x: f64| C::Num(x.round()); let l = light(b);
+    let table = |k: &str| match p.at(k) { Some(C::Bytes(b)) if b.len() >= 3 => Some(b.clone()), _ => None };
+    let (kind, param) = match lamp.at("name")? {
+        C::Text(t) if t == "solid" => (1, by_number(vec![(0, C::Bytes(table("color")?))])),
+        C::Text(t) if t == "pikaled2" => {
+            let color = table("color")?; let count = color.len() / 3; let len = n("colorLen", count as f64); let own = (len / 5.0).round().max(1.0); let at = p.at("offset").map(C::list).unwrap_or_default(); let list = |v: &[f64]| C::List(v.iter().map(|x| C::Num(x.round())).collect());
+            if count == 1 && n("bright", 255.0) >= 255.0 { (1, by_number(vec![(0, C::Bytes(color))])) } else {
+                let offset = if count == 1 { list(&PARTS_12[0]) } else if len == 32.0 && count <= 6 && at == PARTS[count - 1] { list(&PARTS_12[count - 1]) } else { match l.style.as_str() { "Disco" => list(&DISCO_12.map(|x| x * own)), "Fill" => list(&FILL_12), "Split" => split_12(own as usize), _ => list(&std::array::from_fn::<f64, 12, _>(|i| at.get((i * 20).div_ceil(12)).copied().unwrap_or(0.0))) } };
+                (0, by_number(vec![(0, num(n("bright", 255.0))), (1, num(n("speed", 64.0) * 16.0)), (2, num(n("anim", 1.0))), (3, num(n("plNum", 0.0))), (4, num(n("plDenom", 0.0))), (5, offset), (6, C::Bytes(color)), (7, num(len)), (8, num(n("speedDi0", 16.0) * 16.0)), (9, num(n("speedDi1", 128.0) * 16.0)), (10, num(n("diFrac", 0.0) * 256.0))]))
+            }
+        }
+        C::Text(t) if t == "migrtn1" => {
+            let lava = n("minLength", 4.0) >= 3.0; let t = (((n("speed", 1.0).max(0.0) / if lava { 4.0 } else { 20.0 }).sqrt() - 0.1) / 0.9).clamp(0.0, 1.0); let full = if lava { n("minQty", 2.0) / 10.0 } else { (n("minQty", 6.0) - 2.0) / 10.0 }.clamp(0.0, 1.0); let glow = num(n("bgBright", 0.5).clamp(0.0, 1.0) * 256.0);
+            let pairs = |v: &[(f64, f64)]| C::List(v.iter().map(|(a, b)| C::List(vec![num(a * 16384.0), num(b * 512.0)])).collect());
+            // Everything that differs between waiting, sitting still and inhaling: how it is pushed, how thick it is, how it starts and how it ends.
+            struct Part { y: Vec<(f64, f64)>, shake: (f64, f64), thick: f64, every: f64, rise: f64, fly: Option<[f64; 3]>, ends: [[f64; 3]; 2], grow: f64, fade: [f64; 2], gone: f64, soft: f64, near: f64, push: f64, by: f64 }
+            let (small, big, few, many) = if lava { let q = (1.0 + full * 4.0).round(); (0.2 - full * 0.06, 0.4 - full * 0.15, q, q + 2.0) } else { let q = (2.0 + full * 8.0).round(); (0.19 - full * 0.06, 0.25 - full * 0.06, q, q + 1.0) };
+            let part = |x: Part| { let mut born = vec![(2, num(-4095.0)), (3, num(-4095.0)), (4, num(small * 16384.0)), (5, num(big * 16384.0)), (6, num(x.every * 32768.0)), (7, num(x.rise * 32768.0))]; if let Some([a, b, up]) = x.fly { born.extend([(8, num(a * 4096.0)), (9, num(b * 4096.0)), (10, num(up * 4096.0)), (11, num(up * 4096.0))]); }
+                let edge = |side: f64, [bounce, pop, _]: [f64; 3], fade: f64| by_number(vec![(0, num(-16384.0)), (1, num(side * 4096.0)), (2, num(16384.0)), (3, num(side * 4096.0)), (4, num(bounce * 256.0)), (5, num(pop * 256.0)), (6, num(x.grow * 256.0)), (7, num(x.fade[0] * 32768.0)), (8, num(fade * 32768.0))]);
+                by_number(vec![(0, pairs(&[(-1.0, 0.0), (1.0, 0.0)])), (1, pairs(&x.y)), (2, pairs(&[(-1.0, x.shake.0), (1.0, x.shake.0)])), (3, pairs(&[(-0.25, x.shake.1), (0.25, x.shake.1)])), (4, num(x.thick * 256.0)), (5, by_number(born)), (6, C::List(vec![edge(1.0, x.ends[0], x.fade[1]), edge(-1.0, x.ends[1], x.ends[1][2])])), (7, glow.clone()), (8, num(x.soft * 256.0)), (9, num(0.0)), (10, num(x.near * 256.0)), (11, num(x.push * 256.0)), (12, num(few)), (13, num(many)), (14, num(x.gone * 32768.0)), (15, num(x.by * 256.0))]) };
+            let three = if lava {
+                let (r, v) = ((t + 0.35).powf(-1.5) - 0.28, (t + 0.25).powf(-1.5) - 0.54); let push = 0.32 - full * 0.17; let one = |y: [f64; 3], shake, thick: f64, every: f64, rise: f64, ends: [[f64; 2]; 2], grow, soft, near, push| part(Part { y: vec![(-0.25, y[0]), (0.0, y[1]), (0.25, y[2])], shake, thick: thick * v, every: every * r, rise: rise * r, fly: None, ends: ends.map(|[a, b]| [a, b, r]), grow, fade: [0.2 * r, r], gone: r, soft, near, push, by: 0.75 });
+                [one([2.0, -0.2, -1.5], (2.0, 4.8), 0.19, 1.0, 0.57, [[0.8, 0.0]; 2], 1.4, 0.8, 1.0, push), one([2.0, -0.2, -1.5], (1.7, 2.5), 0.59, 1.0, 0.98, [[0.66, 0.0]; 2], 1.4, 0.96, 0.75, push), one([4.6, -0.2, -2.4], (7.5, 7.2), 0.11, 0.54, 0.57, [[1.0, 0.33], [1.0, 0.38]], 1.9, 0.8, 1.0, push / 3.0)]
+            } else {
+                let (r, v) = (1.0 / (t * t + 0.5 * t + 0.5), 1.0 / (2.5 * t * t + 0.25 * t + 0.25)); let one = |y: f64, wild: f64, thick: f64, fly: [f64; 3], fade: f64, soft: f64| part(Part { y: vec![(-0.25, y), (0.25, y)], shake: (20.0, wild), thick: thick * v, every: 0.32 * r, rise: 0.1 * r, fly: Some(fly.map(|x| x / v)), ends: [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]], grow: 1.0, fade: [0.0, fade * r], gone: fade * r, soft, near: 1.0, push: 0.0, by: 0.0 });
+                [one(2.5, 20.0, 3.0, [-1.5, 1.5, 1.5], 0.2, 0.4), one(1.5, 8.0, 4.0, [-0.1, 1.0, 1.0], 0.4, 0.6), one(3.0, 20.0, 0.5, [-3.0, 3.0, 2.2], 0.2, 0.1)]
+            };
+            let [idle, still, pull] = three; (2, by_number(vec![(0, idle), (1, still), (2, pull), (3, C::Bytes(table("colors")?)), (4, num(n("diFrac", 0.0) * 256.0)), (5, num(-4096.0)), (6, num(4096.0)), (7, num(1.0))]))
+        }
+        _ => return None,
+    };
+    let mut o = vec![]; pack(&by_number(vec![(0, by_number(vec![(0, C::Num(kind as f64)), (1, param)]))]), &mut o); Some(o)
+}
+/// The bytes to put a Proxy's light on a Peak, and whether it needs the newer software. Nothing for a light that is not a Proxy's.
+fn for_peak(raw: &str) -> Option<(Vec<u8>, bool)> { let b = unhex(raw)?; let c = from_proxy(&cbor(&b, &mut 0, 0)?)?; let lamp = c.at("lamp")?.clone(); let new = lamp.at("name") == Some(&C::Text("migrtn1".into())); let mut o = vec![]; pack(&C::Map(vec![(C::Text("lamp".into()), lamp)]), &mut o); Some((o, new)) }
 /// A light as the Peak keeps it. `raw` is the exact copy, so nothing about it is lost.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Light { pub style: String, pub colors: Vec<String>, pub speed: Option<u8>, pub raw: String, /// The numbers behind it, so the editor can open it.
+pub struct Light { pub style: String, pub colors: Vec<String>, pub speed: Option<u8>, pub raw: String, /// What somebody called it in Puffco's own app.
+    pub name: String, /// The numbers behind it, so the editor can open it.
     pub made: Option<Value> }
 const DISCO: [f64; 20] = [15360., 18773., 1707., 5120., 8533., 11947., 15360., 10240., 10240., 5120., 2844., 1138., 853., 19627., 19342., 17636., 0., 0., 0., 0.];
 const FILL: [f64; 20] = [20480., 20480., 20480., 20480., 20480., 20480., 15930., 9100., 11835., 15930., 0., 0., 6825., 6825., 0., 0., 20480., 20480., 20480., 20480.];
@@ -100,9 +182,9 @@ pub fn light(b: &[u8]) -> Light {
     let Some(c) = map else {
         // Older firmware keeps eight bytes: a plain color, or a table of its own.
         let plain = b.len() >= 4 && b.len() <= 8 && b[3] == 0;
-        return Light { style: if plain { "Steady" } else { "Custom" }.into(), colors: if plain { vec![color(b)] } else { vec![] }, speed: None, raw: hex(b), made: None };
+        return Light { style: if plain { "Steady" } else { "Custom" }.into(), colors: if plain { vec![color(b)] } else { vec![] }, speed: None, raw: hex(b), ..Default::default() };
     };
-    let raw = hex(&b[..i]); let none = C::Other; let lamp = c.at("lamp").unwrap_or(&none); let p = lamp.at("param").unwrap_or(&none);
+    let raw = hex(&b[..i]); let none = C::Other; let c = from_proxy(&c).unwrap_or(c); let lamp = c.at("lamp").unwrap_or(&none); let p = lamp.at("param").unwrap_or(&none);
     let table = |k: &str| match p.at(k) { Some(C::Bytes(x)) => x.chunks_exact(3).map(color).collect::<Vec<_>>(), Some(C::List(l)) => l.iter().filter_map(|x| if let C::Bytes(x) = x { (x.len() >= 3).then(|| color(x)) } else { None }).collect(), _ => vec![] };
     let user: Vec<String> = match c.at("meta").and_then(|m| m.at("userColors")) { Some(C::List(l)) => l.iter().filter_map(|x| if let C::Bytes(x) = x { (x.len() >= 3).then(|| color(x)) } else { None }).collect(), _ => vec![] };
     let n = |k: &str| p.at(k).and_then(C::num); let pct = |x: f64| Some((x.clamp(0.0, 1.0) * 100.0).round() as u8);
@@ -123,10 +205,11 @@ pub fn light(b: &[u8]) -> Light {
         _ => ("Custom", table("color"), None),
     };
     if !user.is_empty() { colors = user; }
+    let mut long = 0; let name: String = match c.at("meta").and_then(|m| m.at("moodName")) { Some(C::Text(t)) if t.trim() != "New Mood" => t.trim().chars().filter(|c| !c.is_control()).take_while(|c| { long += c.len_utf16(); long <= 30 }).collect(), _ => String::new() };
     let part = matches!(lamp.at("name"), Some(C::Text(t)) if t == "migrtn1");
     let made = json!({ "kind": if part { "particles" } else { "steps" }, "lava": style == "Lava lamp", "table": table(if part { "colors" } else { "color" }), "speed": n("speed"), "rest": n("speedDi0"), "pull": n("speedDi1"), "inhale": n("diFrac").unwrap_or(0.0) > 0.0, "bright": n("bright"), "anim": n("anim"), "num": n("plNum"), "den": n("plDenom"), "offset": p.at("offset").map(C::list),
         "short": n("minLength"), "long": n("maxLength"), "few": n("minQty"), "many": n("maxQty"), "often": n("spawnFreq"), "glow": n("bgBright"), "soft": n("sigma") });
-    colors.truncate(32); Light { style: style.into(), colors, speed, raw, made: (lamp != &none).then_some(made) }
+    colors.truncate(32); Light { style: style.into(), colors, speed, raw, name, made: (lamp != &none).then_some(made) }
 }
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -372,7 +455,13 @@ impl<'a> Peak<'a> {
         // Nobody has worked these out on a Proxy yet, and guessing could make it far too hot.
         if self.proxy && matches!(what, "longer" | "hotter" | "lantern_time") { return no("That does not work on a Proxy yet."); }
         if self.proxy && what == "profile" && (!self.sure || c.profiles.get(i).is_none_or(|p| p.temp.is_none() || v["secs"].is_number() && p.secs.is_none())) { return no("Your Proxy keeps its temperatures in a way Phoenix VR does not know, so nothing was changed."); }
-        if self.proxy && !c.plain && matches!(what, "light" | "show") && !v["light"]["raw"].is_string() { return no("New lights do not work on a Proxy yet."); }
+        // A light copied from a Proxy goes back on one exactly as it was, and is said the Peak's way for a Peak. Every other light is said the Proxy's way for a Proxy.
+        let theirs = v["light"]["raw"].as_str().and_then(for_peak); let mut said = v.clone();
+        if self.proxy && !c.plain && matches!(what, "light" | "show") && theirs.is_none() { let Some(b) = match v["light"]["raw"].as_str() { Some(r) => unhex(r), None => build(&v["light"]) }.and_then(|b| for_proxy(&b)) else { return no("That light could not be read."); }; said["light"] = json!({ "raw": hex(&b) }); }
+        if let Some((b, new)) = theirs.filter(|_| !self.proxy) {
+            if new && !c.plain && c.api < PARTICLES { return no("Lava lamp and Confetti need newer software on your Peak. Update it in the Puffco app."); }
+            said["light"] = if c.plain { json!({ "table": light(&b).colors }) } else { json!({ "raw": hex(&b) }) };
+        } let v = &said;
         match what {
             "heat" if i < 4 => {
                 let s = self.byte("/p/app/stat/id")?; if hot(s) { return no("Your Peak is already heating."); } if self.byte("/p/htr/chmt").ok() == Some(0) { return no("Put the chamber in first."); }
@@ -456,7 +545,9 @@ impl<'a> Peak<'a> {
 }
 pub fn set(sh: &Shared, s: &str, m: impl Into<String>) { let m = m.into(); let mut l = sh.live.lock().unwrap(); if l.peak.state != s || l.peak.msg != m { crate::log::write(&format!("puffco: {s} {m}")); } l.peak.state = s.into(); l.peak.msg = m; if s != "on" && s != "reading" { l.peak.now = None; } if s == "off" { l.peak.adding = false; } l.peak.wrong = false; }
 fn file(n: &str) -> std::path::PathBuf { crate::log::dir().join(n) }
-fn read(n: &str) -> Option<Copy> { std::fs::read(file(n)).ok().and_then(|b| serde_json::from_slice(&b).ok()) }
+fn read(n: &str) -> Option<Copy> { std::fs::read(file(n)).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(again) }
+/// Copies of a Proxy from before its lights could be read still have the exact bytes, so those are read now.
+fn again(mut c: Copy) -> Copy { if c.proxy { for l in c.profiles.iter_mut().filter_map(|p| p.light.as_mut()).chain(c.lantern.as_mut()) { if let Some(b) = unhex(&l.raw) { *l = light(&b); } } } c }
 fn store(n: &str, c: &Copy) { if let Ok(b) = serde_json::to_vec_pretty(c) { if let Err(e) = std::fs::write(file(n), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
 const COPY: &str = "puffco.json"; const FIRST: &str = "puffco-original.json"; const DABS: &str = "puffco-dabs.json";
 const KNOWN: &str = "puffco-devices.json";
@@ -779,6 +870,43 @@ mod tests {
         let mut t = pretend::toy(); t.files.remove("/p/sys/fw/api"); assert!(!Peak::open(&mut t).unwrap().whole);
         let mut t = pretend::proxy(); t.files.remove("/p/sys/fw/api"); assert!(Peak::open(&mut t).unwrap().proxy);
         let mut t = pretend::proxy(); t.files.insert("/u/app/hc/0/temp".into(), 254u32.to_le_bytes().to_vec()); { let mut p = Peak::open(&mut t).unwrap(); let mut c = p.copy().unwrap(); assert!(p.act(&json!({"do": "profile", "i": 0, "f": 500}), &mut c, &mut live).unwrap().starts_with('!')); } assert_eq!(t.files["/u/app/hc/0/temp"], 254u32.to_le_bytes());
+    }
+    /// A Proxy's light, put together the way Puffco's own app does it.
+    fn theirs(kind: u8, p: Vec<(u8, C)>, about: Vec<(u8, C)>) -> Vec<u8> { let m = |v: Vec<(u8, C)>| C::Map(v.into_iter().map(|(k, x)| (C::Num(k as f64), x)).collect()); let mut o = vec![]; pack(&m(vec![(0, m(vec![(0, C::Num(kind as f64)), (1, m(p))])), (1, m(about))]), &mut o); o }
+    #[test] fn lights_come_over_from_a_proxy() {
+        let num = |x: f64| C::Num(x); let list = |v: &[f64]| C::List(v.iter().map(|x| C::Num(*x)).collect()); let rgb = |n: usize| C::Bytes((0..n).flat_map(|i| [i as u8 * 8 + 1, 200, 40]).collect()); let mine = |n: usize| (9u8, C::Bytes((0..n).flat_map(|i| [255, i as u8, 7]).collect()));
+        let steps = |n: usize, off: C, anim: f64, about: Vec<(u8, C)>| theirs(0, vec![(0, num(255.)), (1, num(2560.)), (2, num(anim)), (3, num(0.)), (4, num(0.)), (5, off), (6, rgb(n * 5)), (7, num(n as f64 * 5.)), (8, num(510.)), (9, num(4080.)), (10, num(256.))], about);
+        let disco = [18773., 17067., 15360., 13653., 11947., 10240., 8533., 6827., 5120., 3413., 1707., 0.]; let q = |a: f64| list(&[a, 160., 7680., 160.]); let split = C::List(vec![num(7680.), num(0.), num(7680.), num(15360.), q(23040.), num(0.), num(33280.), num(25600.), num(33280.), num(0.), q(23040.), num(15360.)]);
+        let fill = [5973., 10240., 14507., 18087., 20480., 18087., 14507., 10240., 5973., 2393., 0., 2393.];
+        // Every kind is known by what it does and by its number, and a Peak reads what comes out as the same kind.
+        for (want, m, b) in [("Fade", 2., steps(3, list(&[0.; 12]), 1., vec![])), ("Disco", 1., steps(3, list(&disco.map(|x| x * 3.)), 1., vec![])), ("Split", 4., steps(2, split.clone(), 1., vec![])), ("Fill", 5., steps(4, list(&fill), 1., vec![])), ("Spin", 3., steps(2, list(&[0.; 12]), 7., vec![]))] {
+            let l = light(&b); assert_eq!((l.style.as_str(), l.raw.as_str()), (want, hex(&b).as_str())); let (p, new) = for_peak(&l.raw).unwrap(); assert!(!new && p != b); let q = light(&p); assert_eq!((q.style.as_str(), &q.colors, q.speed, &q.made), (want, &l.colors, l.speed, &l.made)); let k = l.made.unwrap(); assert_eq!((k["speed"].as_f64(), k["rest"].as_f64(), k["pull"].as_f64(), k["inhale"].as_bool(), k["offset"].as_array().unwrap().len()), (Some(160.), Some(31.875), Some(255.), Some(true), 20));
+            let n = if want == "Fill" { 4 } else if want == "Split" || want == "Spin" { 2 } else { 3 }; let l = light(&steps(n, if want == "Split" { split.clone() } else if want == "Disco" { list(&disco.map(|x| x * 3.)) } else if want == "Fill" { list(&fill) } else { list(&[0.; 12]) }, if want == "Spin" { 7. } else { 1. }, vec![(2, C::Text(" Sour \nGreen ".into())), (4, num(m)), mine(n)])); assert_eq!((l.style.as_str(), l.name.as_str(), l.colors.len(), l.colors[0].as_str()), (want, "Sour Green", n, "#ff0007"));
+        }
+        let plain = theirs(1, vec![(0, C::Bytes(vec![0x53, 0xff, 0x12]))], vec![(2, C::Text("New Mood".into()))]); let l = light(&plain); assert_eq!((l.style.as_str(), l.colors, l.name.as_str()), ("Steady", vec!["#53ff12".to_string()], "")); assert_eq!(light(&for_peak(&l.raw).unwrap().0).style, "Steady");
+        // Colors that stand still stay on parts of their own.
+        let still = theirs(0, vec![(0, num(255.)), (1, num(1024.)), (2, num(1.)), (3, num(0.)), (4, num(1.)), (5, list(&[0., 0., 0., 0., 65536., 4096., 4096., 4096., 4096., 4096., 65536., 0.])), (6, rgb(2)), (7, num(32.))], vec![(4, num(0.))]); let l = light(&for_peak(&hex(&still)).unwrap().0); assert_eq!((l.colors.len(), l.made.unwrap()["offset"][10].as_f64()), (2, Some(4096.)));
+        // Lava lamp and Confetti, with and without how full they were set.
+        let blobs = |lava: bool, few: f64, about: Vec<(u8, C)>| { let m = |v: Vec<(u8, C)>| C::Map(v.into_iter().map(|(k, x)| (C::Num(k as f64), x)).collect()); let y = |n: usize| C::List(vec![list(&[0., 1.]); n]); theirs(2, vec![(0, m(vec![(1, y(if lava { 3 } else { 2 })), (12, num(few))])), (3, rgb(3)), (4, num(0.))], about) };
+        for (lava, few, about, want, least) in [(false, 5., vec![(4, num(10.)), (11, num(24576.)), (13, num(16384.))], "Confetti", 6.), (false, 10., vec![(4, num(10.)), (13, num(16384.))], "Confetti", 12.), (true, 2., vec![], "Lava lamp", 3.)] {
+            let l = light(&blobs(lava, few, about)); let k = l.made.clone().unwrap(); assert_eq!((l.style.as_str(), l.colors.len(), l.speed, k["few"].as_f64()), (want, 3, Some(50), Some(least))); let (b, new) = for_peak(&l.raw).unwrap(); assert!(new); assert_eq!(light(&b).made, l.made);
+        }
+        // What is not a Proxy's light, or is broken, is left alone.
+        assert!(for_peak("a1646c616d70a0").is_none() && for_peak("zz").is_none() && for_peak(&hex(&theirs(7, vec![], vec![]))).is_none() && for_peak(&hex(&theirs(0, vec![(6, C::Bytes(vec![]))], vec![]))).is_none()); assert_eq!(light(&theirs(7, vec![], vec![])).style, "Custom");
+        // On a Peak it is written the Peak's way. On a Proxy it goes back byte for byte, and a Peak's own light is refused there.
+        let raw = hex(&steps(3, list(&[0.; 12]), 1., vec![])); let ask = json!({"do": "light", "to": [0], "light": {"raw": raw}}); let mut live = false;
+        let mut t = pretend::toy(); { let mut p = Peak::open(&mut t).unwrap(); let mut c = p.copy().unwrap(); assert!(!p.act(&ask, &mut c, &mut live).unwrap().starts_with('!')); assert_eq!(c.profiles[0].light.as_ref().unwrap().style, "Fade"); c.api = 20; assert!(p.act(&json!({"do": "light", "to": [0], "light": {"raw": hex(&blobs(true, 2., vec![]))}}), &mut c, &mut live).unwrap().starts_with('!')); } assert!(t.files["/u/app/hc/0/colr"].starts_with(&for_peak(&raw).unwrap().0));
+        let mut t = pretend::proxy(); for i in 0..4 { t.files.insert(format!("/u/app/hc/{i}/colr"), plain.clone()); } { let mut p = Peak::open(&mut t).unwrap(); let mut c = p.copy().unwrap(); assert!(!c.plain); assert!(!p.act(&ask, &mut c, &mut live).unwrap().starts_with('!')); let own = hex(&build(&json!({"kind": "steps", "table": ["#112233", "#445566"]})).unwrap()); assert!(p.act(&json!({"do": "light", "to": [1], "light": {"raw": "a1646c616d70a0"}}), &mut c, &mut live).unwrap().starts_with('!'));
+            // A new light, one from a Peak and a preview are said the Proxy's way, and the lantern is put back after the preview.
+            for l in [json!({"raw": own}), json!({"kind": "particles", "lava": false, "table": ["#112233", "#445566"], "speed": 6.05, "few": 6, "short": 2, "long": 4})] { assert!(!p.act(&json!({"do": "light", "to": [2], "light": l}), &mut c, &mut live).unwrap().starts_with('!')); }
+            assert_eq!((c.profiles[2].light.as_ref().unwrap().style.as_str(), c.profiles[2].light.as_ref().unwrap().speed), ("Confetti", Some(50))); assert_eq!(p.act(&json!({"do": "show", "light": {"kind": "steps", "table": ["#112233"]}}), &mut c, &mut live).unwrap(), ""); assert!(live); assert_eq!(p.whole("/p/app/ltrn/colr").unwrap()[1..12], theirs(1, vec![(0, C::Bytes(vec![0x11, 0x22, 0x33]))], vec![])[1..12]); p.act(&json!({"do": "calm"}), &mut c, &mut live).unwrap(); assert!(p.whole("/p/app/ltrn/colr").unwrap().starts_with(&[0, 0xff, 0x40, 0])); } assert!(t.files["/u/app/hc/0/colr"].starts_with(&unhex(&raw).unwrap()) && t.files["/u/app/hc/1/colr"].starts_with(&plain));
+        // There and back again nothing changes, and a kind of light comes out exactly as Puffco's own app writes it.
+        for v in [json!({"kind": "steps", "table": (0..10).map(|i| format!("#{i}03050")).map(|s| s[..7].to_string()).collect::<Vec<_>>(), "offset": (0..20).map(|i| i * 12 / 20 * 700).collect::<Vec<_>>(), "speed": 40, "rest": 10, "pull": 80, "inhale": true, "bright": 200}), json!({"kind": "steps", "table": ["#102030"], "bright": 90}), json!({"kind": "particles", "lava": true, "table": ["#ff0000"], "speed": 0.4, "rest": 0.2, "pull": 1.2, "few": 3, "many": 5, "often": 0.5, "glow": 2.0 / 3.0, "soft": 3.0})] {
+            let b = build(&v).unwrap(); let (was, now) = (light(&b), light(&for_proxy(&b).unwrap())); assert_eq!((&was.style, &was.colors), (&now.style, &now.colors)); assert_eq!(was.speed, now.speed, "{v}"); if v["kind"] == "steps" && v["table"].as_array().unwrap().len() > 1 { assert_eq!(was.made, now.made); } }
+        for (n, m, off) in [(3, 1., list(&disco.map(|x| x * 3.))), (2, 4., split.clone()), (4, 5., list(&fill))] { let b = steps(n, off, 1., vec![(4, num(m))]); let back = for_proxy(&for_peak(&hex(&b)).unwrap().0).unwrap(); assert_eq!(cbor(&back, &mut 0, 0).unwrap().nth(0), cbor(&b, &mut 0, 0).unwrap().nth(0)); }
+        let one = cbor(&for_proxy(&build(&json!({"kind": "particles", "lava": false, "table": ["#000f00"], "speed": 6.05, "few": 6, "short": 2, "glow": 0.5})).unwrap()).unwrap(), &mut 0, 0).unwrap(); let idle = one.nth(0).unwrap().nth(1).unwrap().nth(0).unwrap().clone(); assert_eq!((idle.nth(4), idle.nth(12), idle.nth(14)), (Some(&num(768.)), Some(&num(5.)), Some(&num(6554.)))); assert_eq!(idle.nth(5).unwrap(), &by_number([(2, -4095.), (3, -4095.), (4, 2720.), (5, 3703.), (6, 10486.), (7, 3277.), (8, -6144.), (9, 6144.), (10, 6144.), (11, 6144.)].map(|(k, x)| (k, num(x))).to_vec()));
+        // An older copy on the PC is read again.
+        let old = Copy { proxy: true, profiles: vec![Profile { light: Some(Light { style: "Custom".into(), raw: hex(&plain), ..Default::default() }), ..Default::default() }], ..Default::default() }; assert_eq!(again(old).profiles[0].light.as_ref().unwrap().style, "Steady");
     }
     #[test] fn the_list_stays_put() {
         let f = |a: &str, n: &str| (a.to_string(), n.to_string(), peakish(n)); let mut l = vec![]; line_up(&mut l, [f("1", "Dryer"), f("2", "Kova's DayBreak")]); line_up(&mut l, [f("3", "Washer"), f("2", "Kova's DayBreak"), f("1", "Dryer 2")]); line_up(&mut l, [f("2", "Kova's DayBreak")]);

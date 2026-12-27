@@ -1,16 +1,28 @@
-# Phoenix VR v1.10.2
-My Puffco counts how long you inhale, throws sparks when you hit a blinker, and lets you pick your own bars for the chatbox. Everything from 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.3
+My Puffco brings over the lights from your New Proxy, and new lights and the live preview work on it too. Everything from 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- My Puffco (beta): the Lights tab shows the lights on your Proxy or Peak, with their colors and names. Copy one or all of them to My lights.
+- My Puffco (beta): lights from a Proxy work on a Peak, and lights from a Peak or ones you made work on a Proxy. Moving lights look similar on the other one, not exactly the same.
+- My Puffco (beta): Show it live, Lava lamp and Confetti work on a Proxy.
+
+### Changed
+- My Puffco (beta): the light editor shows 12 lights for a Proxy.
+- My Puffco (beta): the brightness sliders for glass, middle, base and logo only show for a Peak, because a Proxy does not have those parts.
+
+### Fixed
+- My Puffco: the live preview switch stayed on when the preview did not work.
+
+### Added in 1.10.2
 - My Puffco (beta): your chatbox counts the seconds while you inhale and shows the total when you stop. It works with newer Peaks and the New Proxy, and does not change the dab counter. You can turn it off.
 - My Puffco (beta): sparks on both sides of the count when one inhale reaches 10 seconds. You can turn them off.
 - My Puffco (beta): pick how the bars for heating up and time left look and how long they are, or make one from your own signs or emoji.
 - My Puffco (beta): a bar that shows how many people in your party are ready. It is off until you pick one, in the Party tab.
 
-### Changed
+### Changed in 1.10.2
 - My Puffco (beta): the time bar gets shorter when your chatbox has decorations on the sides, so the line stays on one row in VRChat.
 
-### Good to know
+### Good to know in 1.10.2
 - On a Peak, an inhale in about the first 8 seconds after Ready may not be counted.
 
 ### Added in 1.10.1
