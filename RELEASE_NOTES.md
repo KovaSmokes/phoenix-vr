@@ -1,12 +1,22 @@
-# Phoenix VR v1.10.0
-My Puffco works with the New Proxy too. Everything from 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.1
+My Puffco shows the right picture for every New Proxy and Peak Pro by itself. Everything from 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- My Puffco: pictures of the Pine and Haze Core Proxy.
+
+### Changed
+- My Puffco: a Proxy gets its picture from its serial number, so its name does not matter any more. A picture you picked yourself stays.
+
+### Fixed
+- My Puffco: a Pine Core, Haze Core or Onyx Core Proxy could show up as a different one.
+- My Puffco: some Desert Peaks showed up as Onyx.
+
+### Added in 1.10.0
 - My Puffco (beta): connect a New Proxy over Bluetooth. Heat it up and stop it, see its temperature and battery, and change the name, temperature and time of its presets.
 - My Puffco (beta): one plain color for each preset on a Proxy.
 - My Puffco: pictures of the Onyx, Haze, Pine Core and Onyx Core Proxy, built into the app.
 
-### Changed
+### Changed in 1.10.0
 - My Puffco: the list of nearby devices shows a Proxy next to the Peaks, and Add another Peak is now called Add another device.
 - My Puffco: a Proxy goes up to 600°F. Adding time or heat during a session, boost and vapor do not work on a Proxy yet.
 

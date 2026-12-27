@@ -137,7 +137,8 @@ pub struct Profile { pub name: String, pub temp: Option<f64>, pub secs: Option<f
 pub struct Copy { /// The way this firmware counts itself, and whether it only takes plain colors.
     pub api: u32, pub plain: bool, /// It is a Proxy, not a Peak.
     pub proxy: bool, pub at: String, pub name: String, pub model: String, /// The number its color goes by, also when nobody here knows it yet.
-    pub code: Option<u32>, pub firmware: String, pub chamber: String, pub profiles: Vec<Profile>, pub bright: Option<Vec<u8>>, pub stealth: Option<bool>, pub lantern: Option<Light>, pub lantern_secs: Option<f64>, pub limit: Option<f64>, pub ready: Option<i8>, pub total: Option<f64>, pub daily: Option<f64>, pub left: Option<f64>, /// Settings this Peak would not share.
+    pub code: Option<u32>, /// Which one it was made as, from its serial number. Only read when the color number is not enough.
+    pub made: Option<u32>, pub firmware: String, pub chamber: String, pub profiles: Vec<Profile>, pub bright: Option<Vec<u8>>, pub stealth: Option<bool>, pub lantern: Option<Light>, pub lantern_secs: Option<f64>, pub limit: Option<f64>, pub ready: Option<i8>, pub total: Option<f64>, pub daily: Option<f64>, pub left: Option<f64>, /// Settings this Peak would not share.
     pub missing: Vec<String> }
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Now { pub state: u8, pub temp: Option<f64>, pub battery: Option<u8>, pub charge: u8, pub profile: Option<i8>, pub gone: Option<f64>, pub all: Option<f64>, /// The temperature it is going for, in °C.
@@ -263,7 +264,10 @@ impl<'a> Peak<'a> {
         self.loud = true; let mut c = Copy { at: crate::win::stamp(), proxy: self.proxy, ..Default::default() }; let mut miss: Vec<String> = vec![];
         macro_rules! get { ($what:expr, $e:expr) => { match $e { Ok(v) => Some(v), Err(Fail::No(_)) => { miss.push($what.to_string()); None } Err(e) => return Err(e) } } }
         c.name = get!("Name", self.text("/u/sys/name")).unwrap_or_default();
-        c.code = get!("Model", self.long("/p/sys/hw/mdcd")); c.model = if self.proxy { proxy_look(&c.name) } else { c.code.map(model).unwrap_or("") }.into();
+        c.code = get!("Model", self.long("/p/sys/hw/mdcd")); c.model = c.code.map(model).unwrap_or("").into();
+        // Some numbers are shared by two of them, and only the serial number tells those apart. Its last part is only theirs, so that stays out of the log.
+        if self.proxy || c.code == Some(13) { self.loud = false; let s = self.text("/p/sys/hw/ser"); self.loud = true; match s { Ok(s) => { c.made = made(&s); crate::log::write(&format!("puffco: color {:?}, made as {:?}, serial starts with {}", c.code, c.made, s.rsplit_once('-').map(|x| x.0).unwrap_or(""))); } Err(e @ Fail::Gone(_)) => return Err(e), _ => {} } }
+        if self.proxy { c.model = proxy_color(&[], "", c.made, c.code, &c.name); } else if (c.code, c.made) == (Some(13), Some(74)) { c.model = "Desert".into(); }
         c.firmware = get!("Firmware", self.first("/p/sys/fw/ver", 125)).map(|v| revision(v as u32)).unwrap_or_default();
         c.chamber = match get!("Chamber", self.byte("/p/htr/chmt")) { Some(0) => "No chamber", Some(1) => "Classic", Some(2) => "XL", Some(3 | 4) => "3D", _ => "" }.into();
         c.api = match self.long("/p/sys/fw/api") { Ok(v) => v & 0xffff, Err(Fail::No(_)) => self.first("/p/sys/fw/ver", 125).unwrap_or(0) as u32, Err(e) => return Err(e) };
@@ -271,8 +275,7 @@ impl<'a> Peak<'a> {
         c.plain = c.profiles.iter().any(|p| p.light.as_ref().map(|l| l.raw.len() <= 16).unwrap_or(false));
         c.bright = get!("Brightness", self.exact::<4>("/u/app/ui/lbrt")).map(|b| b.to_vec()); c.stealth = get!("Stealth mode", self.first("/u/app/ui/stlm", 4)).map(|v| v == 1);
         c.lantern = get!("Lantern light", self.whole("/p/app/ltrn/colr")).map(|b| light(&b));
-        if self.proxy { // The last part of the serial number is only theirs, so that stays out of the log.
-            self.loud = false; let s = self.text("/p/sys/hw/ser"); self.loud = true; match s { Ok(s) => { let s = s.rsplit_once('-').map(|x| x.0).unwrap_or("").to_string(); crate::log::write(&format!("puffco: Proxy color {:?}, serial starts with {s}", c.code)); } Err(e @ Fail::Gone(_)) => return Err(e), _ => {} }
+        if self.proxy {
             c.total = get!("Total hits", self.count("/p/app/odom/0/nc")); for k in ["/p/app/ltrn/time", "/u/bat/msoc", "/u/app/rdym/hc", "/p/app/info/dpd", "/p/app/info/drem", "/p/app/tmpo", "/p/app/timo", "/p/app/stat/elap", "/p/app/stat/tott"] { self.peek(k)?; } c.missing = miss; return Ok(c); }
         c.lantern_secs = get!("Lantern time", self.real("/p/app/ltrn/time"));
         c.limit = get!("Charge limit", self.real("/u/bat/msoc")).filter(|x| *x > 0.0 && *x <= 100.0); c.ready = get!("Ready mode", self.real("/u/app/rdym/hc")).map(|v| v as i8);
@@ -396,7 +399,7 @@ fn own(n: &str, a: &str) -> String { n.replace(".json", &format!("-{}.json", pla
 fn shot(a: &str) -> std::path::PathBuf { file(&format!("puffco-{}.png", plain(a))) }
 fn remember(k: &[Known]) { if let Ok(b) = serde_json::to_vec_pretty(k) { if let Err(e) = std::fs::write(file(KNOWN), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
 /// The pictures for the colors that come with the app. They are part of it, because updates from before 1.9.1 leave folders out.
-const COLORS: [(&str, &[u8]); 16] = [
+const COLORS: [(&str, &[u8]); 18] = [
     ("Original", include_bytes!("../assets/peak/Original.png")),
     ("Onyx", include_bytes!("../assets/peak/Onyx.png")),
     ("Pearl", include_bytes!("../assets/peak/Pearl.png")),
@@ -413,17 +416,30 @@ const COLORS: [(&str, &[u8]); 16] = [
     ("ProxyHaze", include_bytes!("../assets/peak/ProxyHaze.png")),
     ("ProxyPine", include_bytes!("../assets/peak/ProxyPine.png")),
     ("ProxyCore", include_bytes!("../assets/peak/ProxyCore.png")),
+    ("ProxyPipePine", include_bytes!("../assets/peak/ProxyPipePine.png")),
+    ("ProxyHazeCore", include_bytes!("../assets/peak/ProxyHazeCore.png")),
 ];
 /// Somebody can use their own instead, from a folder called peak-pictures, next to the app or with its settings.
 fn color_file(n: &str) -> Option<std::path::PathBuf> { let mut v = vec![crate::log::dir()]; if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) { v.insert(0, d); } v.into_iter().map(|d| d.join("peak-pictures").join(format!("{n}.png"))).find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 4_000_000)) }
-/// The number a Proxy reports for its color, the way `model` does it for a Peak. Only numbers seen on a real one belong here.
-fn proxy_model(_: u32) -> &'static str { "" }
-/// The number decides. One that is not in the list is learned: once somebody picked a picture for it, every Proxy with that number gets it. The name is only a guess for the first time.
-fn proxy_color(known: &[Known], at: &str, code: Option<u32>, name: &str) -> String {
-    if let Some(n) = code { let m = proxy_model(n); if !m.is_empty() { return m.into(); } let like = |k: &&Known| k.code == Some(n) && k.address != at && k.model.starts_with("Proxy"); if let Some(k) = known.iter().filter(like).find(|k| k.look.starts_with("Proxy")) { return k.look.clone(); } }
+/// Onyx Proxies that were turned into an Onyx Core before they were sold, and the first one of each batch. This is Puffco's own list.
+const CORES: [(&str, u32); 10] = [("10AE-BAH016", 0), ("10AE-BAH505", 0), ("10AE-BAH515", 0), ("10AE-BBH485", 0), ("10AE-BCH016", 111), ("10AE-BCH026", 0), ("10AE-BCH485", 0), ("10AE-BCH495", 0), ("10AE-BCH505", 0), ("10AE-BCH525", 0)];
+/// The first two digits of a serial number say what it was made as.
+fn made(serial: &str) -> Option<u32> {
+    let n = |x: &str| if x.bytes().all(|b| b.is_ascii_digit()) { x.parse::<u32>().ok() } else { None };
+    if let Some((a, b)) = serial.rsplit_once('-') { if b.len() == 5 && n(b).is_some_and(|b| CORES.iter().any(|c| c.0 == a && b >= c.1)) { return Some(12); } }
+    serial.get(..2).and_then(n)
+}
+/// Which Proxy it is, the way Puffco's own app tells: by its serial number, because a Core reports the same color number as the glass one.
+fn proxy_made(n: u32) -> &'static str { match n { 10 => "ProxyOnyx", 11 => "ProxyHaze", 14 => "ProxyPipePine", 12 => "ProxyCore", 13 => "ProxyPine", 17 => "ProxyHazeCore", _ => "" } }
+/// The color number alone, for one that does not share a serial number this knows. Its name is then all that can tell a Core.
+fn proxy_model(n: u32, core: bool) -> &'static str { match (n, core) { (0, false) => "ProxyOnyx", (0, true) => "ProxyCore", (1, false) => "ProxyHaze", (1, true) => "ProxyHazeCore", (2, false) => "ProxyPipePine", (2, true) => "ProxyPine", _ => "" } }
+/// The serial number decides, then the color number. One that is in neither list is learned: once somebody picked a picture for it, every Proxy with that number gets it. The name is only a guess for the first time.
+fn proxy_color(known: &[Known], at: &str, made: Option<u32>, code: Option<u32>, name: &str) -> String {
+    let m = made.map(proxy_made).unwrap_or(""); if !m.is_empty() { return m.into(); }
+    if let Some(n) = code { let m = proxy_model(n, name.to_lowercase().contains("core")); if !m.is_empty() { return m.into(); } let like = |k: &&Known| k.code == Some(n) && k.address != at && k.model.starts_with("Proxy"); if let Some(k) = known.iter().filter(like).find(|k| k.look.starts_with("Proxy")) { return k.look.clone(); } }
     proxy_look(name).into()
 }
-fn proxy_look(name: &str) -> &'static str { let n = name.to_lowercase(); let has = |w: &[&str]| w.iter().any(|x| n.contains(x)); if has(&["pine", "green"]) { "ProxyPine" } else if has(&["haze"]) { "ProxyHaze" } else if n.contains("core") { "ProxyCore" } else { "ProxyOnyx" } }
+fn proxy_look(name: &str) -> &'static str { let n = name.to_lowercase(); let has = |w: &[&str]| w.iter().any(|x| n.contains(x)); if has(&["pine", "green"]) { "ProxyPine" } else if has(&["haze"]) { if n.contains("core") { "ProxyHazeCore" } else { "ProxyHaze" } } else if n.contains("core") { "ProxyCore" } else { "ProxyOnyx" } }
 fn color_picture(n: &str) -> Option<Vec<u8>> { color_file(n).and_then(|p| std::fs::read(p).ok()).or_else(|| COLORS.iter().find(|c| c.0 == n).map(|c| c.1.to_vec())) }
 fn packed() -> Vec<String> { COLORS.iter().map(|c| c.0.to_string()).collect() }
 /// For the window: "/peakpic/A4C1....png".
@@ -431,7 +447,7 @@ pub fn photo(path: &str) -> Option<Vec<u8>> { let n = path.strip_prefix("/peakpi
 /// Puts the Peak that was just read on top of the list.
 fn know(sh: &Shared, c: &Copy) {
     let a = sh.live.lock().unwrap().peak.whose.clone(); if a.is_empty() { return; } store(&own(COPY, &a), c);
-    let mut l = sh.live.lock().unwrap(); let model = if c.proxy { proxy_color(&l.peak.known, &a, c.code, &c.name) } else { c.model.clone() }; let old = l.peak.known.iter().position(|k| k.address == a).map(|i| l.peak.known.remove(i)).unwrap_or_default();
+    let mut l = sh.live.lock().unwrap(); let model = if c.proxy { proxy_color(&l.peak.known, &a, c.made, c.code, &c.name) } else { c.model.clone() }; let old = l.peak.known.iter().position(|k| k.address == a).map(|i| l.peak.known.remove(i)).unwrap_or_default();
     let k = Known { address: a, name: c.name.clone(), model, code: c.code, chamber: c.chamber.clone(), day: crate::win::day(), ..old }; l.peak.known.insert(0, k); l.peak.known.truncate(20); let k = l.peak.known.clone(); drop(l); remember(&k);
 }
 /// Whether this Peak was ever connected and read. Only those are gone back to.
@@ -575,7 +591,7 @@ pub mod pretend {
     pub fn proxy() -> Toy {
         let mut t = toy(); let n = |x: u32| x.to_le_bytes().to_vec(); let mut p = |k: String, v: Vec<u8>| { t.files.insert(k, v); };
         for (i, (f, c)) in [(2544u32, [0u8, 0x60, 0xff]), (2656, [0, 0xff, 0x40]), (2767, [0xff, 0x20, 0]), (2850, [0xff, 0xff, 0xff])].into_iter().enumerate() { let a = |k: &str| format!("/u/app/hc/{i}/{k}"); p(a("temp"), n(f)); p(a("time"), n(8000)); p(a("btmp"), n(56)); p(a("btim"), n(3000)); p(a("intn"), n(50)); p(a("colr"), [&c[..], &[0; 5]].concat()); }
-        p("/u/sys/name".into(), b"Kovas Proxy pine".to_vec()); p("/p/sys/fw/api".into(), n(1 << 16 | 12)); p("/p/sys/hw/mdcd".into(), n(3)); p("/p/htr/chmt".into(), vec![4]); p("/p/app/ltrn/colr".into(), vec![0, 0xff, 0x40, 0, 0, 0, 0, 0]);
+        p("/u/sys/name".into(), b"Kovas Proxy pine".to_vec()); p("/p/sys/fw/api".into(), n(1 << 16 | 12)); p("/p/sys/hw/mdcd".into(), n(2)); p("/p/sys/hw/ser".into(), b"131G-BCH216-00001".to_vec()); p("/p/htr/chmt".into(), vec![4]); p("/p/app/ltrn/colr".into(), vec![0, 0xff, 0x40, 0, 0, 0, 0, 0]);
         p("/p/app/odom/0/nc".into(), n(312)); p("/p/app/htr/temp".into(), n(231)); p("/p/bat/soc".into(), n(9471)); p("/p/app/htr/tcmd".into(), n(2656)); t
     }
     impl Wire for Toy {
@@ -617,8 +633,17 @@ mod pictures {
         let t = not_yours("Friend's Peak", &unpaired(7)); assert!(t.starts_with("\"Friend's Peak\" did not connect") && t.contains("pick it again") && !t.contains("press Connect") && t.ends_with("(code 7)")); assert!(not_yours(" ", "x").starts_with("The one you picked"));
     }
     #[test] fn says_why_pairing_failed() { assert!(unpaired(7).contains("in time") && unpaired(7).ends_with("(code 7)")); assert!(unpaired(19).contains("remove your Peak") && unpaired(19).ends_with("(code 19)")); assert!(unpaired(-2147024891).ends_with("(code 80070005)")); }
+    #[test] fn a_serial_number_tells_which_proxy() {
+        let c = |m, n, t: &str| proxy_color(&[], "", m, n, t);
+        for (serial, code, want) in [("101A-BCH016-00001", 0, "ProxyOnyx"), ("111A-X-1", 1, "ProxyHaze"), ("141A-X-1", 2, "ProxyPipePine"), ("121A-X-1", 0, "ProxyCore"), ("131G-BCH216-00001", 2, "ProxyPine"), ("171A-X-1", 1, "ProxyHazeCore")] {
+            for name in ["Proxy 00764", "my haze core", "green one"] { assert_eq!(c(made(serial), Some(code), name), want, "{serial} {name}"); } assert!(COLORS.iter().any(|x| x.0 == want), "{want}");
+        }
+        for (s, want) in [("10AE-BAH505-00000", 12), ("10AE-BCH016-00111", 12), ("10AE-BCH016-00110", 10), ("10AE-BCH017-00500", 10), ("10AE-BAH505-1", 10), ("10AE-BAH505-1234x", 10)] { assert_eq!(made(s), Some(want), "{s}"); }
+        assert_eq!((made(""), made("1"), made("A1B"), made("+1x"), made("é1")), (None, None, None, None, None));
+        assert_eq!((c(None, Some(1), "x"), c(Some(99), Some(0), "My Core"), c(None, Some(9), "Haze Core")), ("ProxyHaze".into(), "ProxyCore".into(), "ProxyHazeCore".into()));
+    }
     #[test] fn every_color_has_a_picture() {
-        assert_eq!(packed().len(), 16);
+        assert_eq!(packed().len(), 18);
         for n in packed() { assert!(photo(&format!("/peakpic/color-{n}.png")).unwrap().starts_with(b"\x89PNG"), "{n}"); }
         assert!(photo("/peakpic/color-Nope.png").is_none()); assert!(photo("/peakpic/color-../x.png").is_none());
     }
@@ -630,7 +655,11 @@ mod tests {
     use super::pretend::*;
     #[test] fn a_proxy_gets_its_color_by_number() {
         let k = |a: &str, code, look: &str| Known { address: a.into(), model: "ProxyOnyx".into(), code, look: look.into(), ..Default::default() }; let known = [k("1", Some(3), "ProxyHaze"), k("2", Some(4), ""), Known { model: "Onyx".into(), ..k("3", Some(5), "Pearl") }];
-        assert_eq!(proxy_color(&known, "9", Some(3), "My pine one"), "ProxyHaze"); assert_eq!(proxy_color(&known, "9", Some(4), "Kovas Proxy pine"), "ProxyPine"); assert_eq!(proxy_color(&known, "9", Some(5), "Proxy 00764"), "ProxyOnyx"); assert_eq!(proxy_color(&known, "1", Some(3), "x"), "ProxyOnyx", "its own pick is kept apart, so Automatic stays honest");
+        assert_eq!(proxy_color(&known, "9", None, Some(3), "My pine one"), "ProxyHaze"); assert_eq!(proxy_color(&known, "9", None, Some(4), "Kovas Proxy pine"), "ProxyPine"); assert_eq!(proxy_color(&known, "9", None, Some(5), "Proxy 00764"), "ProxyOnyx"); assert_eq!(proxy_color(&known, "1", None, Some(3), "x"), "ProxyOnyx", "its own pick is kept apart, so Automatic stays honest");
+    }
+    #[test] fn a_desert_is_not_an_onyx() {
+        let look = |serial: &str, code: u32| { let mut t = toy(); t.files.insert("/p/sys/hw/ser".into(), serial.as_bytes().to_vec()); t.files.insert("/p/sys/hw/mdcd".into(), code.to_le_bytes().to_vec()); let mut p = Peak::open(&mut t).unwrap(); let c = p.copy().unwrap(); assert!(c.missing.is_empty()); c.model };
+        for (s, n, want) in [("74AA-BAH016-00001", 13, "Desert"), ("71AA-BAH016-00001", 13, "Onyx"), ("79AA-BAH016-00001", 13, "Onyx"), ("", 13, "Onyx"), ("74AA-BAH016-00001", 15, "Desert"), ("78AA-BAH016-00001", 19, "Storm")] { assert_eq!(look(s, n), want, "{s} {n}"); }
     }
     #[test] fn a_proxy_counts_in_whole_numbers() {
         let mut t = pretend::proxy(); let mut p = Peak::open(&mut t).unwrap(); assert!(p.proxy && p.whole && p.sure); let mut c = p.copy().unwrap(); let mut live = false;
