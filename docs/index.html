@@ -1,83 +1,181 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phoenix VR: the free MagicChatbox alternative for VRChat</title><meta name="description" content="Phoenix VR is a free MagicChatbox alternative for Windows that puts your status, heart rate, music with synced lyrics, PC stats and more in your VRChat chatbox.">
-<meta property="og:title" content="Phoenix VR: the free MagicChatbox alternative for VRChat"><meta property="og:description" content="Free heart rate (beta), synced lyrics, PC stats, layouts and themes for your VRChat chatbox."><meta property="og:image" content="media/trailer.jpg"><link rel="icon" href="icon.png">
-<style>
-@font-face{font-family:Geist;src:url(fonts/geist-400.woff2) format("woff2");font-weight:400;font-display:swap}@font-face{font-family:Geist;src:url(fonts/geist-500.woff2) format("woff2");font-weight:500;font-display:swap}@font-face{font-family:Geist;src:url(fonts/geist-700.woff2) format("woff2");font-weight:700;font-display:swap}
-:root{color-scheme:dark;--bg:#0c0a0c;--ink:#f6f2f0;--dim:#b9aeab;--line:#2b2427;--ember:#ff8a5c}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.6 Geist,"Segoe UI",sans-serif;overflow-x:hidden}
-h1,h2,h3,p{margin:0}a{color:var(--ember)}:focus-visible{outline:2px solid var(--ember);outline-offset:4px;border-radius:4px}
-.wrap{max-width:1180px;margin:0 auto;padding:0 32px}
-.hero{position:relative;min-height:min(94vh,900px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:48px;align-items:center;isolation:isolate}
-#embers{-webkit-mask:linear-gradient(#000 80%,transparent);mask:linear-gradient(#000 80%,transparent);position:absolute;z-index:-1;left:50%;top:0;width:100vw;height:100%;transform:translateX(-50%)}
-.brand{display:flex;align-items:center;gap:12px;font-weight:700;font-size:19px;margin-bottom:44px}.brand img{width:34px;height:34px}
-h1{font-size:clamp(54px,8.2vw,112px);line-height:.93;font-weight:700;letter-spacing:-.055em}h1 span{color:var(--ember)}
-.lead{margin-top:28px;font-size:clamp(19px,1.9vw,22px);line-height:1.5;color:var(--dim);max-width:36ch}.lead b{color:var(--ink);font-weight:500}
-.get{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}.get a{padding:15px 26px;border-radius:12px;text-decoration:none;font-weight:700;font-size:18px;color:var(--ink);background:#241d20}.get a.main{background:var(--ember);color:#1d0d06}.get a:hover{filter:brightness(1.1)}
-.beta{font:700 15px/28px Geist,sans-serif;letter-spacing:0;font-style:normal;background:var(--ember);color:#1d0d06;border-radius:8px;padding:0 10px;display:inline-block;vertical-align:middle}
-#rel{margin-top:16px;font-size:15px;color:var(--dim);min-height:24px}
-.over{display:flex;flex-direction:column;align-items:center;align-self:end}
-.bubble{width:100%;max-width:460px;background:rgba(18,19,24,.9);border-radius:28px;padding:22px 18px;text-align:center;font-size:clamp(17px,1.75vw,23px);line-height:1.5;box-shadow:0 24px 80px rgba(0,0,0,.5)}.bubble div{height:1.5em;overflow:hidden;white-space:nowrap;transition:height .35s,opacity .35s}.bubble div.off{height:0;opacity:0}
-.over svg{width:min(330px,70%);display:block;margin-top:14px}
-.trailer{padding:40px 0}.trailer video{display:block;width:100%;aspect-ratio:16/9;border-radius:18px;background:#000;box-shadow:0 0 0 1px var(--line),0 40px 140px rgba(255,120,70,.16)}.trailer p{margin-top:16px;color:var(--dim);font-size:15px;text-align:center}
-.features{padding:84px 0 24px;display:grid;gap:120px}
-.feature{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:56px;align-items:center}.feature:nth-child(even){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}.feature:nth-child(even) .media{order:2}
-.media{border-radius:16px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--line)}.media video{display:block;width:100%;height:auto;aspect-ratio:16/9}
-.feature h2,.start h2{font-size:clamp(34px,4vw,50px);line-height:1.02;font-weight:700;letter-spacing:-.045em}.feature p{margin-top:18px;color:var(--dim);max-width:42ch}.feature b{color:var(--ink);font-weight:500}.feature .where{font-size:15px;color:var(--ink);margin-top:14px}
-.start{margin-top:130px;padding:64px 0 24px;border-top:1px solid var(--line)}.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 64px;margin-top:40px}.how h3{font-size:21px;font-weight:700;letter-spacing:-.02em;margin-bottom:10px}.how ol,.how ul{margin:0;padding-left:22px;color:var(--dim)}.how li{margin:8px 0}.how b{color:var(--ink);font-weight:500}.how p{color:var(--dim)}
-footer{margin-top:72px;padding:24px 0 56px;border-top:1px solid var(--line);color:var(--dim);font-size:15px}
-@media(max-width:860px){.wrap{padding:0 20px}.hero{grid-template-columns:minmax(0,1fr);padding-top:40px;gap:40px}.brand{margin-bottom:28px}.feature,.feature:nth-child(even){grid-template-columns:minmax(0,1fr);gap:24px}.feature:nth-child(even) .media{order:0}.features{gap:76px;padding-top:56px}.how{grid-template-columns:minmax(0,1fr)}.start{margin-top:84px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bubble div{transition:none}}
-</style></head><body>
-<header class="hero wrap"><canvas id="embers" aria-hidden="true"></canvas><div>
-  <div class="brand"><img src="logo.png" alt="">Phoenix VR</div>
-  <h1>Your chatbox. <span>Reborn.</span></h1>
-  <p class="lead">Status, heart rate, music with synced lyrics, PC stats and more, live over your head in VRChat. <b>The free MagicChatbox alternative.</b></p>
-  <div class="get"><a class="main" id="dl" href="https://github.com">Download for Windows</a><a href="#trailer">Watch the trailer</a></div>
-  <p id="rel" aria-live="polite"></p>
-</div><div class="over" role="img" aria-label="A VRChat avatar with a chatbox showing a status, heart rate, music, PC stats and the time"><div class="bubble" id="bubble"><div>💬 Come say hi~</div><div class="off">♥ 88 ᵇᵖᵐ</div><div class="off">On desktop ⁱⁿ 'VRChat'</div><div class="off">🎵 Night Drive ᵇʸ Sample Artist</div><div class="off">ᶜᵖᵘ 31% ¦ ᵍᵖᵘ 48% ¦ ʳᵃᵐ 18.3ᵍᵇ</div><div class="off">🕐 9:41 PM</div></div>
-<svg viewBox="0 0 380 330" aria-hidden="true"><defs><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset=".5" stop-color="#ff94b8"/><stop offset="1" stop-color="#c9b8ff"/></linearGradient></defs><g fill="#120d12" stroke="url(#r)" stroke-width="3" stroke-linejoin="round"><path d="M22 332c4-62 42-86 112-96h112c70 10 108 34 112 96z"/><path d="M160 200h60v46q-30 26-60 0z"/><path d="M190 60c44 0 70 30 70 72 0 50-34 86-70 86s-70-36-70-86c0-42 26-72 70-72z"/><path d="M112 150c-12-40-4-84 34-104 10-6 22-10 34-12l-8-22 26 18 14-20 8 24 24-10-6 22c30 18 42 58 30 104-8-26-16-40-30-50-6 10-16 16-26 18 2-6 2-12 0-18-18 18-46 22-68 16-14 8-24 16-32 34z"/></g></svg></div></header>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phoenix VR: the free MagicChatbox alternative for VRChat</title>
+<meta name="description" content="Phoenix VR is a free MagicChatbox alternative for Windows that puts your status, heart rate, music with synced lyrics, PC stats and more in your VRChat chatbox.">
+<meta name="theme-color" content="#b9d9ea">
+<link rel="canonical" href="https://kovasmokes.github.io/phoenix-vr/docs/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://kovasmokes.github.io/phoenix-vr/docs/">
+<meta property="og:title" content="Phoenix VR: the free MagicChatbox alternative for VRChat">
+<meta property="og:description" content="Free heart rate (beta), synced lyrics, PC stats, layouts and themes for your VRChat chatbox.">
+<meta property="og:image" content="https://kovasmokes.github.io/phoenix-vr/docs/media/trailer.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="fonts/erica-one.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#try">Skip to the chatbox</a>
+<header class="nav">
+  <a class="pill" href="#start">Get started</a>
+  <a class="brand" href="#top" aria-label="Phoenix VR, back to top"><span class="mark" aria-hidden="true"></span><span class="name">Phoenix VR</span></a>
+  <a class="pill go" href="https://github.com/KovaSmokes/phoenix-vr/releases/latest/download/PhoenixVR.zip" data-zip>Download</a>
+</header>
 
-<main class="wrap">
-<section class="trailer" id="trailer" aria-label="Trailer"><video src="media/trailer.mp4" poster="media/trailer.jpg" controls muted playsinline loop preload="metadata" aria-label="Phoenix VR trailer: the chatbox filling up, features, free heart rate, synced lyrics, layouts and themes"></video><p>The one minute tour, filmed with sample data. Turn the sound on.</p></section>
-<div class="features">
-  <section class="feature"><div class="media"><video src="media/chatbox.mp4" poster="media/chatbox.jpg" muted playsinline loop preload="none" aria-label="Turning on heart rate, PC stats and weather, with the chatbox preview filling up"></video></div>
-    <div><h2>Your whole life, one glance.</h2><p>Status messages, the app you have open, music, PC stats, the weather, the time, your network and what is playing on Soundpad. Each one is <b>one switch</b>, and the preview shows exactly what VRChat will get.</p><p class="where">Features page. It keeps itself inside VRChat’s 144 characters.</p></div></section>
-  <section class="feature"><div class="media"><video src="media/heart.mp4" poster="media/heart.jpg" muted playsinline loop preload="none" aria-label="The Heart rate page switching between Whoop, Fitbit Air, Apple Watch and Wear OS, with a live graph"></video></div>
-    <div><h2>Heart rate. Free. <em class="beta">Beta</em></h2><p>Pick your device, follow the steps, and your pulse is in your chatbox. It reads the standard Bluetooth heart rate signal, so there’s <b>no account and no subscription</b>.</p><p class="where">Whoop, Fitbit Air and Charge 6, Apple Watch, Pixel Watch, Galaxy Watch, Garmin, Polar, COROS, Suunto, Amazfit, Huawei, Xiaomi, chest straps and armbands. Some watches need a free sharing app. It’s still being tested, so some devices may not connect yet.</p></div></section>
-  <section class="feature"><div class="media"><video src="media/lyrics.mp4" poster="media/lyrics.jpg" muted playsinline loop preload="none" aria-label="A VRChat style chatbox where the lyric line changes with the song"></video></div>
-    <div><h2>Lyrics, right on time.</h2><p>Whatever is playing on your PC shows up with the line being sung. Long lines arrive in parts, so nothing else gets pushed out.</p><p class="where">Lyrics come from LRCLIB, or from your own .lrc files.</p></div></section>
-  <section class="feature"><div class="media"><video src="media/layouts.mp4" poster="media/layouts.jpg" muted playsinline loop preload="none" aria-label="Clicking through Starlight, Phoenix, Sweetheart, Moonlit, Club lights, Royal and Sparkle"></video></div>
-    <div><h2>Dress it up.</h2><p>Twelve ready-made layouts, from fire to hearts to starlight. Or make your own: a line on top, a line below, and anything you like at the sides.</p><p class="where">Your own icons too. It warns you about symbols VRChat can’t draw.</p></div></section>
-  <section class="feature"><div class="media"><video src="media/themes.mp4" poster="media/themes.jpg" muted playsinline loop preload="none" aria-label="The whole app changing colors through seven themes"></video></div>
-    <div><h2>Make the app yours.</h2><p>Eleven themes, or pick four colors and the whole window follows. Name it, save it, make another.</p><p class="where">Themes page.</p></div></section>
-  <section class="feature"><div class="media"><video src="media/pcstats.mp4" poster="media/pcstats.jpg" muted playsinline loop preload="none" aria-label="Switching the processor label between raised letters, normal letters and plain CPU"></video></div>
-    <div><h2>Your specs, your words.</h2><p>Small raised letters or normal ones, the chip’s real name or your nickname for it, rounded or exact, words or icons. <b>Every reading has its own switches.</b></p><p class="where">Processor, graphics card, graphics memory and memory.</p></div></section>
-  <section class="feature"><div class="media"><video src="media/away.mp4" poster="media/away.jpg" muted playsinline loop preload="none" aria-label="Pressing Go AFK, the chatbox changing to an away message, then coming back"></video></div>
-    <div><h2>Gone? It says so.</h2><p>Press Go AFK, or let it notice by itself. Your away message takes over, with how long you’ve been gone, and everything comes back when you do.</p><p class="where">Quick controls, always on the right.</p></div></section>
-</div>
-<section class="start" id="start"><h2>Get started.</h2><div class="how">
-  <section><h3>Install</h3><ol><li>Download <b>PhoenixVR.zip</b>, unzip the whole folder and keep the files together.</li><li>Open <b>PhoenixVR.exe</b>. Windows may say it protected your PC, because the app is new and not signed with a paid certificate. Check that you downloaded it from this page, then choose <b>More info</b> and <b>Run anyway</b>.</li><li>In VRChat, open the action menu, then Options, OSC, and turn on <b>Enabled</b>.</li></ol></section>
-  <section><h3>Updating</h3><p>Open the Updates tab and Phoenix VR updates itself. From version 1.0.0, close it and unzip the new version over the old folder this once. Your messages, layouts, themes and settings are kept.</p></section>
-  <section><h3>What goes online</h3><ul><li>Weather sends your town to open-meteo.com.</li><li>Lyrics sends the song and artist to lrclib.net. Turn off Lyrics to stop it.</li><li>The explicit mark, if you turn it on, sends the song and artist to Apple's and Deezer's public song search.</li><li>Spotify, only if you connect it, is asked what you are playing. Your password never goes through Phoenix VR.</li><li>Updates asks GitHub if there is a new version.</li><li>A Puffco party, only while you are in one, sends your party name, preset, temperatures, heat-up time, dab count, whether you are in and what your Peak is doing to the Phoenix VR party server, hosted by Cloudflare.</li><li>Nothing else leaves your PC, apart from the text shown in VRChat.</li></ul></section>
-  <section><h3>Good to know</h3><ul><li>For Windows 10 and 11. It uses Microsoft Edge WebView2, which Windows 11 already has.</li><li>Close other chatbox apps first, or the two will keep replacing each other.</li><li>Heart rate needs Bluetooth on your PC. PC stats work with NVIDIA, AMD and Intel graphics cards.</li></ul></section>
-</div></section>
-<footer>Phoenix VR is not made by or connected to VRChat or MagicChatbox. <a id="src" href="https://github.com">Source code</a></footer>
+<main id="top">
+  <section class="sky" id="sky">
+    <div class="far" aria-hidden="true"><svg class="cloud c1" viewBox="0 0 270 150"><g><circle cx="70" cy="90" r="42"/><circle cx="130" cy="62" r="54"/><circle cx="200" cy="78" r="46"/><rect x="60" y="80" width="180" height="52" rx="26"/></g></svg><svg class="cloud c2" viewBox="0 0 270 150"><g><circle cx="70" cy="90" r="42"/><circle cx="130" cy="62" r="54"/><circle cx="200" cy="78" r="46"/><rect x="60" y="80" width="180" height="52" rx="26"/></g></svg><svg class="cloud c3" viewBox="0 0 270 150"><g><circle cx="70" cy="90" r="42"/><circle cx="130" cy="62" r="54"/><circle cx="200" cy="78" r="46"/><rect x="60" y="80" width="180" height="52" rx="26"/></g></svg><svg class="cloud c4" viewBox="0 0 270 150"><g><circle cx="70" cy="90" r="42"/><circle cx="130" cy="62" r="54"/><circle cx="200" cy="78" r="46"/><rect x="60" y="80" width="180" height="52" rx="26"/></g></svg></div>
+    <div class="say"><h1 class="fly">Your chatbox, reborn.</h1></div>
+    <div class="bird"><svg class="art" viewBox="30 20 340 360" aria-hidden="true"><defs><clipPath id="inside"><path d="M-400-900H800V292H-400z"/></clipPath></defs>
+<g class="perch"><g stroke-width="10"><circle cx="60" cy="392" r="40"/><circle cx="118" cy="376" r="46"/><circle cx="200" cy="384" r="56"/><circle cx="284" cy="374" r="48"/><circle cx="344" cy="392" r="38"/></g><g stroke="none"><circle cx="60" cy="392" r="40"/><circle cx="118" cy="376" r="46"/><circle cx="200" cy="384" r="56"/><circle cx="284" cy="374" r="48"/><circle cx="344" cy="392" r="38"/></g></g>
+<polygon class="pow" fill="var(--butter)" points="342,196 410,241 328,253 368,321 289,299 293,376 232,325 200,396 168,325 107,376 111,299 32,321 72,253 -10,241 58,196 -10,151 72,139 32,71 111,93 107,16 168,67 200,-4 232,67 293,16 289,93 368,71 328,139 410,151"/><g class="egg"><path fill="#d9b7a6" d="M76 262c20-26 228-26 248 0l-30 60H106z"/>
+<g clip-path="url(#inside)"><g class="chick"><g class="wing l"><path fill="var(--coral)" d="M104 262C52 262 14 222 8 164c22 8 32 14 40 26-2-22 0-38 6-54 18 16 28 32 32 52 6-14 12-24 24-32 14 34 20 68 14 106z"/></g><g transform="translate(400 0) scale(-1 1)"><g class="wing r"><path fill="var(--coral)" d="M104 262C52 262 14 222 8 164c22 8 32 14 40 26-2-22 0-38 6-54 18 16 28 32 32 52 6-14 12-24 24-32 14 34 20 68 14 106z"/></g></g>
+<g class="head"><path class="crest" fill="var(--coral)" d="M150 130c-18-40 0-72 30-90 0 18 4 28 12 36 6-22 22-34 42-40-8 24 0 36 8 50 8 14 6 30 0 44z"/><path fill="var(--butter)" d="M160 340v26l-20 12h44v-38zM240 340v26l20 12h-44v-38z"/><path fill="var(--peach)" d="M92 290V270c0-96 40-152 108-152s108 56 108 152v20c0 44-46 66-108 66S92 334 92 290z"/>
+<path class="k" d="M90 193.5H310V224.5H90z"/><rect x="108" y="166" width="184" height="86" rx="31" fill="#fff"/><rect x="122.7" y="178" width="154.6" height="62" rx="22.4" fill="#3a3448"/>
+<g class="led"><rect x="157.7" y="191.8" width="18.4" height="34.4" rx="8.3"/><rect x="223.900" y="191.8" width="18.4" height="34.4" rx="8.3"/></g><path class="shine" d="M134 200q2-10 13-12"/>
+<path fill="var(--butter)" d="M184 258h32l-16 20z"/></g></g></g>
+<path fill="var(--cream)" d="M76 262l38 30 34-34 32 36 34-36 34 34 34-32 20 26 22-24c0 74-52 110-124 110S72 336 76 262z"/><g fill="var(--pink)" stroke="none"><circle cx="138" cy="334" r="14"/><circle cx="206" cy="354" r="10"/><circle cx="262" cy="326" r="17"/></g>
+<g class="shell"><path class="piece" fill="var(--cream)" d="M76 262L114 292 148 258 150 190 92 155Q78 200 76 262z"/><path class="piece" fill="var(--cream)" d="M92 155L150 190 206 158 160 110 135 83Q104 116 92 155z"/><path class="piece" fill="var(--cream)" d="M135 83L160 110 206 158 236 112 232 62Q180 44 135 83z"/><path class="piece" fill="var(--cream)" d="M232 62L236 112 206 158 262 186 308 155Q288 90 232 62z"/><path class="piece" fill="var(--cream)" d="M308 155L262 186 248 292 282 260 302 286 324 262Q322 200 308 155z"/><path class="piece" fill="var(--cream)" d="M150 190L206 158 262 186 248 292 214 258 180 294 148 258z"/><path class="piece" fill="var(--pink)" stroke-width="3.5" d="M120 250l9 -7 7 10 -13 5z"/><path class="piece" fill="var(--cream)" stroke-width="3.5" d="M170 120l12 -7 7 14 -13 5z"/><path class="piece" fill="var(--cream)" stroke-width="3.5" d="M215 240l15 -7 7 10 -13 5z"/><path class="piece" fill="var(--pink)" stroke-width="3.5" d="M250 110l9 -7 7 14 -13 5z"/><path class="piece" fill="var(--cream)" stroke-width="3.5" d="M290 240l12 -7 7 10 -13 5z"/><path class="piece" fill="var(--cream)" stroke-width="3.5" d="M200 80l15 -7 7 14 -13 5z"/><path class="piece" fill="var(--pink)" stroke-width="3.5" d="M140 160l9 -7 7 10 -13 5z"/><path class="piece" fill="var(--cream)" stroke-width="3.5" d="M275 190l12 -7 7 14 -13 5z"/></g><g class="whole"><path fill="var(--cream)" d="M76 262C76 140 128 56 200 56S324 140 324 262C324 336 272 372 200 372S76 336 76 262z"/><g fill="var(--pink)" stroke="none"><circle cx="172" cy="104" r="13"/><circle cx="262" cy="150" r="20"/><circle cx="126" cy="206" r="11"/><circle cx="138" cy="334" r="14"/><circle cx="206" cy="354" r="10"/><circle cx="262" cy="326" r="17"/></g><g class="cracks" fill="none" stroke-width="4"><path pathLength="1" d="M76 262l38 30 34-34 32 36 34-36 34 34 34-32 20 26 22-24"/><path pathLength="1" d="M180 294L148 258 150 190 206 158 262 186"/><path pathLength="1" d="M248 292L262 186 308 155"/><path pathLength="1" d="M150 190L92 155"/><path pathLength="1" d="M206 158L160 110 135 83"/><path pathLength="1" d="M206 158L236 112 232 62"/></g></g></g>
+<path class="shard" fill="var(--cream)" d="M52 96q-14-28 14-50l58 40-14 20z"/></svg></div>
+    <div class="chips" aria-hidden="true"><span class="chip a">♥ <b class="bpm">88</b> bpm</span><span class="chip b">🎵 Night Drive</span><span class="chip c clock">9:41 PM</span></div>
+  </section>
+
+  <div class="ground">
+    <section class="intro"><svg class="bank" viewBox="0 0 1600 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><g class="line"><circle cx="60" cy="148" r="70"/><circle cx="170" cy="108" r="92"/><circle cx="300" cy="140" r="74"/><circle cx="410" cy="94" r="104"/><circle cx="550" cy="132" r="80"/><circle cx="660" cy="152" r="62"/><circle cx="770" cy="100" r="100"/><circle cx="905" cy="136" r="78"/><circle cx="1010" cy="102" r="96"/><circle cx="1140" cy="144" r="70"/><circle cx="1250" cy="96" r="104"/><circle cx="1390" cy="134" r="80"/><circle cx="1500" cy="110" r="92"/><circle cx="1590" cy="152" r="70"/></g><g class="fill"><rect x="-50" y="118" width="1700" height="200" fill="#fdfcfa"/><circle cx="60" cy="148" r="70"/><circle cx="170" cy="108" r="92"/><circle cx="300" cy="140" r="74"/><circle cx="410" cy="94" r="104"/><circle cx="550" cy="132" r="80"/><circle cx="660" cy="152" r="62"/><circle cx="770" cy="100" r="100"/><circle cx="905" cy="136" r="78"/><circle cx="1010" cy="102" r="96"/><circle cx="1140" cy="144" r="70"/><circle cx="1250" cy="96" r="104"/><circle cx="1390" cy="134" r="80"/><circle cx="1500" cy="110" r="92"/><circle cx="1590" cy="152" r="70"/></g></svg>
+      <p>Your status, heart rate, music and PC stats, live over your head in VRChat. The free MagicChatbox alternative.</p>
+      <div class="get">
+        <a class="btn" href="https://github.com/KovaSmokes/phoenix-vr/releases/latest/download/PhoenixVR.zip" data-zip>Download for Windows</a>
+        <a class="btn plain" id="trailer" href="media/trailer.mp4">Watch the trailer</a>
+      </div>
+    </section>
+
+    <div class="ticks" aria-hidden="true"><div class="tick one"><div class="run"><span>Free heart rate</span><i>★</i><span>Synced lyrics</span><i>★</i><span>PC stats</span><i>★</i><span>Twelve layouts</span><i>★</i><span>21 themes</span><i>★</i><span>Away timer</span><i>★</i><span>VRChat radar</span><i>★</i><span>Hotkeys</span><i>★</i><span>Free heart rate</span><i>★</i><span>Synced lyrics</span><i>★</i><span>PC stats</span><i>★</i><span>Twelve layouts</span><i>★</i><span>21 themes</span><i>★</i><span>Away timer</span><i>★</i><span>VRChat radar</span><i>★</i><span>Hotkeys</span><i>★</i><span>Free heart rate</span><i>★</i><span>Synced lyrics</span><i>★</i><span>PC stats</span><i>★</i><span>Twelve layouts</span><i>★</i><span>21 themes</span><i>★</i><span>Away timer</span><i>★</i><span>VRChat radar</span><i>★</i><span>Hotkeys</span><i>★</i></div></div><div class="tick two"><div class="run"><span>Free heart rate</span><i>♥</i><span>Synced lyrics</span><i>♥</i><span>PC stats</span><i>♥</i><span>Twelve layouts</span><i>♥</i><span>21 themes</span><i>♥</i><span>Away timer</span><i>♥</i><span>VRChat radar</span><i>♥</i><span>Hotkeys</span><i>♥</i><span>Free heart rate</span><i>♥</i><span>Synced lyrics</span><i>♥</i><span>PC stats</span><i>♥</i><span>Twelve layouts</span><i>♥</i><span>21 themes</span><i>♥</i><span>Away timer</span><i>♥</i><span>VRChat radar</span><i>♥</i><span>Hotkeys</span><i>♥</i><span>Free heart rate</span><i>♥</i><span>Synced lyrics</span><i>♥</i><span>PC stats</span><i>♥</i><span>Twelve layouts</span><i>♥</i><span>21 themes</span><i>♥</i><span>Away timer</span><i>♥</i><span>VRChat radar</span><i>♥</i><span>Hotkeys</span><i>♥</i></div></div></div>
+
+    <section class="shelf" id="features" aria-label="What it does"><div class="rail"><div class="track">
+      <article class="panel" style="--bg:var(--pink)">
+        <div class="words"><h2 class="fly">Free heart rate.</h2><p>Your pulse over your head, from the watch, band or strap you wear. No account, no subscription. It’s in beta, so some devices may not connect yet.</p></div>
+        <div class="toy" data-pop="♥"><svg class="art" viewBox="0 0 400 400" aria-hidden="true"><g class="beat"><path fill="#ec9fae" d="M200 356C80 268 34 212 34 138c0-56 42-96 92-96 34 0 60 18 74 48 14-30 40-48 74-48 50 0 92 40 92 96 0 74-46 130-166 218z"/><path class="shine" d="M70 134q4-46 46-56"/><circle class="w" cx="156" cy="168" r="24"/><g class="pupil"><circle cx="156" cy="168" r="11"/><circle class="glint" cx="160" cy="164" r="3.5"/></g><circle class="w" cx="244" cy="168" r="24"/><g class="pupil"><circle cx="244" cy="168" r="11"/><circle class="glint" cx="248" cy="164" r="3.5"/></g><path fill="#a84f65" d="M168 214h64q-4 40-32 40t-32-40z"/></g></svg><span class="chip" aria-hidden="true">♥ <b class="bpm">88</b> bpm</span></div>
+      </article>
+      <article class="panel" style="--bg:var(--peach)">
+        <div class="words"><h2 class="fly">Lyrics, right on time.</h2><p class="lyric" id="lyric">we keep the speakers turned down low</p><p>Whatever plays on your PC, with the line being sung.</p></div>
+        <div class="toy" data-pop="♪"><svg class="art" viewBox="0 0 400 400" aria-hidden="true"><rect x="24" y="76" width="352" height="236" rx="30" fill="var(--coral)"/><rect x="54" y="104" width="292" height="150" rx="18" fill="var(--cream)"/><path d="M54 130h292" fill="none"/><rect x="92" y="156" width="216" height="88" rx="44" fill="#fff"/><circle class="w" cx="140" cy="200" r="36"/><g class="spin" style="transform-origin:140px 200px"><path d="M140 168v13" transform="rotate(0 140 200)"/><path d="M140 168v13" transform="rotate(60 140 200)"/><path d="M140 168v13" transform="rotate(120 140 200)"/><path d="M140 168v13" transform="rotate(180 140 200)"/><path d="M140 168v13" transform="rotate(240 140 200)"/><path d="M140 168v13" transform="rotate(300 140 200)"/></g><g class="pupil"><circle cx="140" cy="200" r="14"/><circle class="glint" cx="145" cy="195" r="4.5"/></g><circle class="w" cx="260" cy="200" r="36"/><g class="spin" style="transform-origin:260px 200px"><path d="M260 168v13" transform="rotate(0 260 200)"/><path d="M260 168v13" transform="rotate(60 260 200)"/><path d="M260 168v13" transform="rotate(120 260 200)"/><path d="M260 168v13" transform="rotate(180 260 200)"/><path d="M260 168v13" transform="rotate(240 260 200)"/><path d="M260 168v13" transform="rotate(300 260 200)"/></g><g class="pupil"><circle cx="260" cy="200" r="14"/><circle class="glint" cx="265" cy="195" r="4.5"/></g><path fill="none" d="M184 222q16 12 32 0"/><path fill="#fff" d="M96 312l18-38h172l18 38z"/><circle class="k" cx="150" cy="294" r="7"/><circle class="k" cx="250" cy="294" r="7"/><path class="shine" d="M40 122q0-28 26-30"/></svg><span class="chip" aria-hidden="true">🎵 Night Drive</span></div>
+      </article>
+      <article class="panel" style="--bg:var(--mint)">
+        <div class="words"><h2 class="fly">Your specs, your words.</h2><p>Processor, graphics card and memory, with your own names for them.</p></div>
+        <div class="toy" data-pop="%"><svg class="art" viewBox="0 0 400 400" aria-hidden="true"><path fill="var(--butter)" d="M90 318h150v26H90z"/><path fill="#fff" d="M18 108h26v250H18z"/><rect x="32" y="132" width="350" height="190" rx="28" fill="var(--sky)"/><circle class="w" cx="118" cy="227" r="66"/><g class="spin" style="transform-origin:118px 227px" fill="var(--lilac)"><path d="M118 227q-8-34 18-50q16 22 -2 48z" transform="rotate(0 118 227)"/><path d="M118 227q-8-34 18-50q16 22 -2 48z" transform="rotate(60 118 227)"/><path d="M118 227q-8-34 18-50q16 22 -2 48z" transform="rotate(120 118 227)"/><path d="M118 227q-8-34 18-50q16 22 -2 48z" transform="rotate(180 118 227)"/><path d="M118 227q-8-34 18-50q16 22 -2 48z" transform="rotate(240 118 227)"/><path d="M118 227q-8-34 18-50q16 22 -2 48z" transform="rotate(300 118 227)"/><circle class="k" cx="118" cy="227" r="11"/></g><circle class="w" cx="296" cy="227" r="66"/><g class="spin" style="transform-origin:296px 227px" fill="var(--lilac)"><path d="M296 227q-8-34 18-50q16 22 -2 48z" transform="rotate(0 296 227)"/><path d="M296 227q-8-34 18-50q16 22 -2 48z" transform="rotate(60 296 227)"/><path d="M296 227q-8-34 18-50q16 22 -2 48z" transform="rotate(120 296 227)"/><path d="M296 227q-8-34 18-50q16 22 -2 48z" transform="rotate(180 296 227)"/><path d="M296 227q-8-34 18-50q16 22 -2 48z" transform="rotate(240 296 227)"/><path d="M296 227q-8-34 18-50q16 22 -2 48z" transform="rotate(300 296 227)"/><circle class="k" cx="296" cy="227" r="11"/></g><circle class="w" cx="180" cy="120" r="28"/><g class="pupil"><circle cx="180" cy="120" r="13"/><circle class="glint" cx="184" cy="116" r="4.2"/></g><circle class="w" cx="234" cy="120" r="28"/><g class="pupil"><circle cx="234" cy="120" r="13"/><circle class="glint" cx="238" cy="116" r="4.2"/></g><path fill="none" d="M192 236q15 14 30 0"/><path class="shine" d="M50 172q2-20 20-24"/></svg><span class="chip" aria-hidden="true">big fan <b class="gpu">48</b>%</span></div>
+      </article>
+      <article class="panel" style="--bg:var(--lilac)">
+        <div class="words"><h2 class="fly">Gone? It says so.</h2><p>Your away message shows how long you’ve been gone. Everything comes back when you do.</p></div>
+        <div class="toy" data-pop="☆"><svg class="art moon" viewBox="0 0 400 400" aria-hidden="true"><path fill="var(--butter)" d="M262 40A166 166 0 1 0 366 262 142 142 0 0 1 262 40z"/><g class="shut" fill="none"><path d="M112 206q20 20 40 0M190 222q20 20 40 0"/></g><g class="open"><circle class="w" cx="132" cy="204" r="22"/><circle class="w" cx="210" cy="220" r="22"/><g class="pupil"><circle cx="132" cy="204" r="10"/></g><g class="pupil"><circle cx="210" cy="220" r="10"/></g></g><ellipse cx="160" cy="262" rx="13" ry="16" fill="#8a7440"/><path class="shine" d="M66 190q8-50 48-82"/><g class="zed"><text x="262" y="196" font-size="52">z</text><text x="300" y="146" font-size="70">z</text><text x="346" y="86" font-size="90">z</text></g></svg><span class="chip" aria-hidden="true">away 12 min</span></div>
+      </article>
+    </div></div></section>
+
+    <section class="play" id="try"><div class="stage"><div class="bubble" id="bubble" role="group" aria-label="Chatbox preview"><div>💬 Come say hi~</div><div>♥ 88 ᵇᵖᵐ</div><div>🎵 Night Drive ᵇʸ Sample Artist</div><div>🕐 9:41 PM</div></div></div><div class="controls">
+        <h2 class="fly">Try it.</h2>
+        <div id="controls" hidden>
+          <label class="label" for="msg">Your message</label>
+          <input id="msg" type="text" maxlength="32" value="Come say hi~" autocomplete="off" spellcheck="false">
+          <p class="label" id="feat-label">What it shows</p>
+          <div class="toggles" id="toggles" role="group" aria-labelledby="feat-label"></div>
+          <fieldset><legend class="label">Layout</legend><div class="layouts" id="layouts"></div></fieldset>
+          <div class="bar" id="bar" aria-hidden="true"></div>
+          <p class="meter"><span id="note" role="status">Everything fits</span><span id="count">61 / 144</span></p>
+        </div>
+      </div>
+</section>
+  </div>
+
+  <section class="window" id="hi">
+    <div class="say two"><h2 class="fly">Come say hi~</h2>
+      <div class="get">
+        <a class="btn" href="https://github.com/KovaSmokes/phoenix-vr/releases/latest/download/PhoenixVR.zip" data-zip>Download for Windows</a>
+        <a class="btn plain" href="https://github.com/KovaSmokes/phoenix-vr/releases/latest/download/PhoenixVR-Quest.apk" data-apk>Download for Quest</a>
+      </div>
+      <p class="release" id="rel" aria-live="polite"></p>
+    </div>
+  </section>
 </main>
-<script>
-const still=matchMedia("(prefers-reduced-motion: reduce)").matches,$=i=>document.getElementById(i);
-// The chatbox in the hero fills up line by line.
-const rows=[...$("bubble").children];let bpm=88;rows.forEach((r,i)=>setTimeout(()=>r.classList.remove("off"),still?0:500+i*650));
-if(!still)setInterval(()=>{bpm=Math.max(78,Math.min(104,bpm+Math.round(Math.random()*6-3)));rows[1].textContent=`${bpm%2?"♡":"♥"} ${bpm} ᵇᵖᵐ`;rows[4].textContent=`ᶜᵖᵘ ${27+Math.round(Math.random()*9)}% ¦ ᵍᵖᵘ ${44+Math.round(Math.random()*9)}% ¦ ʳᵃᵐ 18.3ᵍᵇ`},1600);
-// Embers rise behind it, only while they can be seen.
-const c=$("embers"),g=c.getContext("2d"),rnd=i=>{const x=Math.sin(i*127.1+11.7)*43758.5453;return x-Math.floor(x)};let on=true,W=0,H=0;const size=()=>{W=c.width=c.clientWidth;H=c.height=c.clientHeight};size();addEventListener("resize",()=>{size();if(still)draw(4e3)});
-function draw(ms){const T=ms/1e3;g.globalCompositeOperation="source-over";g.clearRect(0,0,W,H);let r=g.createRadialGradient(W*.7,H*1.1,40,W*.7,H*1.1,H);r.addColorStop(0,"rgba(255,120,70,.26)");r.addColorStop(.5,"rgba(190,70,110,.10)");r.addColorStop(1,"rgba(0,0,0,0)");g.fillStyle=r;g.fillRect(0,0,W,H);g.globalCompositeOperation="lighter";
-for(let i=0;i<70;i++){const p=(T/(6+7*rnd(i))+rnd(i+300))%1,x=W*rnd(i+600)+40*Math.sin(T*.6*(.4+rnd(i+900))+i),y=H*1.03-H*1.1*p,s=1+2.4*rnd(i+50)**3,a=Math.sin(Math.PI*p)*(.3+.6*rnd(i+80)),q=g.createRadialGradient(x,y,0,x,y,s*5),k=rnd(i+20)>.75?"255,148,184":"255,150,90";q.addColorStop(0,`rgba(255,235,215,${a})`);q.addColorStop(.22,`rgba(${k},${a*.7})`);q.addColorStop(1,`rgba(${k},0)`);g.fillStyle=q;g.fillRect(x-s*5,y-s*5,s*10,s*10)}}
-const loop=t=>{if(on)draw(t);requestAnimationFrame(loop)};still?draw(4e3):requestAnimationFrame(loop);
-if("IntersectionObserver" in window){new IntersectionObserver(e=>{on=e[0].isIntersecting}).observe(c);
- // Videos play while they are on screen, unless the visitor prefers less motion.
- if(!still){const io=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting){v.preload="auto";v.play().catch(()=>{})}else v.pause()}),{threshold:.35});document.querySelectorAll("video").forEach(v=>io.observe(v))}}
-if(still)document.querySelectorAll(".media video").forEach(v=>{v.controls=true});
-const owner=location.hostname.split(".")[0],repo=location.pathname.split("/")[1]||"phoenix-vr",home=`https://github.com/${owner}/${repo}`;
-if(location.hostname.endsWith(".github.io")){$("dl").href=home+"/releases/latest/download/PhoenixVR.zip";$("src").href=home;
- fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`).then(r=>r.ok?r.json():Promise.reject()).then(r=>{$("rel").textContent=`Version ${r.tag_name.replace(/^v/,"")}, released ${new Date(r.published_at).toLocaleDateString([],{dateStyle:"long"})}`}).catch(()=>{$("rel").textContent="The first version is still being built. Check back in a few minutes."})}
-</script></body></html>
+
+<footer class="info">
+  <details id="start" open>
+    <summary>Get started</summary>
+    <div>
+      <ol>
+        <li>Download <b>PhoenixVR.zip</b>, unzip the whole folder and keep the files together.</li>
+        <li>Open <b>PhoenixVR.exe</b>. Windows may say it protected your PC, because the app is new and not signed with a paid certificate. Check that you downloaded it from this page, then choose <b>More info</b> and <b>Run anyway</b>.</li>
+        <li>In VRChat, open the action menu, then Options, OSC, and turn on <b>Enabled</b>.</li>
+      </ol>
+      <p>For Windows 10 and 11. It uses Microsoft Edge WebView2, which Windows 11 already has. Close other chatbox apps first, or the two will keep replacing each other.</p>
+      <p>On a Quest without a PC, install the APK on your headset, with SideQuest for example.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Heart rate devices</summary>
+    <div>
+      <p>Whoop, Fitbit Air and Charge 6, Apple Watch, Pixel Watch, Galaxy Watch, Garmin, Polar, COROS, Suunto, Amazfit, Huawei, Xiaomi, chest straps and armbands.</p>
+      <p>It reads the standard Bluetooth heart rate signal, so your PC needs Bluetooth. Some watches need a free sharing app. It’s still being tested, so some devices may not connect yet.</p>
+    </div>
+  </details>
+  <details>
+    <summary>Everything else it does</summary>
+    <div>
+      <ul>
+        <li><b>Layouts and themes.</b> Twelve layouts and 21 app themes, or make and save your own.</li>
+        <li><b>Spotify.</b> Songs and lyrics work with no sign-in. Connect it for your real likes and what is up next, which needs Spotify Premium.</li>
+        <li><b>VRChat radar.</b> The world you’re in, how many people are there, and who joins or leaves.</li>
+        <li><b>SteamVR.</b> VR performance and gear battery.</li>
+        <li><b>Quest.</b> How warm your headset is and how much memory is in use, with a warning when it runs hot.</li>
+        <li><b>PC stats.</b> Temperature, power and fan speed too. Works with NVIDIA, AMD and Intel graphics cards. Power and fan speed need NVIDIA or AMD.</li>
+        <li><b>TikTok live.</b> Viewers, gifts and new followers, read from the free TikFinity desktop app.</li>
+        <li><b>Hotkeys.</b> AFK, mic, music and your own messages, while you’re in VRChat.</li>
+        <li><b>And more.</b> Window activity, status sets, weather, time zones, network speed and Soundpad.</li>
+        <li><b>My Puffco, in beta.</b> For adults with a Puffco Peak Pro: presets, lights, parties and a SteamVR wrist panel. Off until you turn it on.</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>Updating</summary>
+    <div><p>Open the Updates tab and Phoenix VR updates itself. From version 1.0.0, close it and unzip the new version over the old folder this once. Your messages, layouts, themes and settings are kept.</p></div>
+  </details>
+  <details id="online">
+    <summary>What goes online</summary>
+    <div>
+      <ul>
+        <li><b>Weather</b> sends your town to open-meteo.com.</li>
+        <li><b>Lyrics</b> sends the song and artist to lrclib.net. Turn off Lyrics to stop it.</li>
+        <li><b>The explicit mark</b>, if you turn it on, sends the song and artist to Apple’s and Deezer’s public song search.</li>
+        <li><b>Spotify</b>, only if you connect it, is asked what you are playing. Your password never goes through Phoenix VR.</li>
+        <li><b>Last.fm</b>, only if you connect it, gets your Last.fm name and key to read your listening numbers.</li>
+        <li><b>Translate</b>, only if you turn it on, sends the text you translate to the LibreTranslate address you typed in.</li>
+        <li><b>Updates</b> asks GitHub if there is a new version.</li>
+        <li><b>A Puffco party</b>, only while you are in one, sends your party name, preset, temperatures, heat-up time, dab count, whether you are in and what your Peak is doing to the Phoenix VR party server, hosted by Cloudflare.</li>
+        <li>Nothing else leaves your PC, apart from the text shown in VRChat.</li>
+      </ul>
+    </div>
+  </details>
+  <details id="legal">
+    <summary>Legal and privacy</summary>
+    <div>
+      <ul>
+        <li><b>Independent.</b> Phoenix VR is an unofficial app. It is not made by, endorsed by or connected to VRChat, MagicChatbox, Meta, Valve, Spotify, TikTok, TikFinity, Puffco or any other company named here. Their names and trademarks belong to them, and are used only to say what the app works with or compares to.</li>
+        <li><b>Not a medical device.</b> Heart rate is for fun. It can be wrong or late, so don’t use it for health decisions or emergencies.</li>
+        <li><b>No warranty.</b> Phoenix VR is free and provided as is, without warranties, as far as the law allows. Nothing here limits rights the law says you can’t give up.</li>
+        <li><b>Your content.</b> You choose what your chatbox shows. Follow VRChat’s rules, and only use lyrics and text you’re allowed to.</li>
+        <li><b>This website.</b> It has no ads, no analytics and sets no cookies of its own. It is hosted by GitHub, and asks GitHub for the latest version number, so GitHub sees your IP address. If you press Stop motion, that choice is saved in your browser only.</li>
+      </ul>
+    </div>
+  </details>
+  <p class="legal">Phoenix VR is unofficial, and not made by or connected to VRChat or MagicChatbox. <a href="https://github.com/KovaSmokes/phoenix-vr" data-repo>Source code</a></p>
+</footer>
+
+<button class="motion" id="motion" type="button" hidden>Stop motion</button>
+<dialog id="film" aria-label="Phoenix VR trailer">
+  <video controls playsinline preload="none" poster="media/trailer.jpg" src="media/trailer.mp4" aria-label="Phoenix VR trailer: the chatbox filling up, features, free heart rate, synced lyrics, layouts and themes"></video>
+  <form method="dialog"><button type="submit">Close</button></form>
+</dialog>
+<script src="site.js"></script>
+</body>
+</html>
