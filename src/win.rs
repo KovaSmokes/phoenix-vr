@@ -252,7 +252,7 @@ mod imp {
 }
 #[cfg(feature = "quest")]
 mod headset {
-    pub use crate::quest::{clock_in, day, stamp};
+    pub use crate::quest::{clock_in, day, stamp, vrc_walks};
     pub fn open(u: &str) { crate::quest::act(serde_json::json!({"act": "open", "url": u})); }
     // Android already keeps the app's files away from other apps.
     pub fn lock(b: &[u8]) -> Option<Vec<u8>> { Some(b.to_vec()) }
