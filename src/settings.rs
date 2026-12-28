@@ -94,7 +94,7 @@ pub struct Settings {
 pub fn default_features() -> Vec<Feature> {
     let f = |id: &str, on: bool, vr: bool, desk: bool, tpl: &str| Feature { id: id.into(), on, vr, desk, hidden: false, tpl: tpl.into(), flags: vec![] };
     // A headset has no PC to read, so those features are left out there.
-    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, ""), f("date", false, true, true, ""), f("countdown", false, true, true, ""), f("uptime", false, true, true, ""), f("counter", false, true, true, ""), f("lastfm", false, true, true, ""), f("blank", false, true, true, ""), f("blank2", false, true, true, ""), f("blank3", false, true, true, "")]; }
+    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, ""), f("date", false, true, true, ""), f("countdown", false, true, true, ""), f("uptime", false, true, true, ""), f("counter", false, true, true, ""), f("dabs", false, true, true, ""), f("lastfm", false, true, true, ""), f("blank", false, true, true, ""), f("blank2", false, true, true, ""), f("blank3", false, true, true, "")]; }
     vec![
         f("status", true, true, true, ""), f("heart", true, true, true, ""), f("app", true, true, true, ""), f("music", true, true, true, ""),
         f("spotify", false, true, true, ""), f("pc", true, true, true, ""), f("time", true, true, false, ""), f("weather", false, true, true, ""),
@@ -213,6 +213,13 @@ mod tests {
         let mut one = good.clone(); let at = one.windows(4).position(|w| w == b"Main").unwrap(); one[at] = 0xff; std::fs::write(&p, one).unwrap(); let n = Settings::load_from(&d); assert_eq!((n.osc_port, n.status.sets[0].name.as_str()), (9111, "\u{fffd}ain"));
         std::fs::write(&p, &good[..50]).unwrap(); std::fs::write(d.join("settings-backup.json"), &good).unwrap(); assert_eq!(Settings::load_from(&d).osc_port, 9111); assert!(d.join("settings-broken.json").is_file() && !p.exists());
         std::fs::create_dir(&p).unwrap(); assert_eq!(Settings::load_from(&d).osc_port, 9111); std::fs::remove_dir_all(&d).unwrap();
+    }
+    /// A headset from before the Puffco page has no dab count in its settings, and has the page off.
+    #[cfg(feature = "quest")]
+    #[test] fn an_older_headset_stays_as_it_was() {
+        let ids = ["music", "status", "heart", "battery", "fps", "time", "weather", "spotify", "date", "countdown", "uptime", "counter", "lastfm", "blank", "blank2", "blank3"]; let old: Vec<_> = ids.iter().map(|i| serde_json::json!({"id": i, "on": (*i == "music" || *i == "weather")})).collect();
+        let mut s: Settings = serde_json::from_value(serde_json::json!({"version": 2, "features": old, "peak": {"on": false, "address": ""}})).unwrap(); s.normalize();
+        assert_eq!(s.features.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), [&ids[..], &["dabs"]].concat()); assert_eq!(s.features.iter().filter(|f| f.on).map(|f| f.id.as_str()).collect::<Vec<_>>(), ["music", "weather"]); assert!(!s.peak.on);
     }
     #[test] fn set_up_is_for_new_people() {
         assert!(!Settings::default().x.shell.setup_done);

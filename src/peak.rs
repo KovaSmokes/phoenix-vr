@@ -13,16 +13,20 @@ pub enum Do { Connect, /// Looks for a Peak that was never connected before.
 /// What went wrong: the Peak said no to one question, or it is gone.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Fail { No(u8), Gone(String) }
+/// The picture of a Peak, for the panel in VR.
+pub struct Pic { pub w: usize, pub h: usize, pub px: Vec<u8> }
 /// One question and its answer.
 pub trait Wire { fn call(&mut self, op: u8, body: &[u8]) -> Result<Vec<u8>, Fail>; fn alive(&self) -> bool { true } /// The longest message that fits in one piece.
     fn most(&self) -> usize { 125 } }
 const KEY: [u8; 16] = [0x64, 0xc6, 0x45, 0x62, 0x56, 0xf2, 0x6f, 0x5b, 0x1c, 0xa1, 0x27, 0x37, 0xa5, 0xdd, 0x71, 0xfb];
 const SEED: u8 = 0; const UNLOCK: u8 = 1; const LIMITS: u8 = 2; const READ: u8 = 0x10; const WRITE: u8 = 0x11;
+/// Where the lantern keeps its light.
+const LAMP: &str = "/p/app/ltrn/colr";
 /// The first firmware (AF) that can run Lava lamp and Confetti.
 const PARTICLES: u32 = 27;
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, feature = "quest")), allow(dead_code))]
 pub fn frame(seq: u16, op: u8, body: &[u8]) -> Vec<u8> { let mut v = seq.to_le_bytes().to_vec(); v.push(op); v.extend(body); v }
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, feature = "quest")), allow(dead_code))]
 pub fn answer(b: &[u8]) -> Option<(u16, u8, Vec<u8>)> { if b.len() < 3 { None } else { Some((u16::from_le_bytes([b[0], b[1]]), b[2], b[3..].to_vec())) } }
 pub fn token(seed: &[u8]) -> Vec<u8> { let mut h = Sha256::new(); h.update(KEY); h.update(&seed[..16]); h.finalize()[..16].to_vec() }
 /// Firmware counts in letters: A is 1, Z is 21, AA is 22. Some letters are skipped.
@@ -250,6 +254,8 @@ impl Pull {
     }
     /// The heater was started again, so its reading has to settle again.
     fn again(&mut self) { self.calm = false; }
+    /// Nobody was looking for a while, so an inhale ends at the last look. What comes next only counts once it was quiet.
+    fn cut(&mut self) { self.on = false; self.calm = false; self.seen = None; self.end = None; }
     pub fn on(&self) -> bool { self.on }
     /// What the chatbox says about it: this hit while it lasts, from its first moment, and the whole session in between. The clock runs on
     /// between two looks. From 10 seconds in one go, a blinker, sparks fly off both sides. `beat` picks which, and nothing is no sparks.
@@ -274,7 +280,20 @@ pub struct Info { pub state: String, pub msg: String, /// Address, name, and whe
     pub whose: String, pub known: Vec<Known>, /// The colors with a picture of their own on this PC.
     pub pack: Vec<String>, /// The search is for another Peak, not for the one from last time.
     pub adding: bool, /// The one just picked never connected, so it was not kept.
-    pub wrong: bool, pub pic: Option<(u32, std::sync::Arc<crate::panel::Pic>)> }
+    pub wrong: bool, pub pic: Option<(u32, std::sync::Arc<Pic>)>, /// The lantern's own light, by address, while one is being tried on it. A drop leaves the other one there, so it still has to go back.
+    lent: std::collections::HashMap<String, Lent> }
+/// A light that is being tried on the lantern: the player's own one, what the lantern holds as far as is known, and what is being written over it.
+/// The line can drop halfway, so then it holds the start of one and the rest of the other.
+#[derive(Clone)]
+struct Lent { own: Light, now: Vec<u8>, /// How much of that is the light. Behind it can be the end of an older one.
+    long: usize, next: Option<Vec<u8>> }
+impl Lent {
+    /// Whether what the lantern says now is from here, and not a light that somebody chose since.
+    fn there(&self, d: &[u8]) -> bool {
+        let same = |a: &[u8], b: &[u8]| a.iter().enumerate().all(|(i, x)| *x == b.get(i).copied().unwrap_or(0)); if d.is_empty() { return false; }
+        match &self.next { None => d.starts_with(&self.now[..self.long]), Some(n) => d.starts_with(n) || (0..=n.len().min(d.len())).any(|k| d[..k] == n[..k] && same(&d[k..], self.now.get(k..).unwrap_or(&[]))) }
+    }
+}
 /// A Peak that connected before. `look` is a color the person picked, and empty means the one it reports.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -350,7 +369,8 @@ pub struct Peak<'a> { pub w: &'a mut dyn Wire, room: usize, loud: bool, /// Extr
     pub proxy: bool, whole: bool, sure: bool, /// How long its presets are, to tell what its clock counts in, and the state it was in last.
     secs: [Option<f64>; 4], seen: u8, /// It does not say how hard somebody inhales, and what it said so far, for the log.
     mute: bool, drew: Vec<String>, /// The last full look while it was ready, when that was, and how many quick ones came after it.
-    kept: Option<(Now, Instant, u8)> }
+    kept: Option<(Now, Instant, u8)>, /// The lantern's own light, from the first try until it is back.
+    lent: Option<Lent> }
 /// The hottest a Proxy is set to, in °F.
 pub const MOST_PROXY: f64 = 600.0;
 /// How many of what a Proxy counts make one: tenths of a degree, steps of 5 ms, hundredths of a percent.
@@ -358,7 +378,7 @@ fn steps(path: &str) -> f64 { if path.ends_with("/temp") || path.ends_with("/tcm
 impl<'a> Peak<'a> {
     /// Proves to the Peak that this is allowed to ask, then checks that it is a Peak Pro.
     pub fn open(w: &'a mut dyn Wire) -> Result<Peak<'a>, Fail> {
-        let mut p = Peak { room: w.most().min(125), w, loud: true, extra: 0.0, proxy: false, whole: false, sure: false, secs: [None; 4], seen: 0, mute: false, drew: vec![], kept: None };
+        let mut p = Peak { room: w.most().min(125), w, loud: true, extra: 0.0, proxy: false, whole: false, sure: false, secs: [None; 4], seen: 0, mute: false, drew: vec![], kept: None, lent: None };
         match p.w.call(LIMITS, &[]) { Ok(b) if b.len() >= 2 => p.room = (u16::from_le_bytes([b[0], b[1]]) as usize).clamp(20, p.room.max(20)), Ok(_) => {} Err(e) => crate::log::write(&format!("puffco: limits {e:?}")) }
         let seed = p.w.call(SEED, &[])?; if seed.len() < 16 { return Err(Fail::Gone("it did not let Phoenix VR in".into())); }
         p.w.call(UNLOCK, &token(&seed)).map_err(|e| if let Fail::No(c) = e { Fail::Gone(format!("it did not let Phoenix VR in ({c})")) } else { e })?;
@@ -447,7 +467,20 @@ impl<'a> Peak<'a> {
         if plain { let mut b = unhex(v["table"][0].as_str()?.strip_prefix('#')?).filter(|b| b.len() == 3)?; b.extend([0; 5]); return Some(b); } build(v)
     }
     /// Turns the lantern back to how it was before a light was tried on it.
-    fn calm(&mut self, c: &Copy) -> Result<(), Fail> { let r = self.put("/p/app/ltrn/cmd", 0, 0, &[0]); if let Some(b) = c.lantern.as_ref().and_then(|l| unhex(&l.raw)) { self.blob("/p/app/ltrn/colr", &b)?; } r }
+    fn calm(&mut self, c: &Copy) -> Result<(), Fail> { let r = self.put("/p/app/ltrn/cmd", 0, 0, &[0]); if let Some(b) = c.lantern.as_ref().and_then(|l| unhex(&l.raw)) { if let Some(x) = &mut self.lent { x.next = Some(b.clone()); } self.blob(LAMP, &b)?; } if !matches!(r, Err(Fail::Gone(_))) { self.lent = None; } r }
+    /// Remembers what a light goes over, writes it, and takes the lantern's own word for what it kept.
+    fn try_on(&mut self, c: &Copy, b: &[u8]) -> Result<(), Fail> {
+        let Some(own) = c.lantern.clone() else { return self.blob(LAMP, b) };
+        if self.lent.as_ref().is_some_and(|x| x.next.is_some()) { self.look()?; } let x = self.lent.get_or_insert_with(|| { let now = unhex(&own.raw).unwrap_or_default(); Lent { long: now.len(), now, own, next: None } }); x.next = Some(b.to_vec());
+        let r = self.blob(LAMP, b); match r { Ok(()) => if let Some(x) = &mut self.lent { let mut v = b.to_vec(); if b.len() > 8 { v.resize(b.len() + self.room.min(64), 0); } v.extend(x.now.iter().skip(v.len())); x.now = v; x.long = b.len(); x.next = None; }, Err(Fail::No(_)) => { self.look()?; } _ => {} } r
+    }
+    fn look(&mut self) -> Result<(), Fail> { match self.whole(LAMP) { Ok(d) => { if let Some(x) = &mut self.lent { x.long = d.len(); x.now = d; x.next = None; } Ok(()) } Err(Fail::No(_)) => Ok(()), Err(e) => Err(e) } }
+    /// Puts the own light back after a drop, but only where the one on trial still is. Somebody may have chosen another in the meantime.
+    fn give_back(&mut self) -> Result<(), Fail> {
+        let Some(x) = self.lent.clone() else { return Ok(()) }; let d = self.whole(LAMP)?;
+        if !x.there(&d) { crate::log::write("puffco: the lantern has a newer light, so that one stays"); self.lent = None; return Ok(()); }
+        if let Some(l) = &mut self.lent { l.long = d.len(); l.now = d; l.next = None; } self.calm(&Copy { lantern: Some(x.own), ..Default::default() })
+    }
     /// Does one thing the page asked for. The words that come back are shown on the page.
     fn act(&mut self, v: &Value, c: &mut Copy, live: &mut bool) -> Result<String, Fail> {
         self.loud = true; let i = v["i"].as_u64().unwrap_or(9) as usize; let hot = |s: u8| (7..=9).contains(&s); let no = |w: &str| Ok(format!("!{w}"));
@@ -497,7 +530,7 @@ impl<'a> Peak<'a> {
                 if v["light"]["kind"] == "particles" && c.api < PARTICLES { return no("Lava lamp and Confetti need newer software on your Peak. Update it in the Puffco app."); }
                 let mut done = vec![]; let on = self.byte("/p/app/hcs").unwrap_or(255) as usize;
                 for t in v["to"].as_array().into_iter().flatten() {
-                    if t == "lantern" { self.blob("/p/app/ltrn/colr", &b)?; c.lantern = Some(light(&b)); done.push("the lantern".to_string()); }
+                    if t == "lantern" { self.blob(LAMP, &b)?; self.lent = None; c.lantern = Some(light(&b)); done.push("the lantern".to_string()); }
                     else if let Some(k) = t.as_u64().filter(|k| *k < 4).map(|k| k as usize) {
                         self.blob(&format!("/u/app/hc/{k}/colr"), &b)?;
                         if c.plain && !self.proxy { for s in ["phcl", "accl"] { if let Err(e @ Fail::Gone(_)) = self.put(&format!("/u/app/hc/{k}/{s}"), 0, 0, &b) { return Err(e); } } }
@@ -510,9 +543,9 @@ impl<'a> Peak<'a> {
             "show" => {
                 if hot(self.byte("/p/app/stat/id")?) { return no("The lights can't be tried while your Peak is heating."); }
                 if v["light"]["kind"] == "particles" && c.api < PARTICLES { return no("Lava lamp and Confetti need newer software on your Peak."); }
-                let Some(b) = Self::light_bytes(&v["light"], c.plain) else { return no("That light could not be shown.") }; *live = true; self.blob("/p/app/ltrn/colr", &b)?; self.put("/p/app/ltrn/cmd", 0, 0, &[1])?; Ok(String::new())
+                let Some(b) = Self::light_bytes(&v["light"], c.plain) else { return no("That light could not be shown.") }; *live = true; self.try_on(c, &b)?; self.put("/p/app/ltrn/cmd", 0, 0, &[1])?; Ok(String::new())
             }
-            "calm" => { if *live { *live = false; self.calm(c)?; } Ok(String::new()) }
+            "calm" => { if *live { *live = false; self.calm(c)?; } else if self.lent.is_some() && !hot(self.byte("/p/app/stat/id")?) { self.give_back()?; } Ok(String::new()) }
             "lantern" => { self.put("/p/app/ltrn/cmd", 0, 0, &[(v["on"] == true) as u8])?; Ok(if v["on"] == true { "Lantern on" } else { "Lantern off" }.into()) }
             "lantern_time" => { let s = v["secs"].as_f64().unwrap_or(7200.0).clamp(60.0, 28800.0); self.keep("/p/app/ltrn/time", s)?; c.lantern_secs = Some(s); Ok("Saved".into()) }
             "bright" => { let b: Vec<u8> = v["all"].as_array().map(|a| a.iter().take(4).map(|x| x.as_u64().unwrap_or(255).min(255) as u8).collect()).unwrap_or_default(); if b.len() != 4 { return no("That brightness could not be read."); } self.put("/u/app/ui/lbrt", 0, 0, &b)?; c.bright = Some(self.exact::<4>("/u/app/ui/lbrt")?.to_vec()); Ok(String::new()) }
@@ -557,25 +590,28 @@ fn own(n: &str, a: &str) -> String { n.replace(".json", &format!("-{}.json", pla
 fn shot(a: &str) -> std::path::PathBuf { file(&format!("puffco-{}.png", plain(a))) }
 fn remember(k: &[Known]) { if let Ok(b) = serde_json::to_vec_pretty(k) { if let Err(e) = std::fs::write(file(KNOWN), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } }
 /// The pictures for the colors that come with the app. They are part of it, because updates from before 1.9.1 leave folders out.
+// The headset shows them straight from the app, so there the engine only knows the names.
+#[cfg(not(feature = "quest"))] macro_rules! pic { ($n:literal) => { include_bytes!(concat!("../assets/peak/", $n, ".png")) }; }
+#[cfg(feature = "quest")] macro_rules! pic { ($n:literal) => { &[] }; }
 const COLORS: [(&str, &[u8]); 18] = [
-    ("Original", include_bytes!("../assets/peak/Original.png")),
-    ("Onyx", include_bytes!("../assets/peak/Onyx.png")),
-    ("Pearl", include_bytes!("../assets/peak/Pearl.png")),
-    ("Desert", include_bytes!("../assets/peak/Desert.png")),
-    ("Opal", include_bytes!("../assets/peak/Opal.png")),
-    ("Indiglow", include_bytes!("../assets/peak/Indiglow.png")),
-    ("Guardian", include_bytes!("../assets/peak/Guardian.png")),
-    ("Flourish", include_bytes!("../assets/peak/Flourish.png")),
-    ("Storm", include_bytes!("../assets/peak/Storm.png")),
-    ("Daybreak", include_bytes!("../assets/peak/Daybreak.png")),
-    ("Plasma", include_bytes!("../assets/peak/Plasma.png")),
-    ("Glacier", include_bytes!("../assets/peak/Glacier.png")),
-    ("ProxyOnyx", include_bytes!("../assets/peak/ProxyOnyx.png")),
-    ("ProxyHaze", include_bytes!("../assets/peak/ProxyHaze.png")),
-    ("ProxyPine", include_bytes!("../assets/peak/ProxyPine.png")),
-    ("ProxyCore", include_bytes!("../assets/peak/ProxyCore.png")),
-    ("ProxyPipePine", include_bytes!("../assets/peak/ProxyPipePine.png")),
-    ("ProxyHazeCore", include_bytes!("../assets/peak/ProxyHazeCore.png")),
+    ("Original", pic!("Original")),
+    ("Onyx", pic!("Onyx")),
+    ("Pearl", pic!("Pearl")),
+    ("Desert", pic!("Desert")),
+    ("Opal", pic!("Opal")),
+    ("Indiglow", pic!("Indiglow")),
+    ("Guardian", pic!("Guardian")),
+    ("Flourish", pic!("Flourish")),
+    ("Storm", pic!("Storm")),
+    ("Daybreak", pic!("Daybreak")),
+    ("Plasma", pic!("Plasma")),
+    ("Glacier", pic!("Glacier")),
+    ("ProxyOnyx", pic!("ProxyOnyx")),
+    ("ProxyHaze", pic!("ProxyHaze")),
+    ("ProxyPine", pic!("ProxyPine")),
+    ("ProxyCore", pic!("ProxyCore")),
+    ("ProxyPipePine", pic!("ProxyPipePine")),
+    ("ProxyHazeCore", pic!("ProxyHazeCore")),
 ];
 /// Somebody can use their own instead, from a folder called peak-pictures, next to the app or with its settings.
 fn color_file(n: &str) -> Option<std::path::PathBuf> { let mut v = vec![crate::log::dir()]; if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) { v.insert(0, d); } v.into_iter().map(|d| d.join("peak-pictures").join(format!("{n}.png"))).find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() < 4_000_000)) }
@@ -625,13 +661,13 @@ pub fn turn_to(sh: &Shared, a: &str) {
 /// "look" {address, look}, "photo" {address, data} where no data takes it away, "forget" {address}, and "pic" {w, h, data} for the panel.
 pub fn manage(sh: &Shared, v: &Value) {
     use base64::Engine; let a = v["address"].as_str().unwrap_or("").to_string(); let data = v["data"].as_str().unwrap_or(""); let bytes = || if data.len() < 6_000_000 { base64::engine::general_purpose::STANDARD.decode(data).ok() } else { None };
-    if v["what"] == "pic" { let (w, h) = (v["w"].as_u64().unwrap_or(0) as usize, v["h"].as_u64().unwrap_or(0) as usize); let px = bytes().filter(|b| (1..=600).contains(&w) && (1..=600).contains(&h) && b.len() == w * h * 4); let mut l = sh.live.lock().unwrap(); let n = l.peak.pic.as_ref().map(|p| p.0).unwrap_or(0) + 1; l.peak.pic = px.map(|px| (n, std::sync::Arc::new(crate::panel::Pic { w, h, px }))); return; }
+    if v["what"] == "pic" { let (w, h) = (v["w"].as_u64().unwrap_or(0) as usize, v["h"].as_u64().unwrap_or(0) as usize); let px = bytes().filter(|b| (1..=600).contains(&w) && (1..=600).contains(&h) && b.len() == w * h * 4); let mut l = sh.live.lock().unwrap(); let n = l.peak.pic.as_ref().map(|p| p.0).unwrap_or(0) + 1; l.peak.pic = px.map(|px| (n, std::sync::Arc::new(Pic { w, h, px }))); return; }
     let mut l = sh.live.lock().unwrap(); let Some(i) = l.peak.known.iter().position(|k| k.address == a) else { return };
     match v["what"].as_str().unwrap_or("") {
         "look" => l.peak.known[i].look = v["look"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphabetic()).take(20).collect(),
         "photo" if data.is_empty() => { l.peak.known[i].photo = 0; let _ = std::fs::remove_file(shot(&a)); }
         "photo" => match bytes().filter(|b| b.starts_with(b"\x89PNG") && b.len() < 4_000_000) { Some(b) if std::fs::write(shot(&a), &b).is_ok() => l.peak.known[i].photo += 1, _ => { drop(l); say(sh, "!That photo could not be saved."); return; } },
-        "forget" => { l.peak.known.remove(i); for p in [shot(&a), file(&own(COPY, &a)), file(&own(FIRST, &a))] { let _ = std::fs::remove_file(p); }
+        "forget" => { l.peak.known.remove(i); l.peak.lent.remove(&a); for p in [shot(&a), file(&own(COPY, &a)), file(&own(FIRST, &a))] { let _ = std::fs::remove_file(p); }
             if l.peak.whose == a { l.peak.whose.clear(); l.peak.copy = None; l.peak.first = None; let _ = std::fs::remove_file(file(COPY)); let _ = std::fs::remove_file(file(FIRST)); let k = l.peak.known.clone(); drop(l); remember(&k); { let mut s = sh.settings.lock().unwrap(); s.peak.address.clear(); s.peak.name.clear(); s.save(); } return; } }
         _ => return,
     }
@@ -645,7 +681,7 @@ pub fn load(address: &str, name: &str) -> Info {
 }
 fn start() -> Info { Info { state: "off".into(), first: read(FIRST), dabs: std::fs::read(file(DABS)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), ..Default::default() } }
 /// People name a Peak after its color, so a name can give it away. It only decides which list it is in.
-pub fn peakish(name: &str) -> bool { let n = name.to_lowercase(); !n.contains("pivot") && ["puffco", "proxy", "peak", "onyx", "pearl", "opal", "indiglow", "guardian", "desert", "flourish", "storm", "daybreak", "plasma", "glacier"].iter().any(|x| n.contains(x)) }
+pub fn peakish(name: &str) -> bool { let n = name.to_lowercase().replace("speaker", ""); !n.contains("pivot") && ["puffco", "proxy", "peak", "onyx", "pearl", "opal", "indiglow", "guardian", "desert", "flourish", "storm", "daybreak", "plasma", "glacier"].iter().any(|x| n.contains(x)) }
 /// What is on the page stays where it is. New ones go below, so nothing moves away from under the mouse.
 pub fn line_up(list: &mut Vec<(String, String, bool)>, now: impl IntoIterator<Item = (String, String, bool)>) {
     for x in now { if let Some(y) = list.iter_mut().find(|y| y.0 == x.0) { y.1 = x.1; y.2 |= x.2; } else if list.len() < 100 { list.push(x); } }
@@ -671,6 +707,10 @@ fn owed(sh: &Shared, p: &mut Peak, state: u8) -> Result<(), Fail> {
     let Some(t) = sh.live.lock().unwrap().peak.stop.take() else { return Ok(()) }; if t.elapsed() > Duration::from_secs(120) || !(7..=9).contains(&state) { return Ok(()); }
     match p.act(&json!({"do": "stop"}), &mut Copy::default(), &mut false) { Ok(w) => { say(sh, &w); Ok(()) } Err(e) => { sh.live.lock().unwrap().peak.owe_stop(); Err(e) } }
 }
+/// Remembers what still has to go back on this Peak, for when the line drops. Not for one that was forgotten.
+fn lend(sh: &Shared, p: &Peak) { let mut l = sh.live.lock().unwrap(); let a = l.peak.whose.clone(); if a.is_empty() { return; } match &p.lent { Some(x) => { l.peak.lent.insert(a, x.clone()); } None => { l.peak.lent.remove(&a); } } }
+/// Only a lost line is a reason to stop. A light that it does not take is tried again when somebody switches the preview off.
+fn back(sh: &Shared, p: &mut Peak) -> Result<(), Fail> { let r = p.give_back(); lend(sh, p); match r { Err(Fail::No(c)) => { crate::log::write(&format!("puffco: the light did not go back ({c})")); Ok(()) } r => r } }
 /// Reads everything once, then keeps an eye on it until somebody asks for something else.
 pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
     let lost = |e: Fail| End::Lost(match e { Fail::Gone(w) => w, Fail::No(c) => format!("it answered with an error ({c})") });
@@ -679,19 +719,26 @@ pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
     // Coming back in the middle of a session, everything is known already, and Stop has to work right away.
     let (old, extra) = { let mut l = sh.live.lock().unwrap(); if std::mem::take(&mut l.peak.back) { (l.peak.copy.clone(), l.peak.extra) } else { (None, 0.0) } };
     let state = match p.byte("/p/app/stat/id") { Ok(s) => s, Err(e) => return lost(e) }; if let Err(e) = owed(sh, &mut p, state) { return lost(e); }
+    p.lent = { let l = sh.live.lock().unwrap(); l.peak.lent.get(&l.peak.whose).cloned() };
     let hot = old.is_some() && (7..=9).contains(&state); if hot { p.extra = extra; set(sh, "on", ""); }
-    let (mut all, mut live, mut copy, mut was_hot, mut late) = (!hot, false, old.filter(|_| hot).unwrap_or_default(), false, hot);
+    let (mut all, mut live, mut copy, mut was_hot, mut late) = (!hot, false, old.filter(|_| hot).unwrap_or_default(), false, hot); let mut warm = (7..=9).contains(&state); sh.live.lock().unwrap().peak.pull.cut();
+    // A light that was being tried when the line dropped goes back once, and never while it is hot, because Stop would have to wait.
+    let mut owes = p.lent.is_some();
     loop {
         if all {
-            if live { live = false; if let Err(e) = p.calm(&copy) { return lost(e); } }
+            if live { live = false; if let Err(e) = p.calm(&copy) { return lost(e); } lend(sh, &p); }
+            if owes && !warm { owes = false; if let Err(e) = back(sh, &mut p) { return lost(e); } }
             match p.copy() { Ok(c) => copy = c, Err(e) => return lost(e) }
+            // Until it is back, the one on trial must not be taken for the lantern's own.
+            if let Some(x) = p.lent.clone() { if copy.lantern.as_ref().and_then(|l| unhex(&l.raw)).is_none_or(|d| x.there(&d)) { copy.lantern = Some(x.own); } else { p.lent = None; lend(sh, &p); } }
             crate::log::write(&format!("puffco: copied {} profiles, not shared: {:?}", copy.profiles.len(), copy.missing)); store(COPY, &copy); know(sh, &copy);
             { let mut l = sh.live.lock().unwrap(); if l.peak.first.is_none() { store(FIRST, &copy); store(&own(FIRST, &l.peak.whose), &copy); l.peak.first = Some(copy.clone()); } l.peak.copy = Some(copy.clone()); }
-            all = false; late = false; sh.live.lock().unwrap().peak.whole = true; set(sh, "on", "");
+            all = false; late = false; { let mut l = sh.live.lock().unwrap(); l.peak.whole = true; l.peak.pull.cut(); } set(sh, "on", "");
             // Whatever was pressed during the long read is too old to act on, apart from Stop.
             match sift(sh, rx, Duration::ZERO) { Err(()) => return End::Closing, Ok(Some(d)) => return End::Asked(d), Ok(None) => {} }
             let state = match p.byte("/p/app/stat/id") { Ok(s) => s, Err(e) => return lost(e) }; if let Err(e) = owed(sh, &mut p, state) { return lost(e); }
         }
+        if owes && !warm { owes = false; if let Err(e) = back(sh, &mut p) { return lost(e); } }
         let began = Instant::now();
         let mut n = match p.now() { Ok(n) => n, Err(e) => return lost(e) };
         if began.elapsed() > Duration::from_secs(3) { match sift(sh, rx, Duration::ZERO) { Err(()) => return End::Closing, Ok(Some(d)) => return End::Asked(d), Ok(None) => {} } if let Err(e) = owed(sh, &mut p, n.state) { return lost(e); } }
@@ -699,7 +746,7 @@ pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
         if n.goal.is_none() { n.goal = n.profile.and_then(|i| copy.profiles.get(usize::try_from(i).ok()?)).and_then(|x| x.temp).map(|t| t + p.extra / 1.8); }
         let wait = if n.state == 8 && n.draw.is_some() { 120 } else if (7..=9).contains(&n.state) { 500 } else if n.state <= 4 { 4000 } else if sh.live.lock().unwrap().vr { 3000 } else { 1500 };
         // The Peak adds to its own count while it is hot or right after, so that is read again once it has cooled down.
-        let hot = (7..=9).contains(&n.state); if was_hot && !hot { match p.count("/p/app/odom/0/nc") { Ok(t) => { copy.total = Some(t); store(COPY, &copy); sh.live.lock().unwrap().peak.copy = Some(copy.clone()); } Err(e @ Fail::Gone(_)) => return lost(e), _ => {} } } was_hot = hot; if late && !hot { all = true; late = false; }
+        let hot = (7..=9).contains(&n.state); warm = hot; if was_hot && !hot { match p.count("/p/app/odom/0/nc") { Ok(t) => { copy.total = Some(t); store(COPY, &copy); sh.live.lock().unwrap().peak.copy = Some(copy.clone()); } Err(e @ Fail::Gone(_)) => return lost(e), _ => {} } } was_hot = hot; if late && !hot { all = true; late = false; }
         { let mut l = sh.live.lock().unwrap(); if l.peak.tally(n.state, crate::win::day()) { if let Ok(b) = serde_json::to_vec(&l.peak.dabs) { if let Err(e) = std::fs::write(file(DABS), b) { crate::log::write(&format!("puffco: could not save: {e}")); } } } if hot { l.peak.hot_at = Some(Instant::now()); } else { l.peak.hot_at = None; } l.peak.extra = p.extra; if n.gone.zip(l.peak.now.as_ref().and_then(|x| x.gone)).is_some_and(|(a, b)| a + 2.0 < b) { l.peak.pull.again(); } l.peak.pull.add(n.state, n.draw, n.goal, copy.proxy, Instant::now()); l.peak.now = Some(n); l.peak.live = live; }
         let mut next = match rx.recv_timeout(Duration::from_millis(wait)) { Ok(d) => Some(d), Err(RecvTimeoutError::Timeout) => None, Err(RecvTimeoutError::Disconnected) => return End::Closing };
         while let Some(d) = next.take() {
@@ -709,11 +756,11 @@ pub fn visit(sh: &Shared, w: &mut dyn Wire, rx: &Receiver<Do>) -> End {
                 Do::Act(mut v) => {
                     // While somebody drags a slider only the newest look counts.
                     if v["do"] == "show" || v["do"] == "bright" { while let Ok(d) = rx.try_recv() { match d { Do::Act(n) if n["do"] == v["do"] => v = n, d => { next = Some(d); break; } } } }
-                    p.kept = None; let before = copy.clone(); let r = p.act(&v, &mut copy, &mut live); sh.live.lock().unwrap().peak.extra = p.extra;
+                    p.kept = None; let before = copy.clone(); let r = p.act(&v, &mut copy, &mut live); lend(sh, &p); sh.live.lock().unwrap().peak.extra = p.extra;
                     match r { Ok(w) => say(sh, &w), Err(Fail::No(0xf0)) => say(sh, "!Your Peak kept its old setting. Try once more."), Err(Fail::No(c)) => say(sh, &format!("!Your Peak did not accept that ({c}).")), Err(e) => { if v["do"] == "stop" { sh.live.lock().unwrap().peak.owe_stop(); say(sh, "!Lost your Peak. It stops as soon as it is back. To stop it now, use the button on the Peak."); } else if v["do"] == "heat" { sh.live.lock().unwrap().peak.hot_at = Some(Instant::now()); say(sh, "!Lost your Peak. It may be heating, so check it."); } else { say(sh, "!Lost your Peak before that was done."); } return lost(e); } }
                     if copy != before { store(COPY, &copy); } let mut l = sh.live.lock().unwrap(); l.peak.copy = Some(copy.clone()); l.peak.live = live; l.peak.extra = p.extra;
                 }
-                d => { if live { let _ = p.calm(&copy); } sh.live.lock().unwrap().peak.live = false; return End::Asked(d); }
+                d => { if live { let _ = p.calm(&copy); lend(sh, &p); } sh.live.lock().unwrap().peak.live = false; return End::Asked(d); }
             }
         }
     }
@@ -838,6 +885,7 @@ mod pictures {
         assert_eq!((made(""), made("1"), made("A1B"), made("+1x"), made("é1")), (None, None, None, None, None));
         assert_eq!((c(None, Some(1), "x"), c(Some(99), Some(0), "My Core"), c(None, Some(9), "Haze Core")), ("ProxyHaze".into(), "ProxyCore".into(), "ProxyHazeCore".into()));
     }
+    #[cfg(not(feature = "quest"))]
     #[test] fn every_color_has_a_picture() {
         assert_eq!(packed().len(), 18);
         for n in packed() { assert!(photo(&format!("/peakpic/color-{n}.png")).unwrap().starts_with(b"\x89PNG"), "{n}"); }
@@ -910,7 +958,7 @@ mod tests {
     }
     #[test] fn the_list_stays_put() {
         let f = |a: &str, n: &str| (a.to_string(), n.to_string(), peakish(n)); let mut l = vec![]; line_up(&mut l, [f("1", "Dryer"), f("2", "Kova's DayBreak")]); line_up(&mut l, [f("3", "Washer"), f("2", "Kova's DayBreak"), f("1", "Dryer 2")]); line_up(&mut l, [f("2", "Kova's DayBreak")]);
-        assert_eq!(l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Dryer 2", "Kova's DayBreak", "Washer"]); assert!(l[1].2 && !l[0].2 && peakish("Kovas Proxy pine"));
+        assert_eq!(l.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["Dryer 2", "Kova's DayBreak", "Washer"]); assert!(l[1].2 && !l[0].2 && peakish("Kovas Proxy pine") && !peakish("JBL Speaker") && peakish("KovasPeak") && peakish("Peak Pro"));
     }
     #[test] fn everything_comes_over() {
         let mut t = toy(); let mut p = Peak::open(&mut t).unwrap(); let c = p.copy().unwrap(); let n = p.now().unwrap();
@@ -937,6 +985,63 @@ mod tests {
         assert!(act!({"do": "light", "to": [0], "light": {"raw": "zz"}}).starts_with('!')); assert!(act!({"do": "light", "to": [0], "light": {"raw": "a1a1a1a1a1a1a1a1a1a1"}}).starts_with('!')); assert!(act!({"do": "heat", "i": 7}).starts_with('!')); assert!(act!({"do": "longer"}).starts_with('!'));
         assert_eq!(act!({"do": "heat", "i": 2}), ""); assert!(act!({"do": "heat", "i": 2}).starts_with('!')); assert!(act!({"do": "profile", "i": 0, "f": 500}).starts_with('!')); assert!(!act!({"do": "hotter"}).starts_with('!')); while !act!({"do": "hotter"}).starts_with('!') {} assert!(p.extra <= 90.0); act!({"do": "stop"}); assert_eq!(p.now().unwrap().state, 5);
         c.api = 20; assert!(p.act(&json!({"do": "light", "to": [0], "light": lava}), &mut c, &mut live).unwrap().starts_with('!')); drop(p); assert_eq!(raw(&t, "/p/app/ltrn/colr")[..was.len()], was[..], "the lantern is put back");
+    }
+    /// Loses the line once the lantern was written this often. `bend` changes one byte of what is kept, and `log` has every write and whether it was hot.
+    struct Cut<'a> { toy: &'a mut Toy, left: u32, gone: bool, bend: bool, log: Vec<(String, bool)> }
+    impl Wire for Cut<'_> { fn alive(&self) -> bool { !self.gone } fn call(&mut self, op: u8, b: &[u8]) -> Result<Vec<u8>, Fail> {
+        if self.gone { return Err(Fail::Gone("cut".into())); } let hot = self.toy.files["/p/app/stat/id"][0] >= 7; let r = self.toy.call(op, b); if op != WRITE { return r; }
+        let path = String::from_utf8_lossy(&b[3..]).split('\0').next().unwrap().to_string(); if path == LAMP && self.bend { self.toy.files.get_mut(&path).unwrap()[3] = 0x80; }
+        if path.starts_with("/p/app/ltrn/c") { self.left -= 1; self.gone = self.left == 0; } self.log.push((path, hot)); if self.gone { Err(Fail::Gone("cut".into())) } else { r }
+    } }
+    /// One visit, with what is pressed once everything was read and looked at. Nothing depends on how fast it goes.
+    fn go(sh: &Shared, toy: &mut Toy, left: u32, bend: bool, acts: Vec<Value>) -> (bool, Vec<(String, bool)>) {
+        set(sh, "connecting", ""); let (tx, rx) = std::sync::mpsc::channel(); let over = std::sync::atomic::AtomicBool::new(false); let yes = std::sync::atomic::Ordering::SeqCst; let mut w = Cut { toy, left, gone: false, bend, log: vec![] };
+        let lost = std::thread::scope(|x| { let over = &over; x.spawn(move || { while !over.load(yes) && sh.live.lock().unwrap().peak.now.is_none() { std::thread::sleep(Duration::from_millis(2)); } for a in acts { let _ = tx.send(Do::Act(a)); } }); let e = visit(sh, &mut w, &rx); over.store(true, yes); matches!(e, End::Lost(_)) }); (lost, w.log)
+    }
+    fn about(a: &str) -> Shared { let sh = Shared::new(Default::default()); sh.live.lock().unwrap().peak.whose = a.into(); sh }
+    fn kept(sh: &Shared) -> Vec<u8> { unhex(&sh.live.lock().unwrap().peak.copy.as_ref().unwrap().lantern.as_ref().unwrap().raw).unwrap() }
+    fn trial(k: usize) -> (Toy, Value) { if k == 0 { (pretend::proxy(), json!({"do": "show", "light": {"kind": "steps", "table": ["#112233"]}})) } else if k == 2 { let mut t = toy(); t.files.insert(LAMP.into(), vec![0, 0xff, 0x40, 0, 0, 0, 0, 0]); (t, json!({"do": "show", "light": {"kind": "steps", "table": ["#112233", "#445566"]}})) } else { (toy(), json!({"do": "show", "light": {"kind": "particles", "lava": true, "table": ["#ff0000", "#00ff00"], "speed": 1.3}})) } }
+    #[test] fn a_light_on_trial_goes_back_after_a_drop() {
+        for k in 0..3 { let mut cut = 0; loop {
+            cut += 1; let (mut t, show) = trial(k); let own = t.files[LAMP].clone(); let sh = about("A4"); let whole = !go(&sh, &mut t, cut, false, vec![show.clone()]).0; assert!(!t.files[LAMP].starts_with(&own), "{k} {cut}: the light on trial is on it");
+            // Another one in between keeps its own.
+            sh.live.lock().unwrap().peak.whose = "B7".into(); let mut other = pretend::proxy(); other.files.insert(LAMP.into(), vec![9; 8]); go(&sh, &mut other, 99, false, vec![]); assert_eq!(other.files[LAMP], [9; 8]); sh.live.lock().unwrap().peak.whose = "A4".into();
+            // Lost again at every step of going back, then back for good, also when it is shown once more.
+            let mut again = 0; loop { again += 1; if !go(&sh, &mut t, again, false, vec![]).0 { break; } } assert!(again > 1 && t.files[LAMP].starts_with(&own) && kept(&sh).starts_with(&own), "{k} {cut}"); assert_eq!(t.files["/p/app/ltrn/cmd"], [0]);
+            go(&sh, &mut t, 99, false, vec![show, json!({"do": "calm"})]); assert!(t.files[LAMP].starts_with(&own) && kept(&sh).starts_with(&own), "{k} {cut}: switched off"); if whole { break; }
+        } assert!(cut > 2); }
+    }
+    #[test] fn a_newer_light_is_left_alone() {
+        for k in 0..3 { let mut cut = 0; loop {
+            cut += 1; let (mut t, show) = trial(k); let sh = about("A4"); let whole = !go(&sh, &mut t, cut, false, vec![show]).0; let new = lamp(1, 32, 64, &[0.; 20], &[1, 2, 3]); t.files.insert(LAMP.into(), new.clone());
+            let (_, log) = go(&sh, &mut t, 99, false, vec![]); assert!(t.files[LAMP] == new && kept(&sh) == new, "{k} {cut}"); assert!(!log.iter().any(|x| x.0.starts_with("/p/app/ltrn"))); assert!(sh.live.lock().unwrap().peak.lent.is_empty()); if whole { break; }
+        } }
+    }
+    #[test] fn a_saved_light_is_the_new_own_one() {
+        // This one does not take the old light back, so it was still remembered when a new one was saved.
+        let mut t = pretend::proxy(); let sh = about("A4"); let new = [1, 2, 3, 0x80, 0, 0, 0, 0]; go(&sh, &mut t, 99, true, vec![trial(0).1, json!({"do": "stop"}), json!({"do": "light", "to": ["lantern"], "light": {"raw": hex(&new)}})]);
+        assert_eq!((&t.files[LAMP][..], &kept(&sh)[..]), (&new[..], &new[..])); go(&sh, &mut t, 99, true, vec![]); assert_eq!((&t.files[LAMP][..], &kept(&sh)[..]), (&new[..], &new[..]));
+    }
+    #[test] fn a_light_kept_differently_still_goes_back() {
+        let mut t = pretend::proxy(); let own = vec![0, 0xff, 0x40, 0x80, 0, 0, 0, 0]; t.files.insert(LAMP.into(), own.clone()); let sh = about("A4"); go(&sh, &mut t, 99, true, vec![trial(0).1]); assert_ne!(t.files[LAMP], own); go(&sh, &mut t, 99, true, vec![]); assert_eq!((&t.files[LAMP], kept(&sh)), (&own, own.clone()));
+    }
+    #[test] fn a_forgotten_one_is_not_put_back() {
+        let sh = about("A4"); let known = |a: &str| Known { address: a.into(), ..Default::default() }; go(&sh, &mut pretend::proxy(), 99, false, vec![trial(0).1]); let lent = || !sh.live.lock().unwrap().peak.lent.is_empty(); assert!(lent());
+        sh.live.lock().unwrap().peak.known = vec![known("A4"), known("B7")]; manage(&sh, &json!({"what": "forget", "address": "B7"})); assert!(lent()); manage(&sh, &json!({"what": "forget", "address": "A4"})); assert!(!lent());
+    }
+    #[test] fn stop_comes_before_the_light() {
+        for back in [true, false] {
+            let (mut t, show) = trial(1); let own = t.files[LAMP].clone(); let sh = about("A4"); go(&sh, &mut t, 99, false, vec![show]); t.files.insert("/p/app/stat/id".into(), vec![8]); sh.live.lock().unwrap().peak.back = back;
+            // Nothing is written to a hot one, and what is on trial is not taken for its own.
+            let (_, log) = go(&sh, &mut t, 99, false, vec![]); assert!(log.is_empty(), "{log:?}"); assert!(kept(&sh).starts_with(&own) && !t.files[LAMP].starts_with(&own)); sh.live.lock().unwrap().peak.back = back;
+            let (_, log) = go(&sh, &mut t, 99, false, vec![json!({"do": "stop"}), json!({"do": "x"}), json!({"do": "x"})]); assert_eq!(log[0].0, "/p/app/mc"); assert!(!log.iter().any(|x| x.1 && x.0.starts_with("/p/app/ltrn")), "{log:?}"); assert!(t.files[LAMP].starts_with(&own) && kept(&sh).starts_with(&own), "back once it has cooled");
+        }
+    }
+    #[test] fn a_drop_is_not_an_inhale() {
+        let mut t = toy(); t.files.insert("/p/app/stat/id".into(), vec![8]); t.files.insert("/p/app/led/dif".into(), 1.0f32.to_le_bytes().to_vec()); let c = Peak::open(&mut t).unwrap().copy().unwrap(); let sh = about("A4"); let start = Instant::now(); let at = |s: u64| start - Duration::from_secs(20 - s);
+        { let mut l = sh.live.lock().unwrap(); let p = &mut l.peak; p.copy = Some(c); p.back = true; for (d, s) in [(0.0, 7), (1.0, 8), (1.0, 12)] { p.pull.add(8, Some(d), Some(265.56f32 as f64), false, at(s)); } assert_eq!(p.pull.total, 4.0); }
+        // Eight seconds later it is back, with somebody inhaling. The four that were seen stay, and nothing is added for the gap.
+        go(&sh, &mut t, 99, false, vec![]); let p = sh.live.lock().unwrap().peak.pull.clone(); assert_eq!(p.total, 4.0, "{p:?}"); assert_eq!(p.line(Instant::now(), Some(0)).unwrap(), "🌬 Inhaled 4s");
     }
     #[test] fn dropped_in_the_middle() {
         let sh = Shared::new(Default::default()); let mut t = toy(); let c = Peak::open(&mut t).unwrap().copy().unwrap(); let hot = |t: &mut Toy| { t.files.insert("/p/app/stat/id".into(), vec![8]); };

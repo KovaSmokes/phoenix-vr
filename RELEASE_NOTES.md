@@ -1,16 +1,34 @@
-# Phoenix VR v1.10.3
-My Puffco brings over the lights from your New Proxy, and new lights and the live preview work on it too. Everything from 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.4
+My Puffco now works on a Quest without a PC. Everything from 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- My Puffco on Quest (beta): connect a Peak Pro or New Proxy to the headset itself, over Bluetooth. Turn the page on in Settings, under Phoenix VR.
+- My Puffco on Quest (beta): heat up and stop, change presets, make lights, and see your session, inhale seconds and dab count in your chatbox.
+- My Puffco on Quest (beta): parties. A party link does not open the app on the headset, so type the code in the Party tab.
+- My Puffco on Quest (beta): the wrist panel, your own photo of your Peak and colors from a picture are still only on Windows.
+
+### Changed
+- Pages and tabs slide in softly on Windows. They stay still while SteamVR is running, or when animations are turned off in Windows.
+- Heart rate on Quest: the message about the location permission says where to allow it.
+
+### Fixed
+- My Puffco: when the signal was lost during the live preview, the preview light stayed on your Peak or Proxy and was saved as its own light. Your own light is now put back after it connects again.
+- My Puffco: a Bluetooth speaker with "speaker" in its name was listed as a Peak, and Connect could pick it.
+- My Puffco: the time while the signal was lost could be counted as inhale seconds.
+
+### Good to know
+- My Puffco on Quest is brand new, so some things may not work yet. Keep your Peak or Proxy within reach while it is hot. If the signal is lost, stop it with its own button.
+
+### Added in 1.10.3
 - My Puffco (beta): the Lights tab shows the lights on your Proxy or Peak, with their colors and names. Copy one or all of them to My lights.
 - My Puffco (beta): lights from a Proxy work on a Peak, and lights from a Peak or ones you made work on a Proxy. Moving lights look similar on the other one, not exactly the same.
 - My Puffco (beta): Show it live, Lava lamp and Confetti work on a Proxy.
 
-### Changed
+### Changed in 1.10.3
 - My Puffco (beta): the light editor shows 12 lights for a Proxy.
 - My Puffco (beta): the brightness sliders for glass, middle, base and logo only show for a Peak, because a Proxy does not have those parts.
 
-### Fixed
+### Fixed in 1.10.3
 - My Puffco: the live preview switch stayed on when the preview did not work.
 
 ### Added in 1.10.2

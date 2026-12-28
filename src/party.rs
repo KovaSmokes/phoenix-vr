@@ -5,7 +5,8 @@ use crate::engine::Shared;
 use crate::opts::Opts;
 use crate::peak::Do;
 use serde_json::{json, Value};
-use std::net::{TcpStream, ToSocketAddrs};
+#[cfg(not(feature = "quest"))] use std::net::ToSocketAddrs;
+use std::net::TcpStream;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use tungstenite::stream::MaybeTlsStream;
@@ -62,19 +63,22 @@ fn learn(sh: &Shared, state: &str) {
     if let Some(t) = took.filter(|t| (3.0..90.0).contains(t)) { crate::log::write(&format!("party: this Peak took {t:.0} seconds to heat up")); sh.settings.lock().unwrap().peak.warm = Some(t); sh.save_soon(); }
 }
 fn link(sh: &Shared) {
+    // Nothing leaves a code there on a headset, where people type it.
+    if cfg!(feature = "quest") { return; }
     let Ok(t) = std::fs::read_to_string(file()) else { return }; let _ = std::fs::remove_file(file());
     if let Some(c) = code(&t) { crate::log::write("party: opened from a link"); { let mut s = sh.settings.lock().unwrap(); if !s.peak.on { s.peak.on = true; *sh.refresh_ui.lock().unwrap() = true; } } with(sh, |p| if p.code != c { p.asked = c; }); }
 }
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 fn dial(code: &str) -> Result<Socket, String> {
     let h = home(); let (tls, host) = match h.strip_prefix("https://") { Some(x) => (true, x), None => (false, h.trim_start_matches("http://")) }; let at = if host.contains(':') { host.to_string() } else { format!("{host}:{}", if tls { 443 } else { 80 }) };
-    let s = at.to_socket_addrs().map_err(|e| e.to_string())?.find_map(|a| TcpStream::connect_timeout(&a, Duration::from_secs(6)).ok()).ok_or("no answer")?;
+    #[cfg(not(feature = "quest"))] let all = at.to_socket_addrs().map_err(|e| e.to_string())?; #[cfg(feature = "quest")] let all = crate::quest::find(&at).map_err(|e| e.to_string())?.into_iter();
+    let s = { all }.find_map(|a| TcpStream::connect_timeout(&a, Duration::from_secs(6)).ok()).ok_or("no answer")?;
     let _ = s.set_nodelay(true); let _ = s.set_write_timeout(Some(Duration::from_secs(5))); let _ = s.set_read_timeout(Some(Duration::from_secs(8)));
     let (ws, _) = tungstenite::client_tls(format!("{}://{host}/ws/{code}", if tls { "wss" } else { "ws" }), s).map_err(|e| e.to_string())?;
     let t = match ws.get_ref() { MaybeTlsStream::Plain(s) => Some(s), MaybeTlsStream::Rustls(s) => Some(s.get_ref()), _ => None }; if let Some(s) = t { let _ = s.set_read_timeout(Some(Duration::from_millis(120))); }
     Ok(ws)
 }
-fn make() -> Result<String, String> { let v: Value = ureq::post(&format!("{}/new", home())).timeout(Duration::from_secs(10)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?; v["code"].as_str().and_then(code).ok_or("no code".into()) }
+fn make() -> Result<String, String> { let v: Value = crate::web::builder().build().post(&format!("{}/new", home())).timeout(Duration::from_secs(10)).call().map_err(|e| e.to_string())?.into_json().map_err(|e| e.to_string())?; v["code"].as_str().and_then(code).ok_or("no code".into()) }
 enum Out { Left, Gone, Full, Dropped(String), Closing }
 /// Somebody steps out right after the start, before the page has caught up. Their Peak was only just told to heat, so it is told to stop.
 fn late(sh: &Shared, secs: u64) { if with(sh, |p| p.fired.take_if(|t| t.elapsed() < Duration::from_secs(secs))).is_some() { if let Some(t) = sh.peak.lock().unwrap().as_ref() { let _ = t.send(Do::Act(json!({"do": "stop"}))); } } }
@@ -148,7 +152,19 @@ mod tests {
     /// The locked connection has to be built in, and a server that hangs up is an error, not a crash.
     #[test] fn locked_line() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); std::env::set_var("PHOENIX_PARTY", format!("https://localhost:{}", l.local_addr().unwrap().port()));
-        std::thread::spawn(move || { for s in l.incoming() { drop(s); } }); let e = dial("K7QF2M").err().unwrap(); std::env::remove_var("PHOENIX_PARTY"); assert!(!e.is_empty() && !e.to_lowercase().contains("url scheme"), "{e}");
+        std::thread::spawn(move || { for s in l.incoming() { drop(s); } }); #[cfg(feature = "quest")] looked_up("localhost"); let e = dial("K7QF2M").err().unwrap(); std::env::remove_var("PHOENIX_PARTY"); assert!(!e.is_empty() && !e.to_lowercase().contains("url scheme"), "{e}");
+        #[cfg(feature = "quest")] by_name();
+    }
+    /// Answers for Android, a little after it was asked.
+    #[cfg(feature = "quest")]
+    fn looked_up(host: &'static str) { std::thread::spawn(move || { let sh = Shared::new(Default::default()); for _ in 0..20 { std::thread::sleep(Duration::from_millis(50)); crate::quest::command(&sh, &json!({"cmd": "q_dns", "host": host, "ips": ["127.0.0.1"]})); } }); }
+    /// Only Android knows this name, so both ways to the server have to ask it, and the server still has to hear the name.
+    #[cfg(feature = "quest")]
+    fn by_name() {
+        use std::io::{Read, Write}; let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let port = l.local_addr().unwrap().port();
+        let t = std::thread::spawn(move || { let mut b = [0; 4096]; let (mut s, _) = l.accept().unwrap(); let n = s.read(&mut b).unwrap(); let web = String::from_utf8_lossy(&b[..n]).to_lowercase(); s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{\"code\":\"K7QF2M\"}").unwrap(); drop(s); let (mut s, _) = l.accept().unwrap(); let n = s.read(&mut b).unwrap(); (web, b[..n].to_vec()) });
+        std::env::set_var("PHOENIX_PARTY", format!("http://party.test:{port}")); looked_up("party.test"); let c = make(); std::env::set_var("PHOENIX_PARTY", format!("https://party.test:{port}")); looked_up("party.test"); let e = dial("K7QF2M"); std::env::remove_var("PHOENIX_PARTY");
+        assert_eq!(c.as_deref(), Ok("K7QF2M")); assert!(e.is_err()); let (web, hello) = t.join().unwrap(); assert!(web.contains("host: party.test"), "{web}"); assert!(hello[0] == 22 && hello.windows(10).any(|w| w == b"party.test"), "the locked line names the server");
     }
     #[test] fn codes_and_lines() {
         assert_eq!(code("https://phoenix-party.kova.workers.dev/k7qf2m/").as_deref(), Some("K7QF2M")); assert_eq!(code("https://kovasmokes.github.io/phoenix-vr/party/#K7QF2M").as_deref(), Some("K7QF2M")); assert_eq!(code(" K7Q-F2M ").as_deref(), Some("K7QF2M")); for bad in ["", "K7QF2", "K7QF2O", "https://x.dev/", "../../x"] { assert_eq!(code(bad), None, "{bad}"); }

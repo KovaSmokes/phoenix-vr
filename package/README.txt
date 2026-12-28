@@ -1,4 +1,4 @@
-Phoenix VR 1.10.3
+Phoenix VR 1.10.4
 Your VRChat chatbox, live. Free.
 
 START
@@ -30,10 +30,12 @@ Set your own keys under Options, Hotkeys. They work while you are in VRChat.
 The AFK hotkey is also in the sidebar, under Away.
 
 MY PUFFCO (BETA)
-For a Puffco Peak Pro. It is off until you turn on "Show the My Puffco page, for a
-Peak Pro" under Options, Phoenix VR. For adults only. It uses Bluetooth, so close
-the Puffco app on your phone first. You can heat up and stop, edit presets, make
-your own lights, and show the session in the chatbox.
+For a Puffco Peak Pro or New Proxy. It is off until you turn on "Show the My Puffco
+page, for a Peak Pro or New Proxy" in Settings, under Phoenix VR. For adults only.
+It uses Bluetooth, so close the Puffco app on your phone first. You can heat up and
+stop, edit presets, make your own lights, and show the session in the chatbox.
+It also works in the Quest app, without a PC. The wrist panel, your own photo and
+colors from a picture are only on Windows.
 Never leave your Peak unattended while it is hot, and keep it within reach
 when you heat it from here. If Phoenix VR and your Peak lose each other, stop it
 with the button on the Peak.

@@ -58,6 +58,7 @@ pub fn command(sh: &Shared, v: &Value) -> bool {
             if let Some(x) = l.hr.found.iter_mut().find(|x| x.address == a) { if !n.is_empty() { x.name = n; } x.hr |= hr; x.signal = sig; x.seen = Instant::now(); } else { l.hr.found.push(Found { address: a, name: n, hr, signal: sig, seen: Instant::now() }); }
         }
         "q_beat" => { let d = v["bytes"].as_array().map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0) as u8).collect::<Vec<_>>()).unwrap_or_default(); if let Some(b) = crate::live::parse_hr(&d) { sh.live.lock().unwrap().hr.push(b, Instant::now(), day()); } }
+        "q_puff" => crate::puffq::heard(v),
         "q_log" => crate::log::write(&t("text")),
         "test_song" => { ACCESS.store(v["access"] == true, std::sync::atomic::Ordering::Relaxed); return false; }
         "music_access" => act(json!({"act": "music_access"})),

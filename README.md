@@ -15,7 +15,7 @@ A free Windows app that shows your status messages, heart rate (beta), music wit
 
 Close any other chatbox app first, or the two will keep replacing each other. For Windows 10 and 11.
 
-On a Quest without a PC, install `PhoenixVR-Quest.apk` from the same release, with SideQuest for example.
+On a Quest without a PC, install `PhoenixVR-Quest.apk` from the same release, with SideQuest for example. My Puffco (beta) works there too, over the headset's own Bluetooth.
 
 ## Updating
 
@@ -75,7 +75,7 @@ Press **Go AFK**, or let it notice when you stop moving. Your away message shows
 
 - VRChat radar: the world you are in, how many people are there, and who joins or leaves
 - VR performance and gear battery, read from SteamVR
-- My Puffco (beta), for adults with a Puffco Peak Pro: heat up, edit presets, make your own lights, use it from your wrist in SteamVR, and heat up together in a party. Off until you turn it on under Options
+- My Puffco (beta), for adults with a Puffco Peak Pro or New Proxy: heat up, edit presets, make your own lights, and heat up together in a party. It works on Windows and on a Quest without a PC. With SteamVR you can also use it from your wrist. Off until you turn it on in Settings, under Phoenix VR
 - Window activity, with private apps and your own names for them
 - TikTok live: your viewers, gifts and new followers, read from the free [TikFinity](https://tikfinity.zerody.one/) desktop app
 - Weather, time zones, network speed and Soundpad

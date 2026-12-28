@@ -24,6 +24,7 @@ pub struct Osc { sock: Option<UdpSocket> }
 impl Osc {
     pub fn new() -> Osc { Osc { sock: UdpSocket::bind("0.0.0.0:0").ok() } }
     pub fn send(&self, host: &str, port: u16, addr: &str, args: &[Arg]) -> bool {
+        #[cfg(test)] if port == 9000 { return true; } // Tests never write into a VRChat that is open on this PC.
         self.sock.as_ref().map(|s| s.send_to(&packet(addr, args), (host, port)).is_ok()).unwrap_or(false)
     }
 }

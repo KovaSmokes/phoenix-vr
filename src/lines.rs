@@ -244,7 +244,6 @@ fn battery(c: &Ctx, o: &Opts) -> Option<String> {
     join(c.l.gear.iter().filter(|g| o.b(match g.0 { 'h' => "g_hmd", 'c' => "g_con", _ => "g_trk" }) && (!o.b("g_lowonly") || (g.2 as f64) < low)).map(|g| Some(format!("{}{} {}{}", if (g.2 as f64) < low { "🪫" } else { "" }, o.lab("g_sm", &g.1), g.2, o.lab("g_sm", "%")))).collect(), " ").map(|t| format!("{}{t}", if t.starts_with("🪫") { "" } else { front }))
 }
 /// How many dabs today, for the normal chatbox and for a session.
-#[cfg(not(feature = "quest"))]
 pub fn dabs(o: &Opts, n: u32) -> String { format!("💨 {n} {}", o.l(if n == 1 { "dab today" } else { "dabs today" })) }
 /// The feature's line, or nothing when it has nothing to say.
 pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
@@ -257,7 +256,6 @@ pub fn line(f: &Feature, c: &Ctx) -> Option<String> {
         "music" | "spotify" => { let m = song_line(&f.id, c, &o); let y = if m.is_some() && sung(c, &o, &f.id) { lyric(c, &o, &f.id, 90).map(|t| crate::tunes::lyric(t, c)) } else { None }; join(vec![m, y], &c.s.sep) }
         "pc" => pc(c, &o), "net" => net(c, &o), "weather" => weather(c, &o), "world" => radar(c, &o), "fps" => fps(c, &o), "battery" => battery(c, &o), "tiktok" => tiktok(c, &o),
         "time" => { let (t, z) = clock(c, &o); join(vec![full(o.s("t_lab")).map(|w| o.lab("t_sm", &w)), Some(t), some(o.b("t_z") && matches!(c.tight, 0 | 4), || o.lab("t_sm", &z))], " ") }
-        #[cfg(not(feature = "quest"))]
         "dabs" => { let n = c.l.peak.dabs.last(crate::win::day(), 1); (c.s.peak.on && n > 0).then(|| dabs(&o, n)) }
         "sound" => c.l.sound.as_ref().filter(|x| c.now.duration_since(x.1) < Duration::try_from_secs_f64(o.n("k_secs")).unwrap_or_default()).and_then(|x| join(vec![full(o.s("k_icon")), full(o.s("k_words")).map(|w| o.lab("k_sm", &w)), Some(clip(&x.0, 40))], " ")),
         id => crate::x::line(id, c),
@@ -299,7 +297,6 @@ fn fits(text: &str, spare: usize) -> bool { fits_in(text, spare, (0, 0)) }
 /// With some letters and lines kept free for what goes around it later.
 fn fits_in(text: &str, spare: usize, free: (usize, usize)) -> bool { len(text) + spare + free.0 <= LIMIT && crate::compose::rows(text) + free.1 <= crate::compose::LINES }
 /// A few lines that take over the whole chatbox, inside the layout when there is room.
-#[cfg(not(feature = "quest"))]
 pub fn takeover(s: &Settings, id: &str, lines: &[String]) -> Built {
     let items: Vec<_> = lines.iter().map(|t| (id.to_string(), t.clone())).collect();
     let (parts, text) = thinner(s).iter().map(|y| render(&items, y, "\n")).find(|r| fits(&r.1, 0)).unwrap_or_else(|| render(&items, &Layout::default(), "\n"));
@@ -621,7 +618,7 @@ mod tests {
         l.media.lyrics = vec![(0.0, "till I'm not alive".into())]; assert!(go(&s, &l).text.contains("Staind ★\n★ ♪ till I'm not alive ★\n★ 🕐"));
         s.sep = " | ".into(); assert!(go(&s, &l).text.starts_with("〜〜\n★ 💬 Come say hi~ | 🎵")); s.sep = "\n".into();
         // The decoration gives way before any feature or lyric.
-        s.status.sets[0].messages = vec!["m".repeat(100)]; let b = go(&s, &l); assert!(b.dropped.is_empty() && b.text.contains("till") && len(&b.text) <= LIMIT, "{}", b.text); assert!(!b.text.contains('★'));
+        s.status.sets[0].messages = vec!["m".repeat(101)]; let b = go(&s, &l); assert!(b.dropped.is_empty() && b.text.contains("till") && len(&b.text) <= LIMIT, "{}", b.text); assert!(!b.text.contains('★'));
         s.opts.insert("give".into(), false.into()); s.status.sets[0].messages = vec!["m".repeat(125)]; let b = go(&s, &l); assert!(b.text.contains('★') && !b.dropped.is_empty() && len(&b.text) <= LIMIT, "{}", b.text);
         s.status.sets[0].messages = vec!["m".repeat(144)]; assert!(len(&go(&s, &l).text) <= LIMIT); assert_eq!(alone(&s, "say", "hi".into()).text, "〜〜\n★ hi ★\n〜〜"); assert_eq!(len(&alone(&s, "say", "z".repeat(144)).text), 144);
         for f in &mut s.features { f.on = false; } assert_eq!(go(&s, &l).text, "");

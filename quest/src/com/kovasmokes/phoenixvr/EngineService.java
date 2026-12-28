@@ -50,7 +50,8 @@ public class EngineService extends Service {
     private BufferedWriter in;
     private PowerManager.WakeLock awake;
     private Heart heart;
-    private boolean closing;
+    private Puffco puff;
+    private boolean closing, wanted, found;
     private int restarts;
     private long asleepSince;
 
@@ -63,7 +64,7 @@ public class EngineService extends Service {
     }
 
     static void send(String json) { EngineService s = me; if (s != null) s.write(json); }
-    static void send(JSONObject o) { send(o.toString()); }
+    static void send(JSONObject o) { if (me != null && "found".equals(o.optString("what"))) me.found = true; send(o.toString()); }
     static void note(String text) { Log.i(TAG, text); try { send(new JSONObject().put("cmd", "q_log").put("text", text)); } catch (Exception e) { Log.e(TAG, "note", e); } }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -76,6 +77,7 @@ public class EngineService extends Service {
         awake.setReferenceCounted(false);
         awake.acquire();
         heart = new Heart(this);
+        puff = new Puffco(this);
         launch();
         main.post(minute);
         main.post(second);
@@ -91,6 +93,7 @@ public class EngineService extends Service {
         closing = true;
         main.removeCallbacksAndMessages(null);
         heart.stop();
+        puff.end();
         final BufferedWriter w = in;
         final Process p = engine;
         // The engine saves and clears the chatbox when its input ends.
@@ -166,6 +169,8 @@ public class EngineService extends Service {
         Log.e(TAG, "engine ended with " + code);
         final int c = code;
         main.post(new Runnable() { public void run() {
+            // Nobody is left to use the Puffco, and a new engine knows nothing about it.
+            calm(); puff.stop();
             if (++restarts > 3) { MainActivity.problem("Phoenix VR stopped working (code " + c + ").\n\nClose it and open it again."); return; }
             main.postDelayed(new Runnable() { public void run() { launch(); send("{\"cmd\":\"ready\"}"); } }, 1000);
         } });
@@ -187,13 +192,15 @@ public class EngineService extends Service {
     }
 
     private void act(JSONObject o) {
+        if (closing) return;
         String a = o.optString("act");
         try {
             if (a.equals("open")) startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(o.getString("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            else if (a.equals("scan")) { if (MainActivity.allowed(this)) heart.scan(); else if (MainActivity.me != null) MainActivity.me.ask(); }
+            else if (a.equals("scan")) { if (MainActivity.allowed(this)) heart.scan(); else if (MainActivity.me != null) MainActivity.me.ask(7); }
             else if (a.equals("stop_scan")) heart.stopScan(true);
             else if (a.equals("connect")) heart.connect(o.getString("address"), o.optString("name"), o.optBoolean("auto"));
             else if (a.equals("forget")) heart.forget();
+            else if (a.equals("puff")) puff(o);
             else if (a.equals("media")) MusicService.press(o.optString("do"), o.optBoolean("spot"));
             else if (a.equals("music_access")) { if (MainActivity.me != null) MainActivity.me.musicAccess(); }
             else if (a.equals("install")) install(new File(o.getString("file")));
@@ -206,6 +213,25 @@ public class EngineService extends Service {
     }
 
     void scan() { heart.scan(); }
+    /** The answer about location can come after the search is over, and then nothing starts. */
+    void puffScan() {
+        if (!wanted) return;
+        calm(); found = false;
+        String p = heart.problem(true);
+        puff.scan(p);
+        if (p == null && heart.dark()) main.postDelayed(blind, 10000);
+    }
+    private void calm() { wanted = false; main.removeCallbacks(blind); }
+    private final Runnable blind = new Runnable() { public void run() { if (!found && heart.dark()) Puffco.trouble("Location is off in the headset settings, and Android finds no Bluetooth devices without it. Turn it on, then search again. Your location is never used."); } };
+    private void puff(JSONObject o) throws Exception {
+        String d = o.optString("do");
+        if (d.equals("send")) puff.send(o.getLong("n"), o.getString("hex"));
+        else if (d.equals("scan")) { wanted = true; if (MainActivity.allowed(this) || MainActivity.me == null) puffScan(); else MainActivity.me.ask(8); }
+        else if (d.equals("quiet")) { calm(); puff.quiet(); }
+        else if (d.equals("open")) puff.open(o.getLong("n"), o.getString("address"));
+        else if (d.equals("close")) puff.close(o.getLong("n"));
+        else if (d.equals("unpair")) puff.unpair(o.getString("address"));
+    }
 
     private static void update(String msg) { try { send(new JSONObject().put("cmd", "q_update").put("msg", msg)); } catch (Exception e) { Log.e(TAG, "update", e); } }
 

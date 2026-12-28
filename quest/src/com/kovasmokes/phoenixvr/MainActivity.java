@@ -87,8 +87,9 @@ public class MainActivity extends Activity {
     private void message(String t) { new AlertDialog.Builder(this).setTitle("Phoenix VR").setMessage(t).setPositiveButton("OK", null).show(); }
     void say(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 
-    void ask() { requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, 7); }
-    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { if (code == 7 && EngineService.me != null) EngineService.me.scan(); }
+    /** 7 asks for a heart rate search and 8 for a Puffco. */
+    void ask(int why) { requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, why); }
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { if (EngineService.me == null) return; if (code == 7) EngineService.me.scan(); else if (code == 8) EngineService.me.puffScan(); }
 
     void musicAccess() {
         try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }

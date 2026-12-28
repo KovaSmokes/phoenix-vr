@@ -61,7 +61,7 @@ PX.page({ id: 'heart', name: 'Heart rate', art: 'heart', group: 'Your chatbox', 
 PX.page({ id: 'themes', name: 'Themes', art: 'themes', group: 'Phoenix VR', order: 40, sub: 'How Phoenix VR itself looks', words: 'color dark light', view: (a, s) => a.themes(s) });
 PX.page({ id: 'options', name: 'Settings', art: 'settings', group: 'Phoenix VR', order: 41, split: true, sub: 'Every option, feature by feature', words: 'options', view: (a, s, l) => a.options(s, l) });
 PX.page({ id: 'updates', name: 'Updates', art: 'update', group: 'Phoenix VR', order: 42, sub: 'New versions, and what changed', view: (a, s, l) => a.updates(s, l) });
-PX.page({ id: 'peak', name: 'My Puffco', art: 'dabs', group: 'Phoenix VR', order: 43, sub: 'Your Peak or Proxy', words: 'puffco peak proxy dab', hide: (a, s, l) => l.quest || !s.peak || !s.peak.on, view: (a, s, l) => a.puffco(s, l) });
+PX.page({ id: 'peak', name: 'My Puffco', art: 'dabs', group: 'Phoenix VR', order: 43, sub: 'Your Peak or Proxy', words: 'puffco peak proxy dab', hide: (a, s, l) => !s.peak || !s.peak.on, view: (a, s, l) => a.puffco(s, l) });
 PX.page({ id: 'crew', name: 'First flight', art: 'crew', group: 'Phoenix VR', order: 44, sub: 'The people who tried it first', hide: (a) => !a.state.found, view: (a) => a.crew() });
 // Reached from other pages, so they are not in the sidebar.
 PX.page({ id: 'status', name: 'Messages', art: 'status', side: false, from: 'chatbox', sub: 'Your status messages and away messages', words: 'status afk away', view: (a, s, l) => html`${a.sets(s, l)}${a.status(s, l)}` });
@@ -76,7 +76,7 @@ const Shell = ({ app, s, l }) => {
   const find = html`<button class="findbtn" title="Find anything (Ctrl K)" onClick=${() => app.setState({ find: true })}><${Svg} d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" size=${17} /><span class="grow">Find anything</span><kbd>Ctrl K</kbd></button>`;
   const groups = [...new Set(see.filter((p) => p.side !== false).map((p) => p.group || ''))].sort((a, b) => ['', 'Your chatbox', 'In VR', 'VRChat', 'Phoenix VR'].indexOf(a) - ['', 'Your chatbox', 'In VR', 'VRChat', 'Phoenix VR'].indexOf(b));
   const title = at.id === 'peak' && app.state.g ? app.state.g.name || 'New light' : at.title ? at.title(app, s, l) : typeof at.name === 'function' ? at.name(app, s, l) : at.name; const sub = typeof at.sub === 'function' ? at.sub(app, s, l) : at.sub; const back = at.from || (simple && at.id !== 'home' ? 'home' : '');
-  return html`<div class=${cx('shell', simple && 'simple', app.x('shell').compact && 'compact')}>
+  return html`<div class=${cx('shell', !l.vrInfo && 'moves', simple && 'simple', app.x('shell').compact && 'compact')}>
     ${!simple && html`<nav class="nav" aria-label="Pages">${mode}${brand}${find}
       ${groups.map((g) => html`<div class="navgroup" key=${g}>${g && html`<div class="navname">${g}</div>`}${see.filter((p) => p.side !== false && (p.group || '') === g).map((p) => html`<button key=${p.id} class=${p.id === at.id || p.id === at.from ? 'on' : ''} title=${p.name} aria-current=${p.id === at.id ? 'page' : 'false'} onClick=${() => go(p.id)}><${Art} id=${p.art} size=${21} /><span>${p.name}</span>${p.tag && html`<em class="beta">${p.tag}</em>`}${p.id === 'updates' && l.update.phase === 'ready' && html`<em class="beta">New</em>`}</button>`)}</div>`)}</nav>`}
     <main class=${cx('page', at.split && 'split')} key=${at.id}>
@@ -109,5 +109,8 @@ const Dock = ({ app, s, l }) => {
     ${talk.phrases.length > 0 && html`<section><strong>Quick phrases</strong><div class="chips">${talk.phrases.slice(0, 14).map((p) => html`<button key=${p.id} class="chip" onClick=${() => app.doX('talk', 'say', { text: p.text })}>${p.text}</button>`)}</div></section>`}
   </aside>`;
 };
+// What a tab opens slides in softly. Not in VR, and not when Windows' own animations are off. Clicking the open tab again does nothing.
+addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.tabs button,.optnav button,.swap button'); if (!b || window.INVR || matchMedia('(prefers-reduced-motion:reduce)').matches || b.matches('.on,[aria-selected=true],[aria-pressed=true]')) return;
+  requestAnimationFrame(() => setTimeout(() => { if (!b.isConnected) return; const bar = b.closest('.tabs,.optnav,.swap'); for (let n = bar.nextElementSibling; n; n = n.nextElementSibling) n.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.7,.3,1)' }); })); }, true);
 // Ctrl K from anywhere, and no surprise from Escape in a text box.
 addEventListener('keydown', (e) => { if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && window.APP && !window.APP.drop) { e.preventDefault(); window.APP.setState({ find: true }); } });

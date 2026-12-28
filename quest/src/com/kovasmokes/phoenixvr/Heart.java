@@ -20,6 +20,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
@@ -118,16 +119,24 @@ class Heart {
     private BluetoothAdapter adapter() { BluetoothManager m = (BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE); return m == null ? null : m.getAdapter(); }
 
     /** Plain words for why Bluetooth can't be used, or null when it can. */
-    private String problem(boolean search) {
+    String problem(boolean search) {
         BluetoothAdapter a = adapter();
         if (a == null) return "This headset does not let apps use Bluetooth.";
         if (!a.isEnabled()) return "Bluetooth is off. Turn it on in the headset settings.";
         if (search) {
-            if (!MainActivity.allowed(c)) return "Phoenix VR needs the location permission to look for Bluetooth devices. Android asks for it, and your location is never used.";
-            LocationManager l = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-            try { if (l != null && !l.isProviderEnabled(LocationManager.GPS_PROVIDER) && !l.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) EngineService.note("location is off, so a search may find nothing"); } catch (Exception e) { EngineService.note("location check " + e); }
+            if (!MainActivity.allowed(c)) return "Phoenix VR needs the location permission to look for Bluetooth devices. If Android does not ask, allow it in the headset settings. Your location is never used.";
+            if (dark()) EngineService.note("location is off, so a search may find nothing");
         }
         return null;
+    }
+
+    /** Whether location is switched off for the whole headset. */
+    boolean dark() {
+        LocationManager l = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+        if (l == null) return false;
+        // Newer than the kit this is compiled with.
+        if (Build.VERSION.SDK_INT >= 28) try { return !(Boolean) LocationManager.class.getMethod("isLocationEnabled").invoke(l); } catch (Exception e) { EngineService.note("location check " + e); }
+        try { return !l.isProviderEnabled(LocationManager.GPS_PROVIDER) && !l.isProviderEnabled(LocationManager.NETWORK_PROVIDER); } catch (Exception e) { EngineService.note("location check " + e); return false; }
     }
 
     void scan() {

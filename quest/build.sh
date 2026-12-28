@@ -13,10 +13,11 @@ IFS=. read -r a b c <<< "$version"; code=$((a * 10000 + b * 100 + c))
 w=$(mktemp -d)
 mkdir -p "$w/gen" "$w/cls" "$w/apk/lib/arm64-v8a" "$w/assets"
 cp -r ../ui "$w/assets/ui"
+mkdir "$w/assets/ui/peakpic"; for x in ../assets/peak/*.png; do cp "$x" "$w/assets/ui/peakpic/color-$(basename "$x")"; done
 { cat ../package/LICENSES.txt; printf '\n\nThe Quest version also includes musl libc (MIT).\n\n'; cat MUSL-LICENSE.txt; } > "$w/assets/LICENSES.txt"
 aapt package -f -m -J "$w/gen" -M AndroidManifest.xml -S res -I "$kit"
 "$jdk/javac" -nowarn -source 8 -target 8 -encoding UTF-8 -bootclasspath "$kit" -d "$w/cls" $(find src "$w/gen" -name '*.java')
-for x in MainActivity EngineService MusicService Heart; do test -f "$w/cls/com/kovasmokes/phoenixvr/$x.class"; done
+for x in MainActivity EngineService MusicService Heart Puffco; do test -f "$w/cls/com/kovasmokes/phoenixvr/$x.class"; done
 dalvik-exchange --dex --min-sdk-version=26 --output="$w/apk/classes.dex" "$w/cls"
 cp "$engine" "$w/apk/lib/arm64-v8a/libphoenix.so"
 aapt package -f -M AndroidManifest.xml --version-code "$code" --version-name "$version" -S res -A "$w/assets" -I "$kit" -F "$w/raw.apk" "$w/apk"

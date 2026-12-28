@@ -151,7 +151,7 @@ pub struct Paint { pub back: Rgb, pub ink: Rgb, pub accent: Rgb }
 pub fn rgb(h: &str) -> Option<Rgb> { let n = u32::from_str_radix(h.strip_prefix('#')?, 16).ok()?; Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]) }
 pub fn bright(c: Rgb) -> f32 { 0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32 }
 pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb { std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t) as u8) }
-pub struct Pic { pub w: usize, pub h: usize, pub px: Vec<u8> }
+pub use crate::peak::Pic;
 pub fn font(bold: bool) -> &'static fontdue::Font { static F: OnceLock<[fontdue::Font; 2]> = OnceLock::new(); let f = F.get_or_init(|| [&include_bytes!("fonts/geist-400.ttf")[..], &include_bytes!("fonts/geist-600.ttf")[..]].map(|b| fontdue::Font::from_bytes(b, fontdue::FontSettings { scale: 60.0, ..Default::default() }).expect("font"))); &f[bold as usize] }
 impl Pic {
     pub fn new(w: f32, h: f32) -> Pic { let (w, h) = ((w * S) as usize, (h * S) as usize); Pic { w, h, px: vec![0; w * h * 4] } }

@@ -262,6 +262,7 @@ mod headset {
     pub fn idle_secs() -> u64 { u64::MAX }
     pub fn foreground_pid() -> u32 { std::process::id() }
     pub fn app_name(_: u32) -> Option<String> { None }
+    pub fn party_links(_: bool) {}
     pub fn start_with_windows(_: bool) {}
 }
 #[cfg(feature = "quest")]

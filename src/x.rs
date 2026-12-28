@@ -97,7 +97,7 @@ mod tests {
         // An automation makes room for AFK, something said does not.
         sh.live.lock().unwrap().x.show = None; crate::preset::pretend(&sh, "by itself"); assert!(text().contains("AFK")); sh.live.lock().unwrap().x.show = None; sh.command(r#"{"cmd":"say","text":"typed it"}"#); assert!(text().contains("typed it"));
         // A party has the chatbox: the automation goes, and what somebody sent stays.
-        #[cfg(not(feature = "quest"))] { { let mut l = sh.live.lock().unwrap(); l.away = false; l.say = None; l.party.state = "in".into(); l.party.ready = true; } sh.settings.lock().unwrap().peak.on = true; crate::preset::pretend(&sh, "by itself"); assert!(text().contains("Puffco party")); crate::preset::look(&sh); assert!(sh.live.lock().unwrap().x.show.is_none()); show(&sh, "hey", 5.0, false); assert!(text().contains("hey")); }
+        { { let mut l = sh.live.lock().unwrap(); l.away = false; l.say = None; l.party.state = "in".into(); l.party.ready = true; } sh.settings.lock().unwrap().peak.on = true; crate::preset::pretend(&sh, "by itself"); assert!(text().contains("Puffco party")); crate::preset::look(&sh); assert!(sh.live.lock().unwrap().x.show.is_none()); show(&sh, "hey", 5.0, false); assert!(text().contains("hey")); }
     }
     #[test] fn empty_rows_count() {
         let b = Built { text: "a\n".repeat(9), parts: vec![], dropped: vec![], close: false }; assert_eq!(crate::compose::rows(&b.text), 10); assert_eq!(limits(b).text.split('\n').count(), 9);

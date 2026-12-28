@@ -19,7 +19,7 @@ const HEART: GUID = sig(0x180d);
 const MEASURE: GUID = sig(0x2a37);
 const BATTERY: GUID = sig(0x180f);
 const LEVEL: GUID = sig(0x2a19);
-pub fn mac(a: u64) -> String { (0..6).rev().map(|i| format!("{:02X}", (a >> (i * 8)) & 255)).collect::<Vec<_>>().join(":") }
+pub use crate::seek::mac;
 pub fn bytes(b: &IBuffer) -> windows::core::Result<Vec<u8>> { let r = DataReader::FromBuffer(b)?; let mut v = vec![0; r.UnconsumedBufferLength()? as usize]; r.ReadBytes(&mut v)?; Ok(v) }
 struct Link { device: BluetoothLEDevice, service: GattDeviceService, ch: GattCharacteristic, token: i64 }
 impl Drop for Link {

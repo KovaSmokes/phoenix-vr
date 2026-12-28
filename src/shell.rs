@@ -183,8 +183,7 @@ fn put_back(sh: &Shared, mut n: Settings, back: bool) {
         let mut s = sh.settings.lock().unwrap();
         let was = s.peak.on; n.rev = s.rev; *s = n; (was != s.peak.on).then_some(s.peak.on)
     };
-    #[cfg(not(feature = "quest"))] if let Some(on) = peak { crate::win::party_links(on); }
-    #[cfg(feature = "quest")] let _ = peak;
+    if let Some(on) = peak { crate::win::party_links(on); }
     crate::x::change(sh, |_| {}); *sh.poke.lock().unwrap() += 1;
     let mut l = sh.live.lock().unwrap(); l.wx = Default::default(); l.cur = 0; l.x.shell.undo = true; l.x.shell.at = "backup"; l.x.shell.ok = true; l.x.shell.msg = if back { "Back to how it was.".into() } else { "Your backup is in place.".into() };
 }
