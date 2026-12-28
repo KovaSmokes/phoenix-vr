@@ -5,19 +5,24 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 #[derive(Default)]
-pub struct Radar { pub world: String, pub kind: String, pub region: String, pub people: HashSet<String>, pub worlds: u32, pub met: HashSet<String>, pub event: Option<(char, String, Instant)>, pub entered: i64, me: String }
+pub struct Radar { pub world: String, pub kind: String, pub region: String, pub people: HashSet<String>, pub worlds: u32, pub met: HashSet<String>, pub event: Option<(char, String, Instant)>, pub entered: i64, me: String, /// Which room this is, the same for everybody in it. It never leaves this PC as it is.
+    pub room: String }
 fn secs(line: &str) -> Option<i64> {
     let t = line.get(11..19)?;
     let mut p = t.split(':').map(|x| x.parse::<i64>().ok());
     Some(p.next()?? * 3600 + p.next()?? * 60 + p.next()??)
 }
 pub fn person(s: &str) -> String { let s = s.trim(); match s.rfind(" (usr_") { Some(i) => s[..i].trim().to_string(), None => s.to_string() } }
+/// The person's own name, out of the line VRChat writes for everybody in a room: `Initialized PlayerAPI "Alex" is local`. Older versions said it after signing in.
+pub fn own(m: &str) -> Option<String> { if let Some(n) = m.strip_prefix("User Authenticated: ") { return Some(person(n)); } let r = m.strip_prefix("[Behaviour] Initialized PlayerAPI \"")?; r.trim_end().strip_suffix("\" is local").map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) }
 fn room(id: &str) -> (String, String) {
     let kind = if id.contains("~group(") { if id.contains("groupAccessType(public)") { "Group Public" } else if id.contains("groupAccessType(plus)") { "Group+" } else { "Group" } }
         else if id.contains("~private(") { if id.contains("~canRequestInvite") { "Invite+" } else { "Invite" } } else if id.contains("~hidden(") { "Friends+" } else if id.contains("~friends(") { "Friends" } else { "Public" };
     let r = id.split("~region(").nth(1).and_then(|x| x.split(')').next()).unwrap_or("us");
     (kind.into(), match r { "us" => "US West", "use" => "US East", "eu" => "Europe", "jp" => "Japan", x => x }.into())
 }
+/// The room out of a log line, without what could differ between two people in it.
+fn same(id: &str) -> String { let id = id.split_whitespace().next().unwrap_or(""); if !id.contains(':') { return String::new(); } let mut p = id.split('~'); let first = p.next().unwrap_or(""); let mut rest: Vec<&str> = p.filter(|x| !x.starts_with("nonce(")).collect(); rest.sort(); std::iter::once(first).chain(rest).collect::<Vec<_>>().join("~") }
 impl Radar {
     /// The person's own name, once the log has said it.
     pub fn me(&self) -> &str { &self.me }
@@ -27,10 +32,12 @@ impl Radar {
         if let Some(n) = after("[Behaviour] Entering Room: ") {
             self.world = n.into(); self.people.clear(); self.worlds += 1; self.entered = now; self.event = None;
         } else if let Some(id) = after("[Behaviour] Joining wrld_") {
-            let (k, r) = room(id); self.kind = k; self.region = r;
+            let (k, r) = room(id); self.kind = k; self.region = r; self.room = same(id);
         } else if line.contains("[Behaviour] OnLeftRoom") || line.contains("VRCApplication: HandleApplicationQuit") {
-            self.world.clear(); self.people.clear(); self.event = None;
-        } else if let Some(n) = after("User Authenticated: ") { self.me = person(n);
+            self.world.clear(); self.people.clear(); self.event = None; self.room.clear();
+        } else if let Some(n) = line.split_once("-  ").and_then(|x| own(x.1.trim())) {
+            // It comes right after the person was announced like everybody else.
+            self.met.remove(&n); self.me = n;
         } else if let Some(n) = after("[Behaviour] OnPlayerJoined ") {
             let p = person(n);
             if p.is_empty() { return; }
@@ -74,6 +81,17 @@ pub fn run(sh: Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn who_am_i() {
+        let mut r = Radar::default(); for x in ["[Behaviour] Joining wrld_aa:1~region(use)", "[Behaviour] Entering Room: A", "[Behaviour] OnPlayerJoined Robin (usr_2)", "[Behaviour] OnPlayerJoined ༒Kova༒ (usr_1)", "[Behaviour] Initialized PlayerAPI \"Robin\" is remote", "[Behaviour] Initialized PlayerAPI \"༒Kova༒\" is local"] { r.line(&format!("2026.12.28 00:04:29 Debug      -  {x}"), true); }
+        assert_eq!(r.me(), "༒Kova༒"); assert_eq!((r.people.len(), r.met.len()), (2, 1)); assert!(r.met.contains("Robin"));
+        assert_eq!(own("[Behaviour] Initialized PlayerAPI \"a \" b\" is local").as_deref(), Some("a \" b")); assert_eq!(own("User Authenticated: Sam (x) (usr_2)").as_deref(), Some("Sam (x)")); assert_eq!(own("[Behaviour] Initialized PlayerAPI \"\" is local"), None);
+        r.line("2026.12.28 00:05:00 Debug      -  World says: [Behaviour] Initialized PlayerAPI \"Robin\" is local", true); assert_eq!(r.me(), "༒Kova༒", "a world cannot say who this is");
+    }
+    #[test] fn same_room() {
+        let mut a = Radar::default(); let mut b = Radar::default(); let j = |r: &mut Radar, t: &str| r.line(&format!("2026.12.23 00:38:10 Debug      -  [Behaviour] {t}"), true);
+        j(&mut a, "Joining wrld_aa:123~hidden(usr_9)~region(use)~nonce(1)"); j(&mut a, "Entering Room: A"); j(&mut b, "Entering Room: A"); j(&mut b, "Joining wrld_aa:123~region(use)~hidden(usr_9)"); assert_eq!(a.room, b.room); assert!(!a.room.is_empty());
+        j(&mut b, "Joining wrld_aa:124~region(use)~hidden(usr_9)"); assert_ne!(a.room, b.room); j(&mut a, "OnLeftRoom"); assert!(a.room.is_empty());
+    }
     #[test] fn log() {
         let mut r = Radar::default();
         for x in ["2026.12.23 00:38:01 Debug      -  User Authenticated: Alex (usr_1)", "2026.12.23 00:38:10 Debug      -  [Behaviour] Joining wrld_aa:123~hidden(usr_9)~region(use)", "2026.12.23 00:38:12 Debug      -  [Behaviour] Entering Room: Rooftop Lounge",

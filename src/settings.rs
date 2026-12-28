@@ -31,7 +31,9 @@ pub struct Peak { /// Keeps a session out of the chatbox.
     pub nick: String, /// Keeps the dab count out of a session's chatbox.
     pub no_dabs: bool, /// Keeps the inhale seconds out of it.
     pub no_inhale: bool, /// No sparks for a blinker, which is one inhale of 10 seconds.
-    pub no_sparks: bool, pub adult: bool, pub warm: Option<f64>, pub alone: bool, pub on: bool, pub address: String, pub name: String, /// Lights and colors the person made and kept.
+    pub no_sparks: bool, /// People in the same VRChat lobby can find the party, and theirs show up here.
+    pub lobby: bool,
+    pub adult: bool, pub warm: Option<f64>, pub alone: bool, pub on: bool, pub address: String, pub name: String, /// Lights and colors the person made and kept.
     pub lights: Vec<serde_json::Value>, pub colors: Vec<String>, pub wrist: Wrist, pub bars: Bars }
 /// How one bar in the chatbox looks. An empty look is the usual one, and no length is 10. The signs are for a look of its own.
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]

@@ -6,7 +6,7 @@ pub const S: f32 = 2.0;
 /// Heating, saying I'm in and leaving a party take a touch this long. Everything else is a tap.
 pub const HOLD: Duration = Duration::from_millis(1000);
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Id { Heat, Stop, Longer, Hotter, Up, Down, Connect, Page(Page), Pick(usize), Preset(usize), Light(usize), Before, More, Lantern, Start, Join, NoThanks, In, NotMe, Leave }
+pub enum Id { Heat, Stop, Longer, Hotter, Up, Down, Connect, Page(Page), Pick(usize), Preset(usize), Light(usize), Before, More, Lantern, Start, Join, NoThanks, Near, LetIn, NotNow, In, NotMe, Leave }
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Page { #[default] Heat, Presets, Lights, Party }
 fn holds(id: Id) -> bool { matches!(id, Id::Heat | Id::In | Id::Leave) }
@@ -27,7 +27,8 @@ pub struct Facts { pub on: bool, pub busy: bool, pub word: String, pub hot: bool
     pub proxy: bool }
 /// The party, as far as the panel cares.
 #[derive(Clone, Default)]
-pub struct Crowd { pub setup: bool, pub state: String, pub msg: String, pub code: String, pub asked: String, pub all: usize, pub inn: usize, pub late: Vec<String>, pub ready: bool, pub dabs: Option<u64>, pub zero: Option<u64>, /// The preset that heats in the party.
+pub struct Crowd { pub setup: bool, pub state: String, pub msg: String, pub code: String, pub asked: String, pub all: usize, pub inn: usize, pub late: Vec<String>, pub ready: bool, pub dabs: Option<u64>, pub zero: Option<u64>, /// Somebody at the door, and the nearest open party: what to answer with, and the name.
+    pub door: Option<(String, String)>, pub near: Option<(String, String)>, /// The preset that heats in the party.
     pub preset: String }
 /// What the panel remembers between touches.
 #[derive(Default)]
@@ -55,11 +56,14 @@ fn lights(k: &Facts, m: &Mem) -> View {
 fn party(k: &Facts) -> View {
     let p = &k.party; let wide = |id, t: &str, look| b(id, 22.0, 114.0, 416.0, 106.0, t, look); let say = |big: &str, head: &str, l: &[&str], btns| View { big: big.into(), head: head.into(), lines: l.iter().map(|x| x.to_string()).collect(), btns, ..Default::default() };
     if !p.setup { return say("Party", "Not set up yet", &["Add your name on the PC first"], vec![]); }
-    if p.state == "joining" { return say("Party", "One moment", &["Joining"], vec![b(Id::Leave, 22.0, 232.0, 416.0, 76.0, "Hold to leave", Look::Plain)]); }
+    if p.state == "joining" { return say("Party", "One moment", &[if p.msg.is_empty() { "Joining" } else { &p.msg }], vec![b(Id::Leave, 22.0, 232.0, 416.0, 76.0, "Hold to leave", Look::Plain)]); }
     if p.state != "in" {
         if !p.asked.is_empty() { return say("Party", "You are invited", &[&format!("Code {}", p.asked)], vec![wide(Id::Join, "Join", Look::Main), b(Id::NoThanks, 22.0, 232.0, 416.0, 76.0, "No thanks", Look::Plain)]); }
+        if let Some((_, n)) = &p.near { let mut x = wide(Id::Near, "Join", Look::Main); x.sub = n.clone(); return say("Party", "Open near you", &[n], vec![x, b(Id::Start, 22.0, 232.0, 416.0, 76.0, "Start my own", Look::Plain)]); }
         return say("Party", if p.state == "error" { "Not in a party" } else { "Heat up together" }, &[if p.state == "error" { &p.msg } else { "Start one, then share the link" }], vec![wide(Id::Start, "Start a party", Look::Main)]);
     }
+    // Never in the way of stopping or of a countdown.
+    if let Some((_, n)) = p.door.as_ref().filter(|_| !k.hot && !k.lost && p.zero.is_none()) { return say("Party", "Wants to join", &[n], vec![wide(Id::LetIn, "Let in", Look::Main), b(Id::NotNow, 22.0, 232.0, 416.0, 76.0, "Not now", Look::Plain)]); }
     let main = if k.hot || k.lost { wide(Id::Stop, "Stop mine", Look::Light) } else if p.ready { wide(Id::NotMe, "Wait, not me", Look::Light) } else if !k.on { if k.busy { wide(Id::Page(Page::Heat), "Finding your Peak", Look::Plain) } else { wide(Id::Connect, "Connect your Peak", Look::Main) } } else { { let mut x = wide(Id::In, "Hold if you're in", Look::Main); x.sub = p.preset.clone(); x } };
     let (big, head) = match p.zero { Some(z) => (format!("{z}"), "Get ready".to_string()), None => (format!("{}/{}", p.inn, p.all), format!("Party {}", p.code)) };
     let wait = if k.hot { k.word.clone() } else if p.zero.is_some() { "Everybody is in".into() } else if p.all < 2 { "Waiting for friends".into() } else if p.late.len() == 1 { format!("Waiting for {}", p.late[0]) } else if p.late.is_empty() { "Everybody is in".into() } else { format!("Waiting for {}", p.late.len()) };
@@ -85,7 +89,7 @@ pub fn facts(i: &crate::peak::Info, q: &crate::party::Party, setup: bool, m: &mu
     let busy = matches!(i.state.as_str(), "scanning" | "connecting") || (on && n.is_none()); let hot = n.map(|n| (7..=9).contains(&n.state)).unwrap_or(false);
     let word = match (i.state.as_str(), n) { (_, Some(n)) => word(n.state).to_string(), ("scanning", _) if !i.found.is_empty() => "Pick your Peak on the PC".into(), ("scanning", _) => "Looking for your Peak".into(), ("error", _) => "Look at the PC to see why".into(), _ if busy => "Connecting".into(), _ => "Hold its button until it glows blue".into() };
     let color = |c: &[String]| c.iter().filter_map(|c| rgb(c)).collect::<Vec<_>>(); let people = q.room["people"].as_array().map(|a| a.as_slice()).unwrap_or(&[]); let late: Vec<String> = people.iter().filter(|p| p["ready"] != true).filter_map(|p| p["name"].as_str()).map(|t| crate::compose::clip(t, 20)).collect();
-    let crowd = Crowd { preset: q.preset.and_then(|p| i.copy.as_ref()?.profiles.get(p)).map(|p| format!("{}{}", p.name, p.temp.map(|t| format!(", {}°F", f(t))).unwrap_or_default())).unwrap_or_default(), setup, state: q.state.clone(), msg: q.msg.clone(), code: q.code.clone(), asked: q.asked.clone(), all: people.len(), inn: people.len() - late.len(), late, ready: q.ready, dabs: q.dabs(), zero: q.zero.map(|z| z.saturating_duration_since(now).as_secs_f64().ceil() as u64) };
+    let crowd = Crowd { preset: q.preset.and_then(|p| i.copy.as_ref()?.profiles.get(p)).map(|p| format!("{}{}", p.name, p.temp.map(|t| format!(", {}°F", f(t))).unwrap_or_default())).unwrap_or_default(), setup, state: q.state.clone(), msg: q.msg.clone(), code: q.code.clone(), asked: q.asked.clone(), all: people.len(), inn: people.len() - late.len(), late, door: q.at_door().next().map(|(i, n, _)| (i, crate::compose::clip(&n, 20))), near: q.near.iter().find(|n| !n.full).map(|n| (n.id.clone(), crate::compose::clip(&n.name, 20))), ready: q.ready, dabs: q.dabs(), zero: q.zero.map(|z| z.saturating_duration_since(now).as_secs_f64().ceil() as u64) };
     let mut k = Facts { proxy: i.copy.as_ref().is_some_and(|c| c.proxy), pic: i.pic.as_ref().map(|p| p.0).unwrap_or(0), known: i.known.iter().map(|k| crate::compose::clip(if k.name.is_empty() { "Peak Pro" } else { &k.name }, 24)).collect(), at, presets: i.copy.iter().flat_map(|c| &c.profiles).map(|p| (p.name.clone(), p.temp.map(f), p.secs)).collect(), looks: i.looks.iter().map(|l| (l.0.clone(), color(&l.1))).collect(), party: crowd, on: n.is_some(), busy, word, hot, cooling: n.map(|n| n.state == 9).unwrap_or(false), ready: n.map(|n| n.state == 8).unwrap_or(false), f: n.and_then(|n| n.temp).map(f), goal: if hot { n.and_then(|n| n.goal).map(f) } else { None }.or(set.and_then(|p| p.temp).map(f)), left: n.and_then(|n| Some((n.all? - n.gone?).max(0.0))), all: n.and_then(|n| n.all), preset: set.map(|p| p.name.clone()).unwrap_or_default(), battery: n.and_then(|n| n.battery), dabs: i.dabs.last(crate::win::day(), 1), trouble: String::new(), lost: i.lost_hot() };
     if m.goal.map(|g| k.hot || Some(g.0) == k.goal || now.duration_since(g.1) > Duration::from_secs(4)).unwrap_or(false) { m.goal = None; } if let Some(g) = m.goal { k.goal = Some(g.0); }
     // Stop has to be right there the moment it starts.
@@ -109,7 +113,7 @@ pub fn press(id: Id, k: &Facts, m: &mut Mem, i: &crate::peak::Info, now: Instant
         }
         Id::Before => { if k.hot { return vec![]; } let Some(o) = m.before[k.at].take() else { return vec![] }; m.look = None; act(json!({"do": "light", "to": [k.at], "light": {"raw": o.0}})) }
         Id::Lantern => { m.lantern = !m.lantern; act(json!({"do": "lantern", "on": m.lantern})) }
-        Id::Start => ask(Ask::New), Id::Join => ask(Ask::Join(k.party.asked.clone())), Id::NoThanks => ask(Ask::NoLink), Id::In => ask(Ask::Ready(true)), Id::NotMe => ask(Ask::Ready(false)), Id::Leave => ask(Ask::Leave),
+        Id::Start => ask(Ask::New), Id::Join => ask(Ask::Join(k.party.asked.clone())), Id::NoThanks => ask(Ask::NoLink), Id::Near => k.party.near.iter().flat_map(|n| ask(Ask::Near(n.0.clone()))).collect(), Id::LetIn | Id::NotNow => k.party.door.iter().flat_map(|d| ask(Ask::Let(d.0.clone(), id == Id::LetIn))).collect(), Id::In => ask(Ask::Ready(true)), Id::NotMe => ask(Ask::Ready(false)), Id::Leave => ask(Ask::Leave),
     }
 }
 impl Mem { pub fn hot(&self) -> bool { self.was_hot } }
@@ -265,7 +269,11 @@ mod tests {
         i.now.as_mut().unwrap().state = 7; assert!(ids!().contains(&Id::Stop) && m.page == Page::Heat, "Stop comes up by itself"); go!(Id::Page(Page::Lights)); assert!(m.page == Page::Lights && ids!().contains(&Id::Lantern)); assert!(go!(Id::Light(1)).is_empty() && go!(Id::Preset(0)).is_empty(), "nothing changes while hot"); i.now.as_mut().unwrap().state = 5; go!(Id::Page(Page::Party));
         assert!(ids!().contains(&Id::Start)); let mut q = Party::default(); q.state = "in".into(); q.code = "K7QF2M".into(); q.room = serde_json::json!({"people": [{"name": "Kova", "ready": false, "dabs": 3}, {"name": "Wraith", "ready": true, "dabs": 4}]}); let k = facts(&i, &q, true, &mut m, now); let v = view(&k, &m); assert_eq!((v.big.as_str(), v.lines[0].as_str(), v.lines[1].as_str()), ("1/2", "Waiting for Kova", "7 dabs together")); assert!(holds(Id::In) && holds(Id::Leave) && !holds(Id::NotMe) && !holds(Id::Stop));
         assert_eq!(act(press(Id::In, &k, &mut m, &i, now)), ["ready true"]); assert_eq!(act(press(Id::Preset(0), &k, &mut m, &i, now)), [r#"{"do":"pick","i":0}"#, "party preset 0"]); let k = facts(&i, &q, false, &mut m, now); assert_eq!(view(&k, &m).btns.len(), 4, "only the tabs until there is a name");
-        for page in [Page::Heat, Page::Presets, Page::Lights, Page::Party] { m.page = page; for q in [&q, &Party::default()] { let v = view(&facts(&i, q, true, &mut m, now), &m); for (n, a) in v.btns.iter().enumerate() { assert!(a.at[0] >= 20.0 && a.at[0] + a.at[2] <= W - 20.0 && a.at[1] >= 20.0 && a.at[1] + a.at[3] <= H - 20.0, "{a:?}"); for c in &v.btns[n + 1..] { assert!(a.at[0] + a.at[2] <= c.at[0] || c.at[0] + c.at[2] <= a.at[0] || a.at[1] + a.at[3] <= c.at[1] || c.at[1] + c.at[3] <= a.at[1], "{a:?} {c:?}"); } } } }
+        // Somebody at the door gets an answer here, but Stop comes first.
+        let mut d = Party::default(); d.state = "in".into(); d.room = serde_json::json!({"people": [{"name": "Kova"}], "door": [{"id": "ab", "name": "Robin"}]}); let k = facts(&i, &d, true, &mut m, now); assert!(view(&k, &m).btns.iter().any(|b| b.id == Id::LetIn)); assert!(matches!(&press(Id::LetIn, &k, &mut m, &i, now)[..], [Order::Party(Ask::Let(x, true))] if x == "ab") && matches!(&press(Id::NotNow, &k, &mut m, &i, now)[..], [Order::Party(Ask::Let(x, false))] if x == "ab"));
+        { let k = Facts { hot: true, ..k.clone() }; let v = view(&k, &m); assert!(v.btns.iter().any(|b| b.id == Id::Stop) && !v.btns.iter().any(|b| b.id == Id::LetIn)); }
+        let mut o = Party::default(); o.near = vec![crate::party::Near { id: "cd".into(), name: "Robin".into(), ..Default::default() }]; let k = facts(&i, &o, true, &mut m, now); assert!(view(&k, &m).btns.iter().any(|b| b.id == Id::Near) && matches!(&press(Id::Near, &k, &mut m, &i, now)[..], [Order::Party(Ask::Near(x))] if x == "cd"));
+        for page in [Page::Heat, Page::Presets, Page::Lights, Page::Party] { m.page = page; for q in [&q, &d, &o, &Party::default()] { let v = view(&facts(&i, q, true, &mut m, now), &m); for (n, a) in v.btns.iter().enumerate() { assert!(a.at[0] >= 20.0 && a.at[0] + a.at[2] <= W - 20.0 && a.at[1] >= 20.0 && a.at[1] + a.at[3] <= H - 20.0, "{a:?}"); for c in &v.btns[n + 1..] { assert!(a.at[0] + a.at[2] <= c.at[0] || c.at[0] + c.at[2] <= a.at[0] || a.at[1] + a.at[3] <= c.at[1] || c.at[1] + c.at[3] <= a.at[1], "{a:?} {c:?}"); } } } }
     }
     #[test] fn pictures() {
         let p = Paint { back: [0x14, 0x15, 0x18], ink: [0xed, 0xed, 0xf0], accent: [0xc9, 0xb8, 0xff] }; let now = Instant::now(); let mut k = Touch::default(); let hot = Facts { hot: true, word: "Heating up".into(), f: Some(312), ..some() };

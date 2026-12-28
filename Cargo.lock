@@ -1792,7 +1792,7 @@ dependencies = [
 
 [[package]]
 name = "phoenix-vr"
-version = "1.10.4"
+version = "1.10.5"
 dependencies = [
  "base64",
  "flate2",

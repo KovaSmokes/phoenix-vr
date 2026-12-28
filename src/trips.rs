@@ -100,6 +100,11 @@ impl Book {
     fn tail(&self) -> Tail { (self.file.clone(), self.at, self.me.clone(), self.visits.last().map(|v| v.secs).unwrap_or(0)) }
     fn catch_up(&mut self, t: Tail) { (self.file, self.at, self.me) = (t.0, t.1, t.2); if let Some(v) = self.visits.last_mut() { v.secs = t.3; } }
     fn close(&mut self) { self.open = false; self.here.clear(); }
+    /// The first time, the person was already counted like anybody else, so that is taken back.
+    fn i_am(&mut self, n: &str) -> bool {
+        self.me = tidy(n, 64); if !self.open || !self.here.remove(&self.me) { return false; } let Some(v) = self.visits.last_mut() else { return false }; v.met = v.met.saturating_sub(1);
+        let at = v.at; if let Some(i) = self.people.iter().rposition(|p| p.at >= at && p.text == self.me) { self.people.remove(i); } true
+    }
     /// One line of VRChat's log. True when something worth keeping changed.
     fn line(&mut self, line: &str, people: bool) -> bool {
         let Some(at) = line.as_bytes().get(..19).and_then(stamp) else { return false };
@@ -120,8 +125,9 @@ impl Book {
                 if people { let world = v.world.clone(); self.people.push(Thing { at, world, text: p }); cut(&mut self.people); } true
             } else if r.starts_with("Instantiated a (Clone [") && r.contains("] Portals/PortalInternalDynamic)") {
                 let world = self.world(); self.portals.push(Thing { at, world, text: String::new() }); cut(&mut self.portals); true
+            } else if let Some(n) = crate::radar::own(m) { self.i_am(&n)
             } else { false }
-        } else if let Some(n) = m.strip_prefix("User Authenticated: ") { self.me = tidy(&crate::radar::person(n), 64); false
+        } else if let Some(n) = crate::radar::own(m) { self.i_am(&n)
         } else if m.starts_with("VRCApplication: ") && m.contains("ApplicationQuit") { let o = self.open; self.close(); o
         } else {
             let u = m.strip_prefix("[Video Playback] Attempting to resolve URL '").or_else(|| m.strip_prefix("[Video Playback] Resolving URL '")).and_then(|r| r.split('\'').next())
@@ -367,6 +373,10 @@ mod tests {
     use super::*;
     const W: &str = "wrld_4432ea9b-729c-46e3-8eaf-846aa0a37fdd";
     fn book(v: &[&str]) -> Book { let mut b = Book::default(); for x in v { b.line(&format!("2026.12.25 {}", x.replacen(' ', " Debug      -  ", 1)), true); } b }
+    #[test] fn not_met_myself() {
+        let b = book(&["22:00:05 [Behaviour] Entering Room: A", "22:00:09 [Behaviour] OnPlayerJoined Alex (usr_1)", "22:00:09 [Behaviour] OnPlayerJoined Robin (usr_2)", "22:00:09 [Behaviour] Initialized PlayerAPI \"Alex\" is local", "22:10:00 [Behaviour] Entering Room: B", "22:10:09 [Behaviour] OnPlayerJoined Alex (usr_1)", "22:10:09 [Behaviour] Initialized PlayerAPI \"Alex\" is local"]);
+        assert_eq!(b.visits.iter().map(|v| v.met).collect::<Vec<_>>(), [1, 0]); assert_eq!(b.people.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["Robin"]);
+    }
     fn night() -> Book { book(&["22:00:00 User Authenticated: Alex (usr_1)", "22:00:05 [Behaviour] Entering Room: Night Rooftop", &format!("22:00:05 [Behaviour] Joining {W}:123~private(usr_9)~region(eu)"), "22:00:06 [Behaviour] Joining or Creating Room: Night Rooftop", "22:00:09 [Behaviour] OnPlayerJoined Alex (usr_1)", "22:00:09 [Behaviour] OnPlayerJoined Sam (x) (usr_2)", "22:05:00 [Behaviour] OnPlayerJoined Sam (x) (usr_2)",
         "22:10:00 [Video Playback] Attempting to resolve URL 'https://www.youtube.com/watch?v=abc'", "22:10:01 [Video Playback] Resolving URL 'https://www.youtube.com/watch?v=abc'", "22:10:02 [USharpVideo] Started video load for URL: https://www.youtube.com/watch?v=abc, requested by Sam", "22:10:03 [Video Playback] URL 'https://www.youtube.com/watch?v=abc' resolved to 'https://x.googlevideo.com/a'",
         "22:30:00 [Behaviour] Instantiated a (Clone [800004] Portals/PortalInternalDynamic)", "22:30:20 [Behaviour] OnLeftRoom", "22:30:40 [Behaviour] Entering Room: Rainy Cafe", "22:40:40 [Behaviour] OnPlayerJoined Robin"]) }
