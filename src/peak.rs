@@ -336,7 +336,7 @@ impl Info {
     }
     pub fn json(&self) -> Value {
         json!({ "whose": self.whose, "known": self.known, "pack": self.pack, "adding": self.adding, "wrong": self.wrong, "wrist": self.wrist, "lostHot": self.lost_hot(), "dabs": { "today": self.dabs.last(crate::win::day(), 1), "week": self.dabs.last(crate::win::day(), 7), "best": self.dabs.best(), "all": self.copy.as_ref().and_then(|c| c.total) }, "note": self.note, "live": self.live, "first": self.first.as_ref().map(|c| json!({ "at": c.at, "profiles": c.profiles.iter().map(|p| json!({ "name": p.name, "f": p.temp.map(f), "light": p.light })).collect::<Vec<_>>() })), "state": self.state, "msg": self.msg, "found": self.found, "copy": self.copy.as_ref().map(|c| { let mut v = serde_json::to_value(c).unwrap_or_default(); for (i, p) in c.profiles.iter().enumerate() { v["profiles"][i]["f"] = json!(p.temp.map(f)); } v }),
-            "now": self.now.as_ref().map(|n| json!({ "is": word(n.state), "hot": (7..=9).contains(&n.state), "f": n.temp.map(f), "battery": n.battery, "charge": match n.charge { 0 | 1 => "Charging", 2 => "Fully charged", 3 => "Charging paused", _ => "" }, "profile": n.profile, "gone": n.gone, "all": n.all })) })
+            "now": self.now.as_ref().map(|n| json!({ "is": word(n.state), "hot": (7..=9).contains(&n.state), "f": n.temp.map(f), "goal": n.goal.map(f), "battery": n.battery, "charge": match n.charge { 0 | 1 => "Charging", 2 => "Fully charged", 3 => "Charging paused", _ => "" }, "profile": n.profile, "gone": n.gone, "all": n.all })) })
     }
 }
 /// How much of a row something next to a bar takes, in the unit of `lines::width`: the decoration, and the time or a count.

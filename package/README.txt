@@ -1,4 +1,4 @@
-Phoenix VR 1.10.5
+Phoenix VR 1.10.6
 Your VRChat chatbox, live. Free.
 
 START
@@ -34,6 +34,7 @@ For a Puffco Peak Pro or New Proxy. It is off until you turn on "Show the My Puf
 page, for a Peak Pro or New Proxy" in Settings, under Phoenix VR. For adults only.
 It uses Bluetooth, so close the Puffco app on your phone first. You can heat up and
 stop, edit presets, make your own lights, and show the session in the chatbox.
+The picture of your Puffco glows while it heats up. Pick how under Heat-up animation.
 It also works in the Quest app, without a PC. The wrist panel, your own photo and
 colors from a picture are only on Windows.
 Never leave your Peak unattended while it is hot, and keep it within reach

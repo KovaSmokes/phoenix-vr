@@ -34,7 +34,10 @@ pub struct Peak { /// Keeps a session out of the chatbox.
     pub no_sparks: bool, /// People in the same VRChat lobby can find the party, and theirs show up here.
     pub lobby: bool,
     pub adult: bool, pub warm: Option<f64>, pub alone: bool, pub on: bool, pub address: String, pub name: String, /// Lights and colors the person made and kept.
-    pub lights: Vec<serde_json::Value>, pub colors: Vec<String>, pub wrist: Wrist, pub bars: Bars }
+    pub lights: Vec<serde_json::Value>, pub colors: Vec<String>, pub wrist: Wrist, pub bars: Bars, /// How the picture on the Puffco page moves while it heats up. Empty is the usual one, and none keeps it still.
+    pub heat: String }
+impl Peak { pub const HEATS: [&'static str; 6] = ["lamps", "embers", "pulse", "comet", "flame", "none"];
+    pub fn heat(v: &str) -> String { Self::HEATS.iter().find(|x| **x == v).map(|x| x.to_string()).unwrap_or_default() } }
 /// How one bar in the chatbox looks. An empty look is the usual one, and no length is 10. The signs are for a look of its own.
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
@@ -146,7 +149,7 @@ impl Settings {
     }
     pub fn normalize(&mut self) {
         self.upgrade();
-        self.peak.wrist.fix(); self.peak.bars.fix(); self.x.fix();
+        self.peak.wrist.fix(); self.peak.bars.fix(); self.peak.heat = Peak::heat(&self.peak.heat); self.x.fix();
         if !self.theme.ok() { self.theme = Theme::default(); }
         self.my_themes.retain(|t| t.ok());
         // 1.1.2 remembered the secret tab. Now it has to be found each time.
@@ -208,6 +211,11 @@ impl Settings {
 }
 #[cfg(test)]
 mod tests {
+    #[test] fn heat_up_animation() {
+        for h in Peak::HEATS { assert_eq!(Peak::heat(h), h); } for h in ["", "rise", "Flame", "<b>"] { assert_eq!(Peak::heat(h), ""); }
+        let mut s: Settings = serde_json::from_str(r#"{"peak":{"heat":"flame","on":true}}"#).unwrap(); s.normalize(); assert_eq!(s.peak.heat, "flame"); let mut s: Settings = serde_json::from_str(r#"{"peak":{"heat":"zoom","on":true}}"#).unwrap(); s.normalize(); assert_eq!(s.peak.heat, ""); assert!(s.peak.on);
+        assert_eq!(serde_json::from_str::<Settings>("{}").unwrap().peak.heat, "");
+    }
     use super::*;
     #[test] fn damaged_settings_come_back() {
         let d = std::env::temp_dir().join(format!("phx-load-{}", std::process::id())); std::fs::create_dir_all(&d).unwrap(); let p = d.join("settings.json"); let mut s = Settings::default(); s.osc_port = 9111; let good = serde_json::to_vec(&s).unwrap();

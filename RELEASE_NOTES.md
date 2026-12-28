@@ -1,14 +1,24 @@
-# Phoenix VR v1.10.5
-See who in your VRChat lobby has a Puffco party open, and join with one button. Everything from 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.6
+The picture of your Peak or Proxy now lights up while it heats, in the colors of your own light. Everything from 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- My Puffco (beta): heat-up animations. The picture on the page follows the real temperature and glows when it is ready, in the colors of the heat profile you are running. On a Peak Pro the glass and the bottom ring light up, on a New Proxy the ring, and your own photo gets a glow around it.
+- My Puffco (beta): six animations to pick from, under Heat-up animation: Fill up, Real lights, Embers, Pulse, Comet and Flame. Press one to see it without heating anything, or pick None to keep the picture still.
+
+### Changed
+- My Puffco (beta): the picture of a Proxy with the glass pipe is bigger at the top of the page.
+
+### Good to know
+- On Windows the picture stays still while you are in VR, so VRChat keeps its power. The wrist panel keeps its normal picture.
+
+### Added in 1.10.5
 - Puffco parties: open parties in your VRChat lobby are listed under Open now, with a Join button. Whoever started the party lets each person in or not. Turn on "People in my VRChat lobby" in the Party tab, on Windows. Both of you need 1.10.5.
 - Wrist panel: join a party in your lobby and let people in from the Party page.
 
-### Changed
+### Changed in 1.10.5
 - Puffco parties: the others see your VRChat name, so you don't have to type one on Windows. On a Quest by itself you still type a name, and join with the link or code.
 
-### Fixed
+### Fixed in 1.10.5
 - VRChat changed how it tells apps your name. The line that shows your name in the chatbox could stay empty, the game that picks somebody in the lobby did not work, and Photos and worlds counted you as somebody you met.
 
 ### Added in 1.10.4

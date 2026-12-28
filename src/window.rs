@@ -23,6 +23,7 @@ fn file(p: &str) -> Option<(&'static str, &'static [u8])> {
         "/pages/myvr.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/myvr.js")),
         "/pages/glide.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/glide.js")),
         "/pages/body.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/body.js")),
+        "/pages/heat.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/heat.js")),
         "/pages/rig.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/rig.js")),
         "/pages/photos.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/photos.js")),
         "/pages/watch.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/watch.js")),
