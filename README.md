@@ -1,7 +1,7 @@
 <h1 align="center">Phoenix VR</h1>
 <p align="center"><b>The free MagicChatbox alternative for VRChat.</b><br>Free heart rate (beta), synced lyrics, layouts and themes. For Windows.</p>
 
-<p align="center"><a href="https://kovasmokes.github.io/phoenix-vr/docs/"><img src="docs/media/teaser.gif" width="640" alt="Phoenix VR: a VRChat chatbox filling up line by line, the Heart rate page, layouts and themes"></a></p>
+<p align="center"><a href="https://kovasmokes.github.io/phoenix-vr/docs/"><img src="docs/media/teaser.gif" width="640" alt="A phoenix chick in a VR headset breaks out of its egg, then a VRChat chatbox fills up, followed by heart rate, lyrics, layouts and themes"></a></p>
 
 <p align="center"><a href="https://kovasmokes.github.io/phoenix-vr/docs/"><b>Download Phoenix VR</b></a> · <a href="https://kovasmokes.github.io/phoenix-vr/docs/media/trailer.mp4">Watch the trailer</a> · <a href="../../releases/latest">Latest release</a></p>
 
@@ -57,7 +57,7 @@ Twelve ready-made layouts, or make and save your own. Add your own status icons,
 
 ![The whole app changing colors through seven themes](docs/images/themes.gif)
 
-Eleven ready-made themes, dark and light. Or pick a background, side panel, text and accent color, then name and save your own.
+21 ready-made themes, dark and light. Or pick a background, side panel, text and accent color, then name and save your own.
 
 **PC stats your way**
 
