@@ -1,6 +1,6 @@
 [package]
 name = "phoenix-vr"
-version = "1.10.6"
+version = "1.10.7"
 edition = "2021"
 [[bin]]
 name = "PhoenixVR"

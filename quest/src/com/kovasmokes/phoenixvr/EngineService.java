@@ -12,6 +12,7 @@ import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -138,11 +139,13 @@ public class EngineService extends Service {
             data.mkdirs();
             ProcessBuilder pb = new ProcessBuilder(getApplicationInfo().nativeLibraryDir + "/libphoenix.so");
             pb.environment().put("PHOENIX_DATA", data.getAbsolutePath());
+            pb.environment().put("PHOENIX_SHARED", Environment.getExternalStorageDirectory().getAbsolutePath());
             final Process p = pb.start();
             engine = p;
             in = new BufferedWriter(new OutputStreamWriter(p.getOutputStream(), "UTF-8"));
             zones();
             gear();
+            files();
             Thread t = new Thread(new Runnable() { public void run() { listen(p); } }, "engine");
             t.start();
             new Thread(new Runnable() { public void run() {
@@ -204,6 +207,7 @@ public class EngineService extends Service {
             else if (a.equals("media")) MusicService.press(o.optString("do"), o.optBoolean("spot"));
             else if (a.equals("music_access")) { if (MainActivity.me != null) MainActivity.me.musicAccess(); }
             else if (a.equals("install")) install(new File(o.getString("file")));
+            else if (a.equals("files")) { if (MainActivity.reads(this) || MainActivity.me == null) files(); else MainActivity.me.askFiles(); }
             else if (a.equals("logs")) { if (MainActivity.me != null) MainActivity.me.showLog(new File(getFilesDir(), "phoenix/log.txt")); }
             else if (a.equals("quit")) quit();
         } catch (Exception e) {
@@ -212,6 +216,8 @@ public class EngineService extends Service {
         }
     }
 
+    /** Whether VRChat's log can be read, which is how the app knows who is in the same lobby. */
+    void files() { send("{\"cmd\":\"q_files\",\"ok\":" + MainActivity.reads(this) + "}"); }
     void scan() { heart.scan(); }
     /** The answer about location can come after the search is over, and then nothing starts. */
     void puffScan() {

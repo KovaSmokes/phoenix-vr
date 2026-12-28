@@ -1,4 +1,4 @@
-Phoenix VR 1.10.6
+Phoenix VR 1.10.7
 Your VRChat chatbox, live. Free.
 
 START
@@ -66,13 +66,15 @@ Talk to type uses the recognizer that comes with Windows. Your voice stays on yo
 Updates: Phoenix VR asks GitHub if there is a new version. Turn off Update
 automatically to only check when you open the Updates tab.
 Puffco party: only while you are in one, your VRChat name (or the name you
-typed, on a Quest), preset, temperatures, heat-up time, dab count, whether you
+typed), preset, temperatures, heat-up time, dab count, whether you
 are in and what your Peak is doing go to the Phoenix VR party server, hosted by
 Cloudflare. The others in the party see them, apart from the heat-up time. The
 host's party settings and light go too. Your chatbox text does not. Leaving the
 party stops it.
 With "People in my VRChat lobby" on, a scrambled code for your lobby and one for
-your VRChat name go there too, and that list never holds the names.
+your VRChat name go there too, and that list never holds the names. To know the
+lobby, it reads VRChat's log on your PC. A Quest asks for access to files first,
+and the log is read only while this is on.
 Nothing else leaves your PC, apart from the text shown in VRChat.
 
 GOOD TO KNOW

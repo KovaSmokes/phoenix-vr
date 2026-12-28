@@ -30,6 +30,8 @@ public class MainActivity extends Activity {
 
     static boolean allowed(Context c) { return c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
+    static boolean reads(Context c) { return c.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED; }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         me = this;
@@ -57,7 +59,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); visible = true; if (web != null) web.onResume(); EngineService.send("{\"cmd\":\"ready\"}"); }
+    @Override protected void onResume() { super.onResume(); visible = true; if (web != null) web.onResume(); EngineService.send("{\"cmd\":\"ready\"}"); if (EngineService.me != null) EngineService.me.files(); }
     @Override protected void onPause() { visible = false; if (web != null) web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { if (me == this) me = null; if (web != null) web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() { moveTaskToBack(true); }
@@ -87,9 +89,10 @@ public class MainActivity extends Activity {
     private void message(String t) { new AlertDialog.Builder(this).setTitle("Phoenix VR").setMessage(t).setPositiveButton("OK", null).show(); }
     void say(String t) { Toast.makeText(this, t, Toast.LENGTH_LONG).show(); }
 
-    /** 7 asks for a heart rate search and 8 for a Puffco. */
+    /** 7 asks for a heart rate search, 8 for a Puffco and 9 for VRChat's log. */
     void ask(int why) { requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, why); }
-    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { if (EngineService.me == null) return; if (code == 7) EngineService.me.scan(); else if (code == 8) EngineService.me.puffScan(); }
+    void askFiles() { requestPermissions(new String[] { Manifest.permission.READ_EXTERNAL_STORAGE }, 9); }
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { if (EngineService.me == null) return; if (code == 7) EngineService.me.scan(); else if (code == 8) EngineService.me.puffScan(); else if (code == 9) { EngineService.me.files(); if (!reads(this) && !shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE)) say("Turn on files for Phoenix VR in the headset settings, under Apps."); } }
 
     void musicAccess() {
         try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }

@@ -232,7 +232,7 @@ impl Ticker {
             "tiktok": l.tik.state(now), "apps": l.seen_apps, "world": l.radar.world, "gear": l.gear.len(), "vrInfo": l.vr_idle.is_some(), "wx": l.wx.err, "towns": l.towns, "townMsg": l.town_msg, "gpu": l.stats.gpu.is_some(), "version": crate::update::NOW, "update": l.update.state(),
         });
         let mut o = o_json;
-        if s.peak.on { o["peak"] = l.peak.json(); o["peak"]["bars"] = crate::peak::samples(&Opts(&s.opts), &s.peak.bars, crate::peak::sides(&s), (self.start.elapsed().as_millis() / 1600) as u8); o["party"] = l.party.json(now); o["party"]["here"] = json!(l.vrchat && !l.radar.room.is_empty() && !l.radar.me().is_empty()); }
+        if s.peak.on { o["peak"] = l.peak.json(); o["peak"]["bars"] = crate::peak::samples(&Opts(&s.opts), &s.peak.bars, crate::peak::sides(&s), (self.start.elapsed().as_millis() / 1600) as u8); o["party"] = l.party.json(now); o["party"]["here"] = json!(crate::party::here(&l)); #[cfg(feature = "quest")] { o["party"]["needs"] = json!(l.lobby.needs()); } }
         #[cfg(not(feature = "quest"))] { o["keys"] = l.keys.state(); }
         #[cfg(feature = "quest")] { o["access"] = json!(crate::quest::access()); o["head"] = json!({ "temp": l.warm.map(|t| crate::lines::deg(t, crate::opts::Opts(&s.opts).s("g_unit"))), "mem": l.mem.map(|m| format!("{m:.1} GB")), "hot": l.heat >= crate::lines::HOT }); }
         if first { o["news"] = json!(crate::update::NEWS); o["schema"] = serde_json::from_str(crate::opts::SCHEMA).unwrap_or_default(); o["settings"] = serde_json::to_value(&s).unwrap_or_default(); o["rev"] = json!([s.rev.0, s.rev.1]); }

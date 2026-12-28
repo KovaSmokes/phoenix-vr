@@ -67,6 +67,8 @@ pub fn command(sh: &Shared, v: &Value) -> bool {
         "forget" => { act(json!({"act": "forget"})); { let mut l = sh.live.lock().unwrap(); let d = std::mem::take(&mut l.hr.days); l.hr = Default::default(); l.hr.days = d; } sh.remember_heart("", ""); }
         "q_update" => { let m = t("msg"); crate::log::write(&format!("update: {m}")); let mut l = sh.live.lock().unwrap(); if l.update.phase == "ready" || l.update.phase == "installing" { l.update.phase = "ready"; l.update.msg = m; } }
         "update_install" => { { let mut l = sh.live.lock().unwrap(); l.update.msg.clear(); } sh.settings.lock().unwrap().save(); act(json!({"act": "install", "file": crate::log::dir().join("update").join("PhoenixVR-Quest.apk")})) }
+        "q_files" => sh.live.lock().unwrap().lobby.allowed = v["ok"] == true,
+        "files" => act(json!({"act": "files"})),
         "logs" => act(json!({"act": "logs"})),
         "quit" => act(json!({"act": "quit"})),
         _ => return false,
@@ -80,6 +82,7 @@ pub fn bye(sh: &Shared) {
     crate::shell::out(sh, &s, "");
 }
 pub fn begin(sh: &Shared) {
+    { let a = sh.clone(); std::thread::spawn(move || crate::radar::run(a)); }
     { let mut l = sh.live.lock().unwrap(); l.vr = true; l.vrchat = true; }
     let (media, rx) = std::sync::mpsc::channel::<String>(); *sh.media.lock().unwrap() = Some(media);
     std::thread::spawn(move || for d in rx { act(match d.strip_prefix("spot ") { Some(d) => json!({"act": "media", "do": d, "spot": true}), None => json!({"act": "media", "do": d}) }); });

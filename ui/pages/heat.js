@@ -91,9 +91,9 @@ class Pic{
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 // name, photo, h: like Rig. g: the light that is on. now: what the Puffco says, or nothing. play: a number that changes to show it once.
 return class extends Component{
- constructor(p){super(p);this.heat=0;this.ready=0;this.t=0;this.at=null;}
+ constructor(p){super(p);this.heat=this.mid=0;this.ready=0;this.t=0;this.at=null;}
  componentDidMount(){this.wake();}
- componentDidUpdate(o){if(this.props.play!==o.play&&this.props.play){this.at=0;this.heat=0;this.ready=0;}if(this.art!==this.src()||this.props.how==='none')this.rest();this.wake();}
+ componentDidUpdate(o){if(this.props.play!==o.play&&this.props.play){this.at=0;this.heat=this.mid=this.ready=0;}if(this.art!==this.src()||this.props.how==='none')this.rest();this.wake();}
  componentWillUnmount(){this.gone=true;this.rest();}
  src(){return this.props.photo||this.props.name||'?';}
  box(){const{h,name,photo}=this.props;const s=photo&&!/\?/.test(photo)&&SIZES[shapeOf(name)];return[Math.max(Math.round((h*112)/202),s?Math.round((h*s[0])/s[1]):0),h];}
@@ -103,12 +103,14 @@ return class extends Component{
  wake(){if(this.run||!this.on())return;this.run=true;this.last=0;this.art=this.src();const mine=this.turn=(this.turn||0)+1;const{name,photo}=this.props;
   rigLoad(photo||'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 120 120">${rigSvg(name,null,'heat')}</svg>`)).then((im)=>{if(this.gone||mine!==this.turn)return;const[w,h]=this.box();const s=photo?Math.min(w/im.width,h/im.height):Math.min(h,140)/im.width;const z=Math.min(2,Math.max(1,devicePixelRatio||1))*(QUEST?1:1.15);
    const p=this.pic=new Pic(im,photo&&!/\?/.test(photo)?name:'',s*z);const W=photo?w:Math.min(h,140),H=photo?h:Math.min(h,140);const dots=p.k/z;Object.assign(p.c.style,{position:'absolute',pointerEvents:'none',width:p.w/z+'px',height:p.h/z+'px',maxWidth:'none',left:(W-im.width*s)/2-p.ox*dots+'px',top:(H-im.height*s)/2-p.oy*dots+'px'});p.c.setAttribute('aria-hidden','true');this.go();}).catch(()=>{if(mine===this.turn)this.rest();});}
- rest(){this.turn=(this.turn||0)+1;cancelAnimationFrame(this.f);clearTimeout(this.w);if(this.pic)this.pic.c.remove();const i=this.base&&this.base.firstElementChild;if(i)i.style.visibility='';this.pic=null;this.run=false;this.L=null;this.heat=this.ready=0;}
- // The same rule as the light preview: still on the PC while somebody is in VR, about 24 to 30 pictures a second otherwise. Someone who turned animations off gets a still picture that follows the heat.
- go(){const step=(ms)=>{if(!this.pic)return;if(window.INVR&&!QUEST||document.hidden){this.last=0;this.w=setTimeout(()=>step(performance.now()),500);return;}const wait=calm.matches?1000:QUEST?36:32;const d=this.last?Math.min(calm.matches?1:.25,(ms-this.last)/1000):.03;if(this.last&&ms-this.last<wait){this.f=requestAnimationFrame(step);return;}this.last=ms;if(this.draw(d,ms/1000)===false){this.rest();return;}
-   if(wait>40)this.w=setTimeout(()=>step(performance.now()),wait);else if(QUEST)this.w=setTimeout(()=>{this.f=requestAnimationFrame(step);},24);else this.f=requestAnimationFrame(step);};step(performance.now());}
- draw(d,now){const still=calm.matches;const g=this.props.g;if(this.at!==null&&(this.at+=d)>9.5)this.at=null;const[a,b]=this.on()?this.goal():[0,0];const q=still?1:Math.min(1,d*2.2);this.heat+=(a-this.heat)*q;this.ready+=(b-this.ready)*q;if(!a&&this.heat<.01||!g)return false;if(b&&this.heat>.99)this.heat=1;
-  const key=JSON.stringify(g);if(this.gk!==key){this.gk=key;this.s=table(g);this.L=null;}const s=this.s;if(!still)this.t+=d*(PART.includes(g.style)?(g.pace/100)*24:g.speed)/4;this.L=ease(this.L,lamps(g,s,this.t),still?1:Math.min(1,d*9));
+ rest(){this.turn=(this.turn||0)+1;cancelAnimationFrame(this.f);clearTimeout(this.w);if(this.pic)this.pic.c.remove();const i=this.base&&this.base.firstElementChild;if(i)i.style.visibility='';this.pic=null;this.run=false;this.L=null;this.heat=this.mid=this.ready=0;}
+ // Still on the PC while somebody is in VR. Otherwise about 60 pictures a second, always after the same number of screen refreshes, and about 28 on a Quest.
+ // Someone who turned animations off in Windows and picked none here only sees the color rise, just as smoothly. Picking one, or playing a sample, shows all of it.
+ still(){return calm.matches&&!this.props.picked&&this.at===null;}
+ go(){const step=(ms)=>{if(!this.pic)return;if(window.INVR&&!QUEST||document.hidden){this.last=0;this.w=setTimeout(()=>step(performance.now()),500);return;}const d=this.last?Math.min(.25,(ms-this.last)/1000):.016;if(this.last&&ms-this.last<(QUEST?30:13)){this.f=requestAnimationFrame(step);return;}this.last=ms;if(this.draw(d,ms/1000)===false){this.rest();return;}
+   if(QUEST)this.w=setTimeout(()=>{this.f=requestAnimationFrame(step);},24);else this.f=requestAnimationFrame(step);};step(performance.now());}
+ draw(d,now){const still=this.still();const g=this.props.g;if(this.at!==null&&(this.at+=d)>9.5)this.at=null;const[a,b]=this.on()?this.goal():[0,0];/* The temperature comes in steps, so the color follows it in two soft stages and climbs evenly. */const soft=(s)=>1-Math.exp(-d/s);if(this.at!==null||!a){this.heat+=(a-this.heat)*soft(.45);this.mid=this.heat;}else{this.mid+=(a-this.mid)*soft(.8);this.heat+=(this.mid-this.heat)*soft(b?.3:.8);}this.ready+=(b-this.ready)*soft(.45);if(!a&&this.heat<.01||!g)return false;if(b&&this.heat>.99)this.heat=1;
+  const key=JSON.stringify(g);if(this.gk!==key){this.gk=key;this.s=table(g);this.L=null;}const s=this.s;if(!still)this.t+=d*(PART.includes(g.style)?(g.pace/100)*24:g.speed)/4;this.L=ease(this.L,lamps(g,s,this.t),still?1:1-Math.exp(-d*9));
   this.pic.quiet=still;this.pic.draw(this.L,this.heat,this.ready,still?'rise':this.props.how,still?0:now,steady(this.L,s));const el=this.base;if(el&&this.pic.c.parentNode!==el){el.append(this.pic.c);el.firstElementChild.style.visibility='hidden';}}
  render({name,glow,photo,h,label}){const[w]=this.box();return html`<span style=${`position:relative;display:block;flex:none;isolation:isolate;${photo?`width:${w}px;height:${h}px`:''}`}>${photo?html`<img class="rig" draggable=${false} src=${photo} alt=${label||''} style=${`width:${w}px;height:${h}px`} />`:html`<${Rig} name=${name} glow=${glow} h=${h} />`}</span>`;}
 };

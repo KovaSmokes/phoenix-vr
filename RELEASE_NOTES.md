@@ -1,14 +1,28 @@
-# Phoenix VR v1.10.6
-The picture of your Peak or Proxy now lights up while it heats, in the colors of your own light. Everything from 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.7
+Smooth heat-up animations, and a Quest by itself can now find Puffco parties in your VRChat lobby. Everything from 1.10.6, 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- My Puffco on Quest (beta): open parties in your VRChat lobby are listed under Open now, with a Join button, and others can find yours. Turn on "People in my VRChat lobby" in the Party tab. On a Quest, both of you need 1.10.7. On a PC, 1.10.5 or newer is enough.
+- My Puffco on Quest (beta): once your lobby is known, the others in a party see your VRChat name.
+
+### Changed
+- My Puffco (beta): the heat-up animations are twice as smooth on Windows, and the color climbs evenly.
+- The big preview in the light editor is smoother on Windows.
+
+### Fixed
+- My Puffco: with animations turned off in Windows, the heat-up picture changed only once a second. The color now rises smoothly. Pick an animation yourself to see all of it.
+
+### Good to know
+- Finding parties on Quest is brand new, so it may not work for everybody yet. Phoenix VR asks for access to files, to read VRChat's log. In VRChat, open Settings, then Debug, set Logging to Full, and go to a world. The Party tab says what is still missing. The link or code always works too.
+
+### Added in 1.10.6
 - My Puffco (beta): heat-up animations. The picture on the page follows the real temperature and glows when it is ready, in the colors of the heat profile you are running. On a Peak Pro the glass and the bottom ring light up, on a New Proxy the ring, and your own photo gets a glow around it.
 - My Puffco (beta): six animations to pick from, under Heat-up animation: Fill up, Real lights, Embers, Pulse, Comet and Flame. Press one to see it without heating anything, or pick None to keep the picture still.
 
-### Changed
+### Changed in 1.10.6
 - My Puffco (beta): the picture of a Proxy with the glass pipe is bigger at the top of the page.
 
-### Good to know
+### Good to know in 1.10.6
 - On Windows the picture stays still while you are in VR, so VRChat keeps its power. The wrist panel keeps its normal picture.
 
 ### Added in 1.10.5
