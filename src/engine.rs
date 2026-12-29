@@ -155,7 +155,7 @@ fn in_front(pid: u32, me: u32, name: impl Fn(u32) -> Option<String>, title: impl
 /// Something said for a moment. Big text and the like come as they are, the rest gets the frame and style.
 fn shown(s: &Settings, x: &crate::x::Show, now: Instant) -> crate::compose::Built { if x.raw { crate::compose::Built { text: x.text.clone(), parts: vec![("say".into(), x.text.clone())], dropped: vec![], close: false } } else { crate::x::dress(alone(s, "say", x.text.clone()), s, now) } }
 /// Waits for the next look at everything, or only until somebody starts or stops inhaling.
-pub fn rest(sh: &Shared) { let on = || sh.live.lock().unwrap().peak.pull.on(); let was = on(); for _ in 0..4 { std::thread::sleep(Duration::from_millis(100)); if on() != was { return; } } }
+pub fn rest(sh: &Shared) { let on = || sh.live.lock().unwrap().peak.pull.on(); let was = on(); for _ in 0..4 { std::thread::sleep(Duration::from_millis(100)); if on() != was || crate::vrc::came() { return; } } }
 pub struct Ticker { sent: String, sent_at: Option<Instant>, was_vr: bool, start: Instant, saved: Instant, /// Whether the last message was about an inhale, and whether it went out ahead of its turn.
     puff: bool, early: bool }
 impl Ticker {
@@ -224,7 +224,7 @@ impl Ticker {
         // In the order they turned up, so nothing on the page moves away from under the mouse.
         found.sort_by_key(|f| !f.hr); found.truncate(100);
         let o_json = json!({
-            "quest": cfg!(feature = "quest"), "vr": vr, "vrchat": l.vrchat, "other": l.other, "session": running, "away": away, "awayAuto": auto && !l.away, "say": show.as_ref().map(|x| x.text.clone()).or_else(|| said.clone()), "text": b.text, "x": crate::x::json(&l, &s), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
+            "quest": cfg!(feature = "quest"), "vr": vr, "vrchat": l.vrchat, "place": crate::vrc::here(&l), "other": l.other, "session": running, "away": away, "awayAuto": auto && !l.away, "say": show.as_ref().map(|x| x.text.clone()).or_else(|| said.clone()), "text": b.text, "x": crate::x::json(&l, &s), "icon": if s.status_icons.is_empty() { 0 } else { l.icon % s.status_icons.len() }, "cur": if m.is_empty() { 0 } else { l.cur % m.len() },
             "parts": b.parts.iter().map(|(i, t)| json!({"id": i, "text": t, "n": crate::compose::len(t)})).collect::<Vec<_>>(), "count": crate::compose::len(&b.text), "dropped": b.dropped, "notes": notes,
             "hr": { "state": h.state, "msg": h.msg, "found": found, "battery": h.battery, "bpm": if fresh { h.bpm(now, o.b("h_smooth"), o.n("h_fix")) } else { None }, "min": h.min, "max": h.max, "avg": h.avg(), "graph": h.graph(now) },
             "media": { "pos": l.media.position(now).min(l.media.dur.max(0.0)), "dur": l.media.dur, "from": l.media.from, "shuffle": l.media.shuffle, "can": l.media.can, "title": l.media.title, "artist": l.media.artist, "playing": l.media.playing, "lyrics": l.media.lyric_note, "has": !l.media.lyrics.is_empty() },

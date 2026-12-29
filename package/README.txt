@@ -1,4 +1,4 @@
-Phoenix VR 1.10.7
+Phoenix VR 1.10.8
 Your VRChat chatbox, live. Free.
 
 START
@@ -58,6 +58,15 @@ public song search.
 Spotify: only if you connect it, Phoenix VR asks Spotify what you are playing.
 Your password never goes through Phoenix VR. The sign-in is kept on this PC,
 locked to your Windows account, and Disconnect deletes it.
+VRChat sign-in: only if you use it, Phoenix VR talks to VRChat's own servers. Your
+password goes straight to VRChat and is never saved. VRChat's sign-in pass is kept on
+this PC, locked to your Windows account, and Sign out deletes it. Phoenix VR is not
+made by VRChat, and VRChat does not officially support other apps using its accounts.
+Avatar search on community sites: the name you search for goes to the sites listed
+there, only when you press Search in Avatars, Find. You can turn it off there.
+VRChat pictures you have looked at, and whose they are, are kept in the app's folder
+for up to 30 days.
+Sign out deletes them.
 Last.fm: only if you connect it, your Last.fm name and key go to Last.fm to read
 your listening numbers.
 Translate: only if you turn it on, the text you translate goes to the LibreTranslate

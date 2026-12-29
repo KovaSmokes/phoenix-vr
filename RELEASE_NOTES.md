@@ -1,18 +1,39 @@
-# Phoenix VR v1.10.7
-Smooth heat-up animations, and a Quest by itself can now find Puffco parties in your VRChat lobby. Everything from 1.10.6, 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.8
+Your VRChat friends, invites, worlds, avatars and groups are now in Phoenix VR, and the menus on Quest show their names again. Everything from 1.10.7, 1.10.6, 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
 ### Added
+- Account (beta): sign in to VRChat to change your status, your status text and your profile. You can switch between accounts, and your status text can show the song that is playing. Signing in is optional.
+- Friends (beta): who is in your world, which friends are online, and a search for people. Press Join to go to a friend, or Ask to join when they are in a private world.
+- Friends (beta): invites, friend requests and people who want to join you, in one list. Accept or dismiss them there.
+- Find a world (beta): search for worlds, see what is trending, star the ones you like and open your own room.
+- Avatars (beta): your own library with sections, a search by name, a check for deleted avatars, and packs to share with friends. It can bring in your VRChat favorites and lists from other apps.
+- Avatars (beta): your emoji, stickers, prints and items. Animated emoji play on the page.
+- Groups (beta): members, join requests, rooms, posts and events of your groups. What you can do depends on your role in the group.
+- VRChat radar: the room size, the names of the people here, and who came or left last, for your own lines.
+
+### Changed
+- When the window is small, the menu shows a short name under every logo.
+
+### Fixed
+- Quest: Settings and the menu showed only logos, without their names.
+
+### Good to know
+- Your VRChat password is never saved. VRChat does not officially support other apps using its accounts.
+- VRChat has no search for avatars by name, so Phoenix VR asks two community sites. What you type there goes to them. You can turn it off in Avatars, under Find.
+- On Quest these pages show no pictures, and the list of who is in your world is only on Windows. They have not been tried on every headset yet.
+
+### Added in 1.10.7
 - My Puffco on Quest (beta): open parties in your VRChat lobby are listed under Open now, with a Join button, and others can find yours. Turn on "People in my VRChat lobby" in the Party tab. On a Quest, both of you need 1.10.7. On a PC, 1.10.5 or newer is enough.
 - My Puffco on Quest (beta): once your lobby is known, the others in a party see your VRChat name.
 
-### Changed
+### Changed in 1.10.7
 - My Puffco (beta): the heat-up animations are twice as smooth on Windows, and the color climbs evenly.
 - The big preview in the light editor is smoother on Windows.
 
-### Fixed
+### Fixed in 1.10.7
 - My Puffco: with animations turned off in Windows, the heat-up picture changed only once a second. The color now rises smoothly. Pick an animation yourself to see all of it.
 
-### Good to know
+### Good to know in 1.10.7
 - Finding parties on Quest is brand new, so it may not work for everybody yet. Phoenix VR asks for access to files, to read VRChat's log. In VRChat, open Settings, then Debug, set Logging to Full, and go to a world. The Party tab says what is still missing. The link or code always works too.
 
 ### Added in 1.10.6

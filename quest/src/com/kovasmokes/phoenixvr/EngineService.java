@@ -100,7 +100,11 @@ public class EngineService extends Service {
         // The engine saves and clears the chatbox when its input ends.
         out.execute(new Runnable() { public void run() {
             try { if (w != null) w.close(); } catch (Exception e) { Log.w(TAG, "close", e); }
-            try { Thread.sleep(1500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            // It ends by itself as soon as it is done, usually right away.
+            for (int i = 0; i < 45 && p != null; i++) {
+                try { p.exitValue(); return; } catch (IllegalThreadStateException e) { /* still busy */ }
+                try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+            }
             if (p != null) p.destroy();
         } });
         out.shutdown();

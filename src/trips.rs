@@ -226,9 +226,9 @@ fn away(p: &Path) -> bool { use std::os::windows::fs::MetadataExt; std::fs::meta
 #[cfg(not(windows))]
 fn away(p: &Path) -> bool { !p.exists() }
 #[cfg(windows)]
-fn show_file(p: &Path) { use std::os::windows::process::CommandExt; let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn(); }
+pub fn show_file(p: &Path) { use std::os::windows::process::CommandExt; let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn(); }
 #[cfg(not(windows))]
-fn show_file(p: &Path) { crate::win::open(&p.to_string_lossy()); }
+pub fn show_file(p: &Path) { crate::win::open(&p.to_string_lossy()); }
 /// When a photo was taken, from its name. Anything VRChat did not name is not shown.
 fn taken(name: &str) -> Option<i64> {
     if !name.starts_with("VRChat_") || !name.to_ascii_lowercase().ends_with(".png") { return None; }

@@ -162,7 +162,7 @@ fn tame(n: &mut Settings, now: &Settings) {
     if n.opts.len() > 1000 { n.opts.clear(); } for v in n.opts.values_mut() { if let Value::String(t) = v { cut(t, 1000); } } crate::opts::limit(&mut n.opts);
     n.peak.lights.retain(|x| x.is_object() && x.to_string().len() < 20000); n.peak.lights.truncate(500); n.peak.colors.truncate(200); n.peak.colors.retain(|x| x.len() == 7 && x.starts_with('#')); cut(&mut n.peak.nick, 24);
     // Where things are sent stays what the person set here, whoever made the file.
-    n.osc_host = now.osc_host.clone(); n.x.voice.tr_url = now.x.voice.tr_url.clone(); n.x.voice.tr_on = now.x.voice.tr_on; n.x.shell.setup_done |= now.x.shell.setup_done;
+    n.osc_host = now.osc_host.clone(); n.x.voice.tr_url = now.x.voice.tr_url.clone(); n.x.voice.tr_on = now.x.voice.tr_on; n.x.vrc = now.x.vrc.clone(); n.x.shell.setup_done |= now.x.shell.setup_done;
     #[cfg(not(feature = "quest"))] { n.keys.retain(|k, v| crate::keys::known(k) && crate::keys::read(v).is_ok()); for x in &mut n.says { if crate::keys::read(&x.keys).is_err() { x.keys.clear(); } } }
     n.start_windows = now.start_windows;
     if !now.heart.address.is_empty() { n.heart.address = now.heart.address.clone(); n.heart.name = now.heart.name.clone(); }
@@ -246,7 +246,7 @@ impl Revive {
 }
 /// The windows for picking a file.
 #[cfg(windows)]
-mod pick {
+pub mod pick {
     use std::path::PathBuf;
     use windows::core::{w, PCWSTR};
     use windows::Win32::System::Com::*;
@@ -265,7 +265,7 @@ mod pick {
 }
 /// Tests say beforehand which file is picked.
 #[cfg(not(windows))]
-mod pick {
+pub mod pick {
     use std::path::PathBuf;
     pub fn open(_: &str, _: &str) -> Option<PathBuf> { std::fs::read_to_string(crate::log::dir().join("pick.txt")).ok().map(|t| t.trim().into()) }
     pub fn save(_: &str, _: &str, _: &str) -> Option<PathBuf> { open("", "") }
@@ -292,8 +292,8 @@ mod tests {
     }
     #[test] fn strange_backups() {
         let mut now = Settings::default(); now.osc_host = "192.168.1.9".into(); now.x.shell.setup_done = true; now.x.voice.tr_url = "http://mine".into();
-        let n = unpack(br#"{"features":[{"id":"sound","on":true}],"osc_host":"10.0.0.1","opts":{"k_secs":-5,"a_sec":1e300},"x":{"voice":{"tr_url":"http://theirs","tr_on":true}}}"#, &now).unwrap().1; let o = crate::opts::Opts(&n.opts);
-        assert_eq!((n.osc_host.as_str(), n.x.voice.tr_url.as_str(), n.x.voice.tr_on, n.x.shell.setup_done), ("192.168.1.9", "http://mine", false, true)); assert!(o.n("k_secs") >= 0.0 && o.n("a_sec") < 1e6);
+        let n = unpack(br#"{"features":[{"id":"sound","on":true}],"osc_host":"10.0.0.1","opts":{"k_secs":-5,"a_sec":1e300},"x":{"voice":{"tr_url":"http://theirs","tr_on":true},"vrc":{"sites":true,"sync":true,"urls":["https://theirs.example/x"]}}}"#, &now).unwrap().1; let o = crate::opts::Opts(&n.opts);
+        assert_eq!((n.osc_host.as_str(), n.x.voice.tr_url.as_str(), n.x.voice.tr_on, n.x.shell.setup_done), ("192.168.1.9", "http://mine", false, true)); assert!(n.x.vrc == now.x.vrc); assert!(o.n("k_secs") >= 0.0 && o.n("a_sec") < 1e6);
     }
     #[test] fn keys_stay_home() {
         let old = j!({"keys": {"afk": "F8"}, "x": {"tunes": {"key": "abc", "on": true}, "talk": {"tokens": true}, "voice": {"api_key": "q"}}, "says": [{"keys": "F2"}]}); let mut v = old.clone(); strip(&mut v);

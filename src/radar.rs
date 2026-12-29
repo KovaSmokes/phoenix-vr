@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 #[derive(Default)]
 pub struct Radar { pub world: String, pub kind: String, pub region: String, pub people: HashSet<String>, pub worlds: u32, pub met: HashSet<String>, pub event: Option<(char, String, Instant)>, pub entered: i64, me: String, /// Which room this is, the same for everybody in it. It never leaves this PC as it is.
-    pub room: String }
+    pub room: String, /// The same as VRChat wrote it, for coming back to it, and the ids of the people here.
+    pub place: String, pub ids: std::collections::HashMap<String, String>, pub joined: String, pub left: String }
 fn secs(line: &str) -> Option<i64> {
     let t = line.get(11..19)?;
     let mut p = t.split(':').map(|x| x.parse::<i64>().ok());
@@ -30,24 +31,25 @@ impl Radar {
         let now = secs(line).unwrap_or(0);
         let after = |k: &str| line.find(k).map(|i| line[i + k.len()..].trim());
         if let Some(n) = after("[Behaviour] Entering Room: ") {
-            self.world = n.into(); self.people.clear(); self.worlds += 1; self.entered = now; self.event = None;
+            self.world = n.into(); self.people.clear(); self.ids.clear(); self.joined.clear(); self.left.clear(); self.worlds += 1; self.entered = now; self.event = None;
         } else if let Some(id) = after("[Behaviour] Joining wrld_") {
-            let (k, r) = room(id); self.kind = k; self.region = r; self.room = same(id);
+            let (k, r) = room(id); self.kind = k; self.region = r; self.room = same(id); self.place = format!("wrld_{}", id.split_whitespace().next().unwrap_or(""));
         } else if line.contains("[Behaviour] OnLeftRoom") || line.contains("VRCApplication: HandleApplicationQuit") {
-            self.world.clear(); self.people.clear(); self.event = None; self.room.clear();
+            self.world.clear(); self.people.clear(); self.event = None; self.room.clear(); self.place.clear(); self.ids.clear();
         } else if let Some(n) = line.split_once("-  ").and_then(|x| own(x.1.trim())) {
             // It comes right after the person was announced like everybody else.
             self.met.remove(&n); self.me = n;
         } else if let Some(n) = after("[Behaviour] OnPlayerJoined ") {
             let p = person(n);
             if p.is_empty() { return; }
+            if let Some(i) = n.rfind("(usr_") { self.ids.insert(p.clone(), n[i + 1..].trim_end_matches(')').into()); }
             let new = self.people.insert(p.clone());
             if p != self.me { self.met.insert(p.clone()); }
             // Everyone already in the room is announced on arrival; only later ones are news.
-            if live && new && p != self.me && (now - self.entered).rem_euclid(86400) > 20 { self.event = Some(('j', format!("{p} joined"), Instant::now())); }
+            if live && new && p != self.me && (now - self.entered).rem_euclid(86400) > 20 { self.joined = p.clone(); self.event = Some(('j', format!("{p} joined"), Instant::now())); }
         } else if let Some(n) = after("[Behaviour] OnPlayerLeft ") {
             let p = person(n);
-            if self.people.remove(&p) && live && p != self.me { self.event = Some(('l', format!("{p} left"), Instant::now())); }
+            if self.people.remove(&p) && live && p != self.me { self.left = p.clone(); self.event = Some(('l', format!("{p} left"), Instant::now())); }
         } else if line.contains("[VRC Camera] Took screenshot") && live { self.event = Some(('p', "Took a photo".into(), Instant::now())); }
     }
 }

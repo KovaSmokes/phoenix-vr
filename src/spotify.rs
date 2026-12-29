@@ -25,7 +25,7 @@ fn base(which: &str) -> String {
     if let Ok(b) = std::env::var("PHOENIX_SPOT") { return b; }
     if which == "api" { "https://api.spotify.com/v1".into() } else { "https://accounts.spotify.com".into() }
 }
-fn enc(t: &str) -> String { t.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
+pub fn enc(t: &str) -> String { t.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 fn dec(t: &str) -> String {
     let b = t.as_bytes(); let (mut o, mut i) = (vec![], 0);
     while i < b.len() {

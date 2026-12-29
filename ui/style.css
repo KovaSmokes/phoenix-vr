@@ -88,8 +88,8 @@ input[type=range]{flex:1 1 200px;height:44px;accent-color:var(--accent)}
 .optcard h3{font-size:16px;margin-bottom:2px}
 .opt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:56px;padding:5px 0}.opt span{flex:1 1 150px}.opt input[type=text],.opt select{width:200px}.opt input[type=number]{width:100px}
 table{width:100%;border-collapse:collapse;text-align:left}th{font-weight:400;color:var(--dim);font-size:14px;padding:4px 8px 4px 0}td{padding:6px 8px 6px 0;border-top:1px solid var(--line)}
-@media(max-width:1240px){.nav{flex-basis:76px}.nav button{justify-content:center;padding:0}.nav button span:not(.art),.nav .beta,.brand strong{display:none}.brand{padding:0 0 22px;justify-content:center}}
-@media(max-width:1100px){.optnav{flex-basis:64px}.optnav button{justify-content:center;padding:0}.optnav button>span:last-child,.optgroup{display:none}}
+@media(max-width:1240px){.nav{flex-basis:76px}.nav .beta,.brand strong{display:none}.brand{padding:0 0 22px;justify-content:center}}
+@media(max-width:1100px){.optnav{flex-basis:172px}.optnav button{gap:8px;padding:4px 8px;font-size:14.5px;line-height:1.2}}
 @media(max-width:960px){.side{width:290px;padding:18px 16px 14px}.page{padding:22px 16px 28px 8px}.page.split{padding:0}.optbody{padding-right:14px}.name{flex-basis:auto;flex-grow:1}.now{display:none}.open{padding-left:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(prefers-reduced-motion:reduce){input::before{transition:none!important}}

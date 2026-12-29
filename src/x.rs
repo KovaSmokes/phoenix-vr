@@ -23,7 +23,7 @@ macro_rules! areas { ($($m:ident),* $(,)?) => {
     fn act(sh: &Shared, m: &str, what: &str, v: &Value) { match m { $(stringify!($m) => crate::$m::command(sh, what, v),)* _ => {} } }
     pub fn begin(sh: &Shared) { $({ let a = sh.clone(); std::thread::spawn(move || crate::$m::run(a)); })* }
 } }
-areas!(style, frame, looks, talk, preset, tunes, hub, watch, alert, glide, pose, voice, overlay, trips, shell, body);
+areas!(style, frame, looks, talk, preset, tunes, hub, watch, alert, glide, pose, voice, overlay, trips, vrc, shell, body);
 /// One damaged area starts over by itself instead of taking every other setting with it.
 fn gentle<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> { let v = Value::deserialize(d)?; Ok(serde_json::from_value(v).unwrap_or_default()) }
 fn merged<T: Serialize + serde::de::DeserializeOwned>(now: &T, p: &Value) -> Result<T, String> {

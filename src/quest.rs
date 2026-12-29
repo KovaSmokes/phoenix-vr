@@ -23,15 +23,19 @@ fn date(z: i64) -> (i64, i64, i64) { let z = z + 719468; let era = z.div_euclid(
 pub fn vrc_walks() -> Option<bool> { None }
 pub fn day() -> i64 { local("").div_euclid(86400) }
 pub fn clock_in(city: &str) -> (u16, u16, String) { let s = local(city).rem_euclid(86400); ((s / 3600) as u16, (s / 60 % 60) as u16, zone_of(city).1) }
+/// On the way out Android does not answer any more, so the last addresses it gave are used.
+static LEAVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LAST: Mutex<Option<HashMap<String, Vec<IpAddr>>>> = Mutex::new(None);
 /// Android knows how to look up addresses on this network, so it is asked.
 pub fn find(host: &str) -> std::io::Result<Vec<SocketAddr>> {
     let (h, p) = host.rsplit_once(':').unwrap_or((host, "443")); let p: u16 = p.parse().unwrap_or(443); let h = h.trim_matches(['[', ']']);
     if let Ok(ip) = h.parse::<IpAddr>() { return Ok(vec![SocketAddr::new(ip, p)]); }
+    if LEAVING.load(std::sync::atomic::Ordering::SeqCst) { return LAST.lock().unwrap().as_ref().and_then(|m| m.get(h)).map(|v| v.iter().map(|i| SocketAddr::new(*i, p)).collect()).ok_or_else(|| std::io::Error::other("no such address")); }
     let mut n = NAMES.lock().unwrap(); if let Some(m) = n.as_mut() { m.remove(h); }
     act(json!({"act": "dns", "host": h}));
     let end = Instant::now() + Duration::from_secs(8);
     loop {
-        if let Some(v) = n.as_ref().and_then(|m| m.get(h)) { return if v.is_empty() { Err(std::io::Error::other("no such address")) } else { Ok(v.iter().map(|i| SocketAddr::new(*i, p)).collect()) }; }
+        if let Some(v) = n.as_ref().and_then(|m| m.get(h)) { return if v.is_empty() { Err(std::io::Error::other("no such address")) } else { LAST.lock().unwrap().get_or_insert_default().insert(h.into(), v.clone()); Ok(v.iter().map(|i| SocketAddr::new(*i, p)).collect()) }; }
         let left = end.saturating_duration_since(Instant::now());
         if left.is_zero() { return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "address lookup took too long")); }
         n = NEWS.wait_timeout(n, left).unwrap().0;
@@ -77,9 +81,11 @@ pub fn command(sh: &Shared, v: &Value) -> bool {
 }
 /// Saves everything and clears the chatbox on the way out.
 pub fn bye(sh: &Shared) {
+    LEAVING.store(true, std::sync::atomic::Ordering::SeqCst);
     { let l = sh.live.lock().unwrap(); if l.hr.count > 0 { crate::engine::save_hearts(&l.hr.days); } }
     let s = sh.settings.lock().unwrap(); s.save();
-    crate::shell::out(sh, &s, "");
+    crate::shell::out(sh, &s, ""); drop(s);
+    crate::vrc::bye(sh);
 }
 pub fn begin(sh: &Shared) {
     { let a = sh.clone(); std::thread::spawn(move || crate::radar::run(a)); }

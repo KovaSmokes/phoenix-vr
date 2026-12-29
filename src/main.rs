@@ -1,6 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod compose; mod engine; mod gpu; #[cfg(not(feature = "quest"))] mod keys; mod lines; mod opts; mod radar; mod live; mod log; mod osc; #[cfg(not(feature = "quest"))] mod panel; mod party; mod peak; mod settings; mod song; mod spotify; mod stats; mod tiktok; mod update; mod web; mod win;
-mod x; mod style; mod frame; mod looks; mod talk; mod preset; mod tunes; mod hub; mod watch; mod alert; mod glide; mod pose; mod voice; mod overlay; mod trips; mod shell; mod bones; mod body; mod find; #[cfg(not(feature = "quest"))] mod vrkit;
+mod x; mod style; mod frame; mod looks; mod talk; mod preset; mod tunes; mod hub; mod watch; mod alert; mod glide; mod pose; mod voice; mod overlay; mod trips; mod vrc; mod shell; mod bones; mod body; mod find; #[cfg(not(feature = "quest"))] mod vrkit;
 #[cfg(all(test, not(windows), not(feature = "quest")))] mod same;
 #[cfg(windows)] mod hr;
 #[cfg(windows)] mod media;

@@ -26,6 +26,7 @@ fn file(p: &str) -> Option<(&'static str, &'static [u8])> {
         "/pages/heat.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/heat.js")),
         "/pages/rig.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/rig.js")),
         "/pages/photos.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/photos.js")),
+        "/pages/vrc.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/vrc.js")),
         "/pages/watch.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/watch.js")),
         "/pages/overlay.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/overlay.js")),
         "/pages/voice.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/pages/voice.js")),
@@ -57,6 +58,7 @@ pub fn run(sh: Shared) {
         .with_custom_protocol("phoenix".into(), |_, r| {
             if let Some((k, b)) = crate::shell::picture(r.uri().path()) { return wry::http::Response::builder().header("Content-Type", k).body(std::borrow::Cow::Owned(b)).unwrap(); }
             #[cfg(not(feature = "quest"))] if let Some(b) = crate::peak::photo(r.uri().path()) { return wry::http::Response::builder().header("Content-Type", "image/png").header("Cache-Control", "no-store").body(std::borrow::Cow::Owned(b)).unwrap(); }
+            if let Some((k, b)) = crate::vrc::picture(r.uri().path()) { return wry::http::Response::builder().header("Content-Type", k).body(std::borrow::Cow::Owned(b)).unwrap(); }
             if let Some(b) = crate::trips::picture(r.uri().path()) { return wry::http::Response::builder().header("Content-Type", "image/png").header("Cache-Control", "no-store").body(std::borrow::Cow::Owned(b)).unwrap(); }
             let (code, kind, body) = match file(r.uri().path()) { Some((k, b)) => (200, k, b), None => (404, "text/plain", &b"not found"[..]) };
             wry::http::Response::builder().status(code).header("Content-Type", kind).body(std::borrow::Cow::Borrowed(body)).unwrap()
@@ -85,13 +87,16 @@ pub fn run(sh: Shared) {
     std::thread::spawn(move || while crate::win::rung() { if p.send_event(Ev::Show).is_err() { return; } });
     let (p, s2) = (el.create_proxy(), sh.clone());
     std::thread::spawn(move || { let mut t = Ticker::new(); loop { let v = t.tick(&s2); if crate::update::LEAVE.load(std::sync::atomic::Ordering::SeqCst) { let _ = p.send_event(Ev::Quit); return; } if p.send_event(Ev::State(v.to_string())).is_err() { return; } crate::engine::rest(&s2); } });
+    let left = std::cell::Cell::new(false);
     let bye = move |sh: &Shared| {
+        if left.replace(true) { return; }
         crate::hub::bye(sh);
         crate::glide::bye(sh); crate::pose::bye(); crate::trips::bye();
         { let l = sh.live.lock().unwrap(); if l.hr.count > 0 { crate::engine::save_hearts(&l.hr.days); } }
         let s = sh.settings.lock().unwrap(); s.save();
         // Clears the chatbox on the way out.
-        crate::shell::out(sh, &s, "");
+        crate::shell::out(sh, &s, ""); drop(s);
+        crate::vrc::bye(sh);
     };
     el.run(move |e, _, flow| {
         *flow = ControlFlow::Wait;
@@ -99,9 +104,11 @@ pub fn run(sh: Shared) {
         match e {
             Event::UserEvent(Ev::State(j)) => { let _ = view.evaluate_script(&format!("window.phx&&window.phx({j})")); }
             Event::UserEvent(Ev::Show) => { win.set_visible(true); win.set_minimized(false); win.set_focus(); let _ = view.evaluate_script("window.back&&window.back()"); }
-            Event::UserEvent(Ev::Quit) => { bye(&sh); *flow = ControlFlow::Exit; }
+            Event::UserEvent(Ev::Quit) => { win.set_visible(false); bye(&sh); *flow = ControlFlow::Exit; }
             Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { scale_factor, .. }, .. } => set_icons(&win, scale_factor),
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { if sh.settings.lock().unwrap().close_to_tray && _tray.is_some() { win.set_visible(false); let _ = view.evaluate_script("window.shut&&window.shut()"); } else { bye(&sh); *flow = ControlFlow::Exit; } }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { if sh.settings.lock().unwrap().close_to_tray && _tray.is_some() { win.set_visible(false); let _ = view.evaluate_script("window.shut&&window.shut()"); } else { win.set_visible(false); bye(&sh); *flow = ControlFlow::Exit; } }
+            // Windows is shutting down.
+            Event::LoopDestroyed => bye(&sh),
             _ => {}
         }
     });

@@ -165,7 +165,8 @@ const addonsMask = (words) => {
 };
 const addonsHide = (l, s) => {
   if (!s || !s.x || !s.x.shell.hide) { MASK = null; addonsHide.key = ''; return; }
-  const w = new Set(); addonsSecrets({ world: l.world, towns: l.towns, x: l.x, party: l.party, hr: { address: (l.hr.found || []).map((f) => f.name) } }, w); addonsSecrets({ osc_host: s.osc_host === '127.0.0.1' ? '' : s.osc_host, spotify_id: s.spotify_id, town: s.weather.label, address: [s.heart.address, s.heart.name], nick: s.peak.nick, person: s.x.looks.name, x: { ...s.x, shell: 0, style: 0, looks: 0 } }, w);
+  const w = new Set(); addonsSecrets({ world: l.world, towns: l.towns, x: { ...l.x, vrc: 0 }, party: l.party, hr: { address: (l.hr.found || []).map((f) => f.name) } }, w); addonsSecrets({ osc_host: s.osc_host === '127.0.0.1' ? '' : s.osc_host, spotify_id: s.spotify_id, town: s.weather.label, address: [s.heart.address, s.heart.name], nick: s.peak.nick, person: s.x.looks.name, x: { ...s.x, shell: 0, style: 0, looks: 0 } }, w);
+  if (l.x.vrc) { const add = (r) => { for (const k of ['n', 'in']) if (r && typeof r[k] === 'string' && r[k].trim().length > 1) w.add(r[k].trim()); }; add(l.x.vrc.me); (l.x.vrc.all || []).forEach(add); Object.entries(l.x.vrc.lists || {}).forEach(([k, x]) => { if (/^(here|friends|invites|offline|groups|star_users|star_worlds|(users|user|members|requests|bans|group|rooms|worlds):.*)$/s.test(k)) x.rows.forEach(add); }); }
   for (const x of [...w]) if (x.includes(', ')) { const a = x.split(', ')[0]; if (a.length > 2) w.add(a); }
   const key = [...w].join('\n'); if (key !== addonsHide.key) { addonsHide.key = key; MASK = addonsMask(w); }
 };

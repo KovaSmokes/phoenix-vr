@@ -64,7 +64,7 @@ const F = {
   pc: ['PC stats', '#7ab8ff', '#8bddb5', 'How hard your CPU, graphics card and memory are working.', ['cpu', 'gpu', 'gpu temp', 'vram', 'ram'], [['CPU', 'p_cpu'], ['GPU', 'p_gpu'], ['VRAM', 'p_vram'], ['RAM', 'p_ram']]],
   time: ['Time', '#f5ce6e', '#ff9f88', 'Your local time, with your time zone if you want it.', ['time', 'zone'], [['Zone', 't_z']]],
   weather: ['Weather', '#7fdfe0', '#f5ce6e', 'Temperature and sky for the town you type in.', ['temp', 'feels like', 'icon', 'sky', 'wind', 'humidity']],
-  world: ['VRChat radar', '#8bddb5', '#ff94b8', 'The world you are in, how full it is, and who joins or leaves.', ['world', 'people', 'type', 'region']],
+  world: ['VRChat radar', '#8bddb5', '#ff94b8', 'The world you are in, how full it is, and who joins or leaves.', ['world', 'people', 'room size', 'type', 'region', 'room', 'names', 'last joined', 'last left', 'last event']],
   fps: ['VR performance', '#f2b56b', '#86c8f7', 'Frame rate and dropped frames, straight from SteamVR.', ['fps', 'dropped']],
   battery: ['VR gear battery', '#b7e36f', '#f3f1ea', 'Charge left in your headset, controllers and trackers.', ['headset', 'left', 'right', 'waist']],
   net: ['Network', '#a9b8ff', '#ff94b8', 'Your download and upload speed, live.', ['down', 'up']],

@@ -74,6 +74,7 @@ Press **Go AFK**, or let it notice when you stop moving. Your away message shows
 **Also in there**
 
 - VRChat radar: the world you are in, how many people are there, and who joins or leaves
+- Your VRChat account (beta), if you sign in: friends, invites, worlds, avatars and groups in one place
 - VR performance and gear battery, read from SteamVR
 - My Puffco (beta), for adults with a Puffco Peak Pro or New Proxy: heat up, edit presets, make your own lights, and heat up together in a party. It works on Windows and on a Quest without a PC. With SteamVR you can also use it from your wrist. Off until you turn it on in Settings, under Phoenix VR
 - Window activity, with private apps and your own names for them
@@ -94,6 +95,9 @@ Voicemod is planned for a later version.
 - **Last.fm**, only if you connect it, gets your Last.fm name and key to read your listening numbers.
 - **Translate**, only if you turn it on, sends the text you translate to the LibreTranslate address you typed in.
 - **Updates** asks GitHub if there is a new version. Turn off Update automatically to only check when you open the Updates tab.
+- **VRChat sign-in**, only if you use it, talks to VRChat's own servers. Your password goes straight to VRChat, over an encrypted connection, and is never saved. VRChat's sign-in pass is kept on your PC, locked to your Windows account, and Sign out deletes it. On Quest it is kept in the app's own private storage. Phoenix VR is not made by VRChat, and VRChat does not officially support other apps using its accounts.
+- **Avatar search on community sites** sends the name you search for to the sites listed there, only when you press Search in Avatars, Find. You can turn it off there.
+- **VRChat pictures** you have looked at, and whose they are, are kept in the app's folder for up to 30 days, so they show right away. Sign out deletes them.
 - **Puffco party**, only while you are in one, sends your VRChat name (or the name you typed), preset, temperatures, heat-up time, dab count, whether you are in and what your Peak is doing to the Phoenix VR party server, hosted by Cloudflare. The others in the party see them, apart from the heat-up time. The host's party settings and light go too. Your chatbox text does not. Leaving the party stops it. If you turn on "People in my VRChat lobby", a scrambled code for your lobby and one for your VRChat name go there too, so people in the same lobby can find each other's party. The list of a lobby never holds the names themselves. To know the lobby, Phoenix VR reads VRChat's log on your PC. On a Quest it asks for access to files first, and reads the log only while that is on.
 - Nothing else leaves your PC, apart from the text shown in VRChat.
 
