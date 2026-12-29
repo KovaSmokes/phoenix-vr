@@ -81,7 +81,7 @@ fn agent() -> ureq::Agent { crate::web::builder().timeout(Duration::from_secs(15
 /// The same connections again and again, so only the first question waits for a new one.
 fn kept() -> ureq::Agent { static A: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new(); A.get_or_init(|| crate::web::builder().timeout(Duration::from_secs(15)).redirects(0).max_idle_connections(30).max_idle_connections_per_host(HANDS + 1).user_agent(concat!("PhoenixVR/", env!("CARGO_PKG_VERSION"), " github.com/KovaSmokes/phoenix-vr")).build()).clone() }
 /// How many pictures come in at once.
-const HANDS: usize = 8;
+const HANDS: usize = if cfg!(feature = "quest") { 4 } else { 8 };
 use crate::spotify::enc;
 
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
@@ -220,7 +220,8 @@ pub struct State { /// "" signed out, busy, code (VRChat wants one), on, or away
     miss: usize, /// The library was read from the disk.
     ready: bool, /// Counts posts that went out, so the page knows when to clear what was written.
     posted: u32, /// Whether VRChat writes its log: the name of the file, and how many seconds ago it last did.
-    log: Option<(String, u64)> }
+    log: Option<(String, u64)>, /// On a headset: the world out of the log, and what is missing to read it.
+    spot: (String, String) }
 /// Lists that name people without their picture.
 fn bare_faces(k: &str) -> bool { k == "here" || k == "invites" || k.starts_with("users:") }
 fn who(r: &Value) -> &str { r["who"].as_str().or(r["id"].as_str()).unwrap_or("") }
@@ -254,7 +255,7 @@ pub fn json(t: &State, _: &Cfg) -> Value {
         out.insert(k.clone(), j!({"rows": rows, "total": total, "all": all, "page": from / size.max(1), "pages": total.div_ceil(size.max(1)), "ready": if own { t.ready } else { l.is_some_and(|l| l.at.is_some()) }, "busy": t.loading == *k, "err": l.map(|l| l.err.as_str()).unwrap_or(""), "more": l.is_some_and(|l| l.more)}));
     }
     let ids = |l: &[Value]| l.iter().map(|x| x["id"].clone()).collect::<Vec<_>>(); let mut me = t.me.clone(); pic(&mut me, &mut next); for u in later { pic(&mut j!({"img": u}), &mut next); } line_up(next);
-    let more = j!({"log": t.log.as_ref().map(|x| j!([x.0, x.1])), "posted": t.posted, "kinds": t.kinds, "me": me, "all": t.all, "lists": out, "said": [t.said.0, t.said.1], "made": t.made, "watch": t.lib.watch, "users": ids(&t.lib.users), "worlds": ids(&t.lib.worlds), "job": [t.job.1 - t.job.0.len().min(t.job.1), t.job.1],
+    let more = j!({"world": t.spot.0, "needs": t.spot.1, "log": t.log.as_ref().map(|x| j!([x.0, x.1])), "posted": t.posted, "kinds": t.kinds, "me": me, "all": t.all, "lists": out, "said": [t.said.0, t.said.1], "made": t.made, "watch": t.lib.watch, "users": ids(&t.lib.users), "worlds": ids(&t.lib.worlds), "job": [t.job.1 - t.job.0.len().min(t.job.1), t.job.1],
         "count": t.lib.list.len(), "loose": t.lib.list.iter().filter(|a| a.sec.is_empty()).count(), "secs": t.lib.secs.iter().map(|x| j!({"id": x.id, "n": x.n, "c": t.lib.list.iter().filter(|a| a.sec == x.id).count()})).collect::<Vec<_>>()});
     if let (Some(a), Value::Object(b)) = (o.as_object_mut(), more) { a.extend(b); } o
 }
@@ -300,9 +301,11 @@ fn image(u: &str) -> bool { let r = u.strip_prefix("https://api.vrchat.cloud").u
 /// The small version of a picture that is only known in full size.
 fn small(u: &str) -> String { u.strip_prefix("https://api.vrchat.cloud/api/1/file/").and_then(|r| r.strip_suffix("/file")).filter(|r| r.split('/').count() == 2).map(|r| format!("https://api.vrchat.cloud/api/1/image/{r}/256")).unwrap_or_else(|| u.into()) }
 /// A picture for a row: where it is, or that it is on its way.
+/// On a headset the window takes them from the disk, under a name that leads nowhere on the internet.
+const PLACE: &str = if cfg!(feature = "quest") { "https://vrcpic.invalid/" } else { "vrcpic/" };
 fn pic(r: &mut Value, next: &mut Vec<(u64, String)>) {
-    if cfg!(feature = "quest") { return; } let ways: Vec<(u64, String)> = ["img", "alt"].iter().filter_map(|k| r[*k].as_str()).filter(|u| !u.is_empty()).map(small).filter(|u| theirs(u) && (host(u) != "api.vrchat.cloud" || image(u))).map(|u| { let mut h = std::collections::hash_map::DefaultHasher::new(); u.hash(&mut h); (h.finish(), u) }).collect();
-    pics(|p| for (k, u) in ways { match p.all.get(&k) { Some(Pic::Bad(t)) if t.elapsed() < Duration::from_secs(90) => continue, Some(Pic::Ready(_)) => r["pic"] = j!(format!("vrcpic/{k:016x}")), Some(Pic::Wait) => r["pw"] = j!(true), _ => { next.push((k, u)); r["pw"] = j!(true); } } break; });
+    let ways: Vec<(u64, String)> = ["img", "alt"].iter().filter_map(|k| r[*k].as_str()).filter(|u| !u.is_empty()).map(small).filter(|u| theirs(u) && (host(u) != "api.vrchat.cloud" || image(u))).map(|u| { let mut h = std::collections::hash_map::DefaultHasher::new(); u.hash(&mut h); (h.finish(), u) }).collect();
+    pics(|p| for (k, u) in ways { match p.all.get(&k) { Some(Pic::Bad(t)) if t.elapsed() < Duration::from_secs(90) => continue, Some(Pic::Ready(_)) => r["pic"] = j!(format!("{PLACE}{k:016x}")), Some(Pic::Wait) => r["pw"] = j!(true), _ => { next.push((k, u)); r["pw"] = j!(true); } } break; });
 }
 fn line_up(next: Vec<(u64, String)>) { let mut had = HashSet::new(); let v = next.into_iter().filter(|x| had.insert(x.0)).collect(); pics(|p| p.line = v); }
 /// A picture came in since the window was last told.
@@ -329,7 +332,7 @@ fn fetch(u: &str, cookie: &str) -> Option<Vec<u8>> {
 fn painter() { loop {
     if BREAK.lock().unwrap().is_some_and(|t| Instant::now() < t) { std::thread::sleep(Duration::from_millis(300)); continue; }
     let Some((k, u, c)) = pics(|p| loop { let (k, u) = p.line.pop_front()?; if matches!(p.all.get(&k), None | Some(Pic::Bad(_))) { if p.all.insert(k, Pic::Wait).is_none() { p.order.push_back(k); } while p.order.len() > 600 { if let Some(o) = p.order.pop_front() { p.all.remove(&o); } } break Some((k, u, p.cookie.clone())); } }) else { std::thread::sleep(Duration::from_millis(40)); continue };
-    let f = shelf().join(format!("{k:016x}")); let b = std::fs::read(&f).ok().filter(|b| kind(b).is_some()).or_else(|| { let b = fetch(&u, &c)?; let t = f.with_extension("tmp"); let _ = std::fs::create_dir_all(shelf()); let _ = std::fs::write(&t, &b).and_then(|_| std::fs::rename(&t, &f)); Some(b) });
+    let f = shelf().join(format!("{k:016x}")); let b = std::fs::read(&f).ok().filter(|b| kind(b).is_some()).or_else(|| { let b = fetch(&u, &c)?; let t = f.with_extension("tmp"); let _ = std::fs::create_dir_all(shelf()); let kept = std::fs::write(&t, &b).and_then(|_| std::fs::rename(&t, &f)).is_ok(); (kept || !cfg!(feature = "quest")).then_some(b) }).map(|b| if cfg!(feature = "quest") { vec![] } else { b });
     pics(|p| if let Some(x) = p.all.get_mut(&k) { *x = b.map(|b| Pic::Ready(Arc::new(b))).unwrap_or(Pic::Bad(Instant::now())); }); CAME.store(true, std::sync::atomic::Ordering::SeqCst);
 } }
 
@@ -364,7 +367,7 @@ fn restore(a: &Api) -> bool {
 
 #[derive(Default)]
 struct Work { /// Faces were looked up since they were last put on the disk.
-    #[cfg_attr(feature = "quest", allow(dead_code))] drawn: bool, api: Api, keys: Keys, sent: Option<(String, String)>, put: Option<Instant>, retry: Option<Instant>, note: String, /// Who was signed in before somebody started adding another account.
+    drawn: bool, api: Api, keys: Keys, sent: Option<(String, String)>, put: Option<Instant>, retry: Option<Instant>, note: String, /// Who was signed in before somebody started adding another account.
     prev: Option<Pass>, /// A status VRChat did not take.
     no: Option<(String, String)>, /// Signing out was tried, but the own status could not be put back.
     tried: bool, job_at: Option<Instant>, hold: Option<Instant> }
@@ -410,7 +413,7 @@ impl Work {
         let t = |k: &str| v[k].as_str().unwrap_or("").to_string(); let what = t("do");
         match what.as_str() {
             "login" => { self.give_back(); self.login(sh, &t("user"), &t("pass")); return; } "code" => { self.code(sh, &t("kind"), &t("code")); return; } "cancel" => { self.back(sh, ""); return; }
-            "logout" => { self.give_back(); if self.api.pass.own.is_some() && !self.tried { self.tried = true; Self::live(sh, |s| s.toast("Your own status text could not be put back yet. Try again in a moment, or press Sign out once more to leave it.")); return; } if self.api.send("PUT", "/logout", None).is_err() { Self::live(sh, |s| s.toast("Signed out here. VRChat could not be told about it.")); } let i = self.api.pass.id.clone(); self.keys.all.retain(|x| x.id != i); self.out(sh, ""); let _ = std::fs::remove_dir_all(shelf()); self.drawn = false; Self::live(sh, |s| s.faces.clear()); return; }
+            "logout" => { self.give_back(); if self.api.pass.own.is_some() && !self.tried { self.tried = true; Self::live(sh, |s| s.toast("Your own status text could not be put back yet. Try again in a moment, or press Sign out once more to leave it.")); return; } if self.api.send("PUT", "/logout", None).is_err() { Self::live(sh, |s| s.toast("Signed out here. VRChat could not be told about it.")); } let i = self.api.pass.id.clone(); self.keys.all.retain(|x| x.id != i); self.out(sh, ""); pics(|p| { p.all.clear(); p.order.clear(); p.line.clear(); }); let _ = std::fs::remove_dir_all(shelf()); self.drawn = false; Self::live(sh, |s| s.faces.clear()); return; }
             "switch" => { if let Some(p) = self.keys.all.iter().find(|x| x.id == t("id")).cloned() { self.give_back(); self.retry = None; self.prev = None; self.sent = None; *LAST.lock().unwrap() = None; if p.auth.is_empty() { self.api.pass = Pass::default(); self.phase(sh, "", &format!("Sign in to {} once more.", p.name)); } else { self.api = Api { pass: p, wait: self.api.wait, last: self.api.last }; self.phase(sh, "busy", ""); self.hello(sh); } } return; }
             "forget" => { if t("id") != self.api.pass.id { self.keys.all.retain(|x| x.id != t("id")); self.keys.save(); let (p, m) = Self::live(sh, |s| (s.phase, s.msg.clone())); self.phase(sh, p, &m); } return; }
             "retry" => { self.hello(sh); return; }
@@ -430,9 +433,11 @@ impl Work {
                 if Self::live(sh, |s| s.phase) == "on" { match self.api.get(&format!("/avatars/{i}")) { Ok(x) => r = avatar(&x), Err(Fail::Status(404, _)) => return Some("VRChat does not know that avatar, or it is private.".into()), Err(_) => {} } } Self::live(sh, |s| edit(s, "lib_add", &j!({"row": r, "sec": t("sec")}))).unwrap_or_default() }
             "import" => { let x = t("text"); if x.len() > 8 << 20 { return Some("That is too much at once.".into()); } bring(sh, &x, &t("sec")) }
             // The file windows wait for the person, so they get a thread of their own.
-            "import_file" => { let sh = sh.clone(); std::thread::spawn(move || { let Some(p) = crate::shell::pick::open("Avatar lists", "*.json;*.csv;*.txt") else { return }; let m = match std::fs::metadata(&p).ok().filter(|m| m.len() < 16 << 20).and_then(|_| std::fs::read(&p).ok()) { Some(b) => bring(&sh, &String::from_utf8_lossy(&b), ""), None => "That file could not be read.".into() }; Self::live(&sh, |s| s.toast(m)); }); String::new() }
-            "pack" => { let secs: Vec<String> = v["secs"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(); let o = Self::live(sh, |s| s.lib.pack(&secs, v["loose"] == true, v["names"] != false)); let sh = sh.clone(); std::thread::spawn(move || { let Some(p) = crate::shell::pick::save("Avatar pack.json", "Avatar pack", "*.json") else { return }; let ok = std::fs::write(&p, serde_json::to_vec_pretty(&o).unwrap_or_default()).is_ok(); Self::live(&sh, |s| s.toast(if ok { "Pack saved. Send the file to a friend." } else { "The file could not be written." })); }); String::new() }
-            "csv" => { let d = crate::log::dir().join("exports"); let p = d.join(format!("Phoenix VR avatars {}.csv", crate::win::stamp().replace(':', "-"))); let t = Self::live(sh, |s| s.lib.csv()); if std::fs::create_dir_all(&d).is_ok() && std::fs::write(&p, t).is_ok() { crate::trips::show_file(&p); "Exported. The folder with the file is open.".into() } else { "The file could not be written.".into() } }
+            #[cfg(feature = "quest")] "import_file" => { crate::quest::act(j!({"act": "open_file"})); String::new() }
+            #[cfg(not(feature = "quest"))] "import_file" => { let sh = sh.clone(); std::thread::spawn(move || { let Some(p) = crate::shell::pick::open("Avatar lists", "*.json;*.csv;*.txt") else { return }; let m = match std::fs::metadata(&p).ok().filter(|m| m.len() < 16 << 20).and_then(|_| std::fs::read(&p).ok()) { Some(b) => bring(&sh, &String::from_utf8_lossy(&b), ""), None => "That file could not be read.".into() }; Self::live(&sh, |s| s.toast(m)); }); String::new() }
+            "pack" => { let secs: Vec<String> = v["secs"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(); let o = Self::live(sh, |s| s.lib.pack(&secs, v["loose"] == true, v["names"] != false)); #[cfg(feature = "quest")] { hand_over("Avatar pack.json", &serde_json::to_vec_pretty(&o).unwrap_or_default()) } #[cfg(not(feature = "quest"))] { let sh = sh.clone(); std::thread::spawn(move || { let Some(p) = crate::shell::pick::save("Avatar pack.json", "Avatar pack", "*.json") else { return }; let ok = std::fs::write(&p, serde_json::to_vec_pretty(&o).unwrap_or_default()).is_ok(); Self::live(&sh, |s| s.toast(if ok { "Pack saved. Send the file to a friend." } else { "The file could not be written." })); }); String::new() } }
+            #[cfg(feature = "quest")] "csv" => { let t = Self::live(sh, |s| s.lib.csv()); hand_over("Phoenix VR avatars.csv", t.as_ref()) }
+            #[cfg(not(feature = "quest"))] "csv" => { let d = crate::log::dir().join("exports"); let p = d.join(format!("Phoenix VR avatars {}.csv", crate::win::stamp().replace(':', "-"))); let t = Self::live(sh, |s| s.lib.csv()); if std::fs::create_dir_all(&d).is_ok() && std::fs::write(&p, t).is_ok() { crate::trips::show_file(&p); "Exported. The folder with the file is open.".into() } else { "The file could not be written.".into() } }
             "open" => { let u = match t("kind").as_str() { "user" => person_id(&t("id")).map(|i| format!("user/{i}")), "world" => id(&t("id"), "wrld_").map(|i| format!("world/{i}")), "avatar" => id(&t("id"), "avtr_").map(|i| format!("avatar/{i}")), "group" => id(&t("id"), "grp_").map(|i| format!("group/{i}")), "room" => place(&t("id")).and_then(|p| p.split_once(':').map(|(w, i)| format!("launch?worldId={w}&instanceId={}", enc(i)))), _ => None }; if let Some(u) = u { std::thread::spawn(move || crate::win::open(&format!("https://vrchat.com/home/{u}"))); } String::new() }
             _ => return None,
         })
@@ -539,14 +544,14 @@ impl Work {
     /// Loads what is on screen. True when there was something to do.
     fn look(&mut self, sh: &Shared) -> bool {
         let here = Self::live(sh, |s| open(s) && s.keys.iter().any(|k| k == "here"));
-        if here { let log = newest(); let mut l = sh.live.lock().unwrap(); let r = &l.radar; let mut v: Vec<Value> = r.people.iter().map(|p| j!({"id": r.ids.get(p).cloned().unwrap_or_default(), "n": p, "d": if p == r.me() { "You" } else { "" }})).collect(); v.sort_by_key(|x| x["n"].as_str().unwrap_or("").to_lowercase()); let x = l.x.vrc.lists.entry("here".into()).or_default(); x.rows = v; x.at = Some(Instant::now()); l.x.vrc.log = log; }
+        if here { let log = if cfg!(feature = "quest") { None } else { newest() }; let mut l = sh.live.lock().unwrap(); let r = near(&l); let spot = (r.world.clone(), lacks(&l).to_string()); let mut v: Vec<Value> = r.people.iter().map(|p| j!({"id": r.ids.get(p).cloned().unwrap_or_default(), "n": p, "d": if p == r.me() { "You" } else { "" }})).collect(); v.sort_by_key(|x| x["n"].as_str().unwrap_or("").to_lowercase()); let x = l.x.vrc.lists.entry("here".into()).or_default(); x.rows = v; x.at = Some(Instant::now()); if !spot.1.is_empty() { x.rows.clear(); } l.x.vrc.spot = spot; l.x.vrc.log = log; }
         let next = Self::live(sh, |s| { if !open(s) { return None; } let fresh = |k: &str| match k.split(':').next().unwrap_or("") { "friends" => 45, "user" => 30, "invites" => 30, "rooms" | "requests" => 60, "find" | "users" | "worlds" | "here" => u64::MAX, _ => 300 }; s.keys.iter().rev().find(|k| !Lib::local(k) && s.lists.get(*k).is_none_or(|l| l.at.is_none_or(|t| { let n = t.elapsed().as_secs(); if l.err.is_empty() { n >= fresh(k) && (l.rows.len() <= 100 || k.as_str() == "friends" || k.as_str() == "invites") } else { n >= 30 } }))).cloned() });
         if let Some(k) = next { if k != "here" && (Self::live(sh, |s| s.phase) == "on" || k.starts_with("find:")) { self.load(sh, &k, false); return true; } }
         if Self::live(sh, |s| s.phase) != "on" { return false; }
         // Names of the worlds friends are in, one at a time, and how many fit in the one you are in.
-        let want = { let l = sh.live.lock().unwrap(); let s = &l.x.vrc; let known = |p: &str| { let w = p.split(':').next().unwrap_or(""); (id(w, "wrld_").is_some() && !s.names.contains_key(w)).then(|| w.to_string()) }; known(&l.radar.place).or_else(|| if open(s) { s.keys.iter().filter_map(|k| s.lists.get(k)).flat_map(|l| l.rows.iter().take(PAGE * 2)).find_map(|r| known(r["loc"].as_str().unwrap_or(""))) } else { None }) };
+        let want = { let l = sh.live.lock().unwrap(); let s = &l.x.vrc; let known = |p: &str| { let w = p.split(':').next().unwrap_or(""); (id(w, "wrld_").is_some() && !s.names.contains_key(w)).then(|| w.to_string()) }; known(&near(&l).place).or_else(|| if open(s) { s.keys.iter().filter_map(|k| s.lists.get(k)).flat_map(|l| l.rows.iter().take(PAGE * 2)).find_map(|r| known(r["loc"].as_str().unwrap_or(""))) } else { None }) };
         if let Some(w) = want.filter(|_| self.hold.is_none_or(|t| Instant::now() >= t)) { let r = self.api.get(&format!("/worlds/{w}")); if r == Err(Fail::Out) { self.out(sh, "VRChat signed you out. Sign in again."); return true; } let v = match r { Ok(v) => v, Err(Fail::Status(403 | 404, _)) => Value::Null, Err(_) => { self.hold = Some(Instant::now() + Duration::from_secs(30)); return true; } }; Self::live(sh, |s| { if s.names.len() > 3000 { s.names.clear(); } s.names.insert(w, (tidy(v["name"].as_str().unwrap_or("A world"), 60), v["capacity"].as_u64().unwrap_or(0))); }); return true; }
-        #[cfg(not(feature = "quest"))] if self.hold.is_none_or(|t| Instant::now() >= t) {
+        if self.hold.is_none_or(|t| Instant::now() >= t) {
             if let Some(i) = Self::live(sh, |s| if open(s) { faceless(s) } else { None }) { let u = match self.api.get(&format!("/users/{i}")) { Ok(v) => { let p = person(&v); first(&p, &["img", "alt"]) } Err(Fail::Out) => { self.out(sh, "VRChat signed you out. Sign in again."); return true; } Err(Fail::Status(403 | 404, _)) => String::new(), Err(_) => { self.hold = Some(Instant::now() + Duration::from_secs(30)); return true; } }; Self::live(sh, |s| { if s.faces.len() > 5000 { s.faces.clear(); } s.faces.insert(i, (u, today())); }); self.drawn = true; CAME.store(true, std::sync::atomic::Ordering::SeqCst); return true; }
             if std::mem::take(&mut self.drawn) { let f = Self::live(sh, |s| s.faces.clone()); let _ = std::fs::create_dir_all(shelf()); let p = shelf().join("faces.tmp"); let _ = std::fs::write(&p, serde_json::to_vec(&f).unwrap_or_default()).and_then(|_| std::fs::rename(&p, shelf().join("faces.json"))); }
         }
@@ -589,13 +594,28 @@ impl Work {
 }
 /// In a room that somebody can be invited to.
 pub fn here(l: &crate::live::Live) -> bool { room(l).is_some() }
-fn room(l: &crate::live::Live) -> Option<String> { #[cfg(feature = "quest")] let r = &l.lobby.radar; #[cfg(not(feature = "quest"))] let r = &l.radar; place(&r.place) }
+fn room(l: &crate::live::Live) -> Option<String> { place(&near(l).place) }
+fn near(l: &crate::live::Live) -> &crate::radar::Radar { #[cfg(feature = "quest")] { &l.lobby.radar } #[cfg(not(feature = "quest"))] { &l.radar } }
+fn lacks(l: &crate::live::Live) -> &'static str { #[cfg(feature = "quest")] { l.lobby.needs() } #[cfg(not(feature = "quest"))] { let _ = l; "" } }
+/// The same for the chatbox part, where a PC has its own words.
+pub fn lacking(l: &crate::live::Live) -> &'static str { lacks(l) }
+/// Somebody has a page open that is about the room they are in.
+#[cfg(feature = "quest")]
+pub fn looks(t: &State) -> bool { open(t) && t.keys.iter().any(|k| k == "here" || k == "invites") }
+/// The person picked a file, and the window put a copy of it here.
+#[cfg(feature = "quest")]
+pub fn opened(sh: &Shared) { let p = crate::log::dir().join("in.tmp"); let b = std::fs::read(&p); let _ = std::fs::remove_file(&p); let m = match b { Ok(b) => bring(sh, &String::from_utf8_lossy(&b), ""), Err(_) => "That file could not be read.".into() }; Work::live(sh, |s| s.toast(m)); }
+/// The window asks where to put it. The answer comes back as q_saved.
+#[cfg(feature = "quest")]
+fn hand_over(name: &str, b: &[u8]) -> String { let p = crate::log::dir().join("out.tmp"); if std::fs::write(&p, b).is_err() { return "The file could not be written.".into(); } crate::quest::act(j!({"act": "save_file", "file": p, "name": name})); String::new() }
+#[cfg(feature = "quest")]
+pub fn tell(sh: &Shared, t: &str) { Work::live(sh, |s| s.toast(t)); }
 fn drop_note(sh: &Shared, i: &str) { Work::live(sh, |s| if let Some(l) = s.lists.get_mut("invites") { l.rows.retain(|r| r["id"] != i); }) }
 fn bring(sh: &Shared, text: &str, sec: &str) -> String { let text = text.trim_start_matches('\u{feff}'); let v = serde_json::from_str::<Value>(text).ok().filter(|v| v.is_array() || v.is_object()); Work::live(sh, |s| { if !s.ready { return "Your library is still being read. Try again in a moment.".into(); } s.dirty = true; let n = s.lib.take_in(v.as_ref(), text, sec); took(&s.lib, n) }) }
 fn newest() -> Option<(String, u64)> { std::fs::read_dir(crate::radar::folder()?).ok()?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("output_log")).filter_map(|e| Some((std::fs::metadata(e.path()).ok()?.modified().ok()?, e.file_name().to_string_lossy().into_owned()))).max().map(|(t, n)| (n, t.elapsed().map(|d| d.as_secs()).unwrap_or(0))) }
 pub fn run(sh: Shared) {
     let keys = Keys::load(); let mut w = Work { keys, ..Default::default() };
-    #[cfg(not(feature = "quest"))] { let f: HashMap<String, (String, u64)> = std::fs::read(shelf().join("faces.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); let now = today(); Work::live(&sh, |s| s.faces = f.into_iter().filter(|x| x.1.1 + 7 > now).collect()); std::thread::spawn(dust); for _ in 0..HANDS { std::thread::spawn(painter); } }
+    { let f: HashMap<String, (String, u64)> = std::fs::read(shelf().join("faces.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); let now = today(); Work::live(&sh, |s| s.faces = f.into_iter().filter(|x| x.1.1 + 7 > now).collect()); std::thread::spawn(dust); for _ in 0..HANDS { std::thread::spawn(painter); } }
     let (mut saved, mut ready, mut try_at, mut start) = (Instant::now(), false, Instant::now(), true);
     loop {
         if !ready && Instant::now() >= try_at { try_at = Instant::now() + Duration::from_secs(3); if let Some(l) = Lib::load() { ready = true; Work::live(&sh, |s| { s.lib = l; s.ready = true; }); } }
@@ -644,7 +664,7 @@ mod tests {
         // An invite is from somebody, and its own number is not a person.
         t.find.clear(); t.keys = vec!["invites".into()]; t.lists.insert("invites".into(), List { rows: vec![j!({"id": "not_1", "who": "usr_n009", "n": "Kim"})], ..Default::default() }); assert_eq!(faceless(&t).unwrap(), "usr_n009"); t.keys = vec!["friends".into()]; assert!(faceless(&t).is_none());
     }
-    #[cfg(not(feature = "quest"))] #[test] fn another_picture_when_one_fails() {
+    #[test] fn another_picture_when_one_fails() {
         let mut next = vec![]; let mut r = j!({"img": "https://api.vrchat.cloud/api/1/image/file_bad/1/256", "alt": "https://api.vrchat.cloud/api/1/image/file_alt/1/256"}); pic(&mut r.clone(), &mut next); assert!(next.len() == 1 && next[0].1.contains("file_bad")); let k = next[0].0; pics(|p| p.all.insert(k, Pic::Bad(Instant::now()))); next.clear(); pic(&mut r, &mut next); assert!(next.len() == 1 && next[0].1.contains("file_alt") && r["pw"] == true); pics(|p| p.all.remove(&k));
     }
     #[test] fn emoji_and_invites() {
@@ -653,7 +673,7 @@ mod tests {
         let n = note(&j!({"id": "not_1234", "type": "invite", "senderUserId": "usr_f001", "senderUsername": "Kim", "created_at": "2026-12-28T10:00:00Z", "details": "{\"worldId\":\"wrld_w001:5~private(usr_f001)\",\"worldName\":\"Pug\"}"})).unwrap(); assert_eq!((n["loc"].clone(), n["w"].clone(), n["n"].clone()), (j!("wrld_w001:5~private(usr_f001)"), j!("Pug"), j!("Kim")));
         assert!(note(&j!({"id": "not_1", "type": "invite", "details": {}})).is_none()); assert!(note(&j!({"id": "not_1", "type": "votetokick"})).is_none()); assert!(note(&j!({"id": "frq_1", "type": "friendRequest", "details": "{}"})).is_some()); assert!(note_id("../../logout").is_none() && note_id("not_12-ab").is_some());
     }
-    #[cfg(not(feature = "quest"))] #[test] fn pictures_top_first() {
+    #[test] fn pictures_top_first() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let row = |i: usize| j!({"id": i.to_string(), "n": "x", "img": format!("https://api.vrchat.cloud/api/1/image/file_top{i}/1/256")}); let mut t = State { keys: vec!["worlds:x".into()], seen: Some(Instant::now()), ..Default::default() }; t.lists.insert("worlds:x".into(), List { rows: (0..200).map(row).collect(), at: Some(Instant::now()), ..Default::default() });
         let o = json(&t, &Cfg::default()); assert_eq!(o["lists"]["worlds:x"]["rows"][0]["pw"], true); let l = || pics(|p| p.line.iter().map(|x| x.1.clone()).collect::<Vec<_>>()); let a = l(); assert_eq!(a.len(), PAGE * 2); assert!(a[0].contains("top0/") && a[PAGE].contains(&format!("top{PAGE}/")));

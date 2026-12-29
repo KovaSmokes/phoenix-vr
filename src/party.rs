@@ -97,7 +97,7 @@ fn make() -> Result<String, String> { let v: Value = crate::web::builder().build
 fn vrc(l: &crate::live::Live) -> &crate::radar::Radar { #[cfg(feature = "quest")] { &l.lobby.radar } #[cfg(not(feature = "quest"))] { &l.radar } }
 /// Whether the lobby is known right now.
 pub fn here(l: &crate::live::Live) -> bool { #[cfg(feature = "quest")] if !l.lobby.fresh() { return false; } let r = vrc(l); l.vrchat && !r.room.is_empty() && !r.me().is_empty() }
-fn name(sh: &Shared) -> String { let typed = sh.settings.lock().unwrap().peak.nick.trim().to_string(); let mut l = sh.live.lock().unwrap(); let me = crate::compose::clip(vrc(&l).me(), 24); if !me.is_empty() && l.party.called != me { l.party.called = me; } if l.party.called.is_empty() { typed } else { l.party.called.clone() } }
+fn name(sh: &Shared) -> String { let (typed, lob) = { let s = sh.settings.lock().unwrap(); (s.peak.nick.trim().to_string(), s.peak.lobby) }; let mut l = sh.live.lock().unwrap(); let me = if cfg!(feature = "quest") && !lob { String::new() } else { crate::compose::clip(vrc(&l).me(), 24) }; if !me.is_empty() && l.party.called != me { l.party.called = me; } if l.party.called.is_empty() { typed } else { l.party.called.clone() } }
 /// This lobby as the server knows it, and this person's own name in it. Both are scrambled, and empty while there is nothing to say.
 fn lobby(sh: &Shared) -> Option<(String, String)> { if !sh.settings.lock().unwrap().peak.lobby { return None; } let l = sh.live.lock().unwrap(); if !here(&l) { return None; } let r = vrc(&l); let room = hash(&format!("phoenix lobby {}", r.room)); let me = hash(&format!("{room} {}", r.me())); Some((room, me)) }
 /// Whose scrambled name that is, if they really are in this lobby.
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(c.as_deref(), Ok("K7QF2M")); assert!(e.is_err()); let (web, hello) = t.join().unwrap(); assert!(web.contains("host: party.test"), "{web}"); assert!(hello[0] == 22 && hello.windows(10).any(|w| w == b"party.test"), "the locked line names the server");
     }
     #[test] fn whose_name() {
-        let sh = Shared::new(Default::default()); assert_eq!(name(&sh), ""); sh.settings.lock().unwrap().peak.nick = " Typed ".into(); assert_eq!(name(&sh), "Typed"); fn log(l: &mut crate::live::Live) -> &mut crate::radar::Radar { #[cfg(feature = "quest")] { &mut l.lobby.radar } #[cfg(not(feature = "quest"))] { &mut l.radar } } log(&mut sh.live.lock().unwrap()).line("2026.12.28 00:04:29 Debug      -  [Behaviour] Initialized PlayerAPI \"༒Kova༒\" is local", true); assert_eq!(name(&sh), "༒Kova༒");
+        let sh = Shared::new(Default::default()); assert_eq!(name(&sh), ""); sh.settings.lock().unwrap().peak.nick = " Typed ".into(); assert_eq!(name(&sh), "Typed"); sh.settings.lock().unwrap().peak.lobby = true; fn log(l: &mut crate::live::Live) -> &mut crate::radar::Radar { #[cfg(feature = "quest")] { &mut l.lobby.radar } #[cfg(not(feature = "quest"))] { &mut l.radar } } log(&mut sh.live.lock().unwrap()).line("2026.12.28 00:04:29 Debug      -  [Behaviour] Initialized PlayerAPI \"༒Kova༒\" is local", true); assert_eq!(name(&sh), "༒Kova༒");
         // VRChat starting again says nothing for a while.
         *log(&mut sh.live.lock().unwrap()) = Default::default(); assert_eq!(name(&sh), "༒Kova༒");
     }

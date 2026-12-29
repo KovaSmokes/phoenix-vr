@@ -355,6 +355,7 @@ class App extends Component {
   themes(s) { return addonsThemes(this, s); }
   why(id, s, l) {
     if (id === 'heart') return l.hr.msg && l.hr.state !== 'connected' ? l.hr.msg : l.hr.state === 'connected' ? 'Connected, waiting for a reading' : 'No device yet. Add one on the Heart rate page';
+    if (id === 'world' && QUEST && !l.world) return l.lognote === 'access' ? 'Open Friends, Here now, to let it read VRChat’s log' : l.lognote === 'full' ? 'Turn on VRChat’s full log, see Friends, Here now' : 'Waiting for VRChat to load a world';
     if (id === 'world') return l.vrchat ? (l.world ? '' : 'Waiting for VRChat to load a world') : 'VRChat is not open';
     if (id === 'fps' || id === 'battery') return QUEST ? (id === 'battery' ? 'Reading the battery' : l.head && !l.head.hot && (this.o('g_quiet') || l.head.temp || l.head.mem) ? 'All good' : 'Reading your headset') : !l.vrInfo ? 'Waiting for SteamVR' : id === 'battery' ? (l.gear ? 'Nothing is low' : 'No batteries found') : 'All good';
     if (id === 'sound') return 'Waiting for a sound'; if (id === 'dabs') return 'None today';

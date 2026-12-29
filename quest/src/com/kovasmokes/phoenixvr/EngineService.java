@@ -212,6 +212,8 @@ public class EngineService extends Service {
             else if (a.equals("music_access")) { if (MainActivity.me != null) MainActivity.me.musicAccess(); }
             else if (a.equals("install")) install(new File(o.getString("file")));
             else if (a.equals("files")) { if (MainActivity.reads(this) || MainActivity.me == null) files(); else MainActivity.me.askFiles(); }
+            else if (a.equals("open_file")) { if (MainActivity.me != null) MainActivity.me.openFile(); }
+            else if (a.equals("save_file")) { if (MainActivity.me != null) MainActivity.me.saveFile(new File(o.getString("file")), o.getString("name")); }
             else if (a.equals("logs")) { if (MainActivity.me != null) MainActivity.me.showLog(new File(getFilesDir(), "phoenix/log.txt")); }
             else if (a.equals("quit")) quit();
         } catch (Exception e) {

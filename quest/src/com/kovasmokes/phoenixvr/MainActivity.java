@@ -10,16 +10,25 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 
 /** The window: the same screens as on PC, shown in a panel. */
@@ -48,6 +57,14 @@ public class MainActivity extends Activity {
             web.setWebViewClient(new WebViewClient() {
                 // Only the app's own page ever loads in here.
                 @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return true; }
+                // Pictures from VRChat are in the app's own folder. That name leads nowhere on the internet.
+                @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                    if (!"vrcpic.invalid".equals(r.getUrl().getHost())) return null;
+                    String n = r.getUrl().getLastPathSegment();
+                    InputStream in = new ByteArrayInputStream(new byte[0]);
+                    try { if (n != null && n.matches("[0-9a-f]{16}")) in = new FileInputStream(new File(getFilesDir(), "phoenix/vrcpics/" + n)); } catch (IOException e) { Log.w(EngineService.TAG, "picture", e); }
+                    return new WebResourceResponse("image/png", null, in);
+                }
             });
             web.addJavascriptInterface(new Bridge(), "ipc");
             setContentView(web);
@@ -64,7 +81,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() { if (me == this) me = null; if (web != null) web.destroy(); super.onDestroy(); }
     @Override public void onBackPressed() { moveTaskToBack(true); }
 
-    @Override protected void onStop() { super.onStop(); if (!keeps() && !isChangingConfigurations() && EngineService.me != null) EngineService.me.quit(); }
+    @Override protected void onStop() { super.onStop(); if (!picking && !keeps() && !isChangingConfigurations() && EngineService.me != null) EngineService.me.quit(); }
     boolean keeps() { return getSharedPreferences("app", MODE_PRIVATE).getBoolean("keep", true); }
 
     class Bridge {
@@ -93,6 +110,39 @@ public class MainActivity extends Activity {
     void ask(int why) { requestPermissions(new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }, why); }
     void askFiles() { requestPermissions(new String[] { Manifest.permission.READ_EXTERNAL_STORAGE }, 9); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { if (EngineService.me == null) return; if (code == 7) EngineService.me.scan(); else if (code == 8) EngineService.me.puffScan(); else if (code == 9) { EngineService.me.files(); if (!reads(this) && !shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE)) say("Turn on files for Phoenix VR in the headset settings, under Apps."); } }
+
+    /** While the headset's own file window is in front, this one is not closed. */
+    private static volatile boolean picking;
+    private static File saving;
+    void openFile() { pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), 20); }
+    void saveFile(File f, String name) { saving = f; pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name), 21); }
+    private void pick(Intent i, int code) {
+        try { picking = true; startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code); }
+        catch (Exception e) { picking = false; Log.w(EngineService.TAG, "files", e); message("This headset has no window for files.\n\nTo bring avatars in, copy the text of the list and paste it instead."); }
+    }
+    @Override protected void onActivityResult(final int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != 20 && code != 21) return;
+        picking = false;
+        final Uri u = result == RESULT_OK && data != null ? data.getData() : null; final File out = saving;
+        if (u == null) { if (code == 21) EngineService.send("{\"cmd\":\"q_saved\",\"ok\":false,\"why\":\"none\"}"); return; }
+        new Thread(new Runnable() { public void run() {
+            boolean ok = false;
+            try {
+                if (code == 20) ok = copy(getContentResolver().openInputStream(u), new FileOutputStream(new File(getFilesDir(), "phoenix/in.tmp")));
+                else if (out != null) ok = copy(new FileInputStream(out), getContentResolver().openOutputStream(u));
+            } catch (Exception e) { Log.w(EngineService.TAG, "file", e); }
+            EngineService.send("{\"cmd\":\"" + (code == 20 ? "q_opened" : "q_saved") + "\",\"ok\":" + ok + "}");
+        } }).start();
+    }
+    /** Up to 16 MB. */
+    static boolean copy(InputStream in, OutputStream out) throws IOException {
+        try {
+            byte[] b = new byte[65536]; int n, all = 0;
+            while ((n = in.read(b)) > 0) { all += n; if (all > 16 << 20) return false; out.write(b, 0, n); }
+            out.flush(); return true;
+        } finally { try { if (in != null) in.close(); } finally { if (out != null) out.close(); } }
+    }
 
     void musicAccess() {
         try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }

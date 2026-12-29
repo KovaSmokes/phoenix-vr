@@ -1,4 +1,4 @@
-Phoenix VR 1.10.8
+Phoenix VR 1.10.9
 Your VRChat chatbox, live. Free.
 
 START
@@ -83,7 +83,8 @@ party stops it.
 With "People in my VRChat lobby" on, a scrambled code for your lobby and one for
 your VRChat name go there too, and that list never holds the names. To know the
 lobby, it reads VRChat's log on your PC. A Quest asks for access to files first,
-and the log is read only while this is on.
+and reads the log only while this is on, while VRChat radar is in your chatbox,
+or while you have Friends open on Here now or Invites.
 Nothing else leaves your PC, apart from the text shown in VRChat.
 
 GOOD TO KNOW

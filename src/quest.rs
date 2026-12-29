@@ -73,6 +73,8 @@ pub fn command(sh: &Shared, v: &Value) -> bool {
         "update_install" => { { let mut l = sh.live.lock().unwrap(); l.update.msg.clear(); } sh.settings.lock().unwrap().save(); act(json!({"act": "install", "file": crate::log::dir().join("update").join("PhoenixVR-Quest.apk")})) }
         "q_files" => sh.live.lock().unwrap().lobby.allowed = v["ok"] == true,
         "files" => act(json!({"act": "files"})),
+        "q_opened" => if v["ok"] == true { crate::vrc::opened(sh) } else { crate::vrc::tell(sh, "That file could not be read.") },
+        "q_saved" => { let _ = std::fs::remove_file(crate::log::dir().join("out.tmp")); if t("why") != "none" { crate::vrc::tell(sh, if v["ok"] == true { "Saved." } else { "The file could not be written." }) } }
         "logs" => act(json!({"act": "logs"})),
         "quit" => act(json!({"act": "quit"})),
         _ => return false,

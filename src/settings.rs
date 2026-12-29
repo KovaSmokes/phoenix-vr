@@ -99,7 +99,7 @@ pub struct Settings {
 pub fn default_features() -> Vec<Feature> {
     let f = |id: &str, on: bool, vr: bool, desk: bool, tpl: &str| Feature { id: id.into(), on, vr, desk, hidden: false, tpl: tpl.into(), flags: vec![] };
     // A headset has no PC to read, so those features are left out there.
-    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, ""), f("date", false, true, true, ""), f("countdown", false, true, true, ""), f("uptime", false, true, true, ""), f("counter", false, true, true, ""), f("dabs", false, true, true, ""), f("lastfm", false, true, true, ""), f("blank", false, true, true, ""), f("blank2", false, true, true, ""), f("blank3", false, true, true, "")]; }
+    if cfg!(feature = "quest") { return vec![f("status", true, true, true, ""), f("heart", true, true, true, ""), f("music", true, true, true, ""), f("battery", true, true, true, ""), f("fps", false, true, true, ""), f("time", true, true, true, ""), f("weather", false, true, true, ""), f("spotify", false, true, true, ""), f("date", false, true, true, ""), f("countdown", false, true, true, ""), f("uptime", false, true, true, ""), f("counter", false, true, true, ""), f("dabs", false, true, true, ""), f("lastfm", false, true, true, ""), f("blank", false, true, true, ""), f("blank2", false, true, true, ""), f("blank3", false, true, true, ""), f("world", false, true, true, "")]; }
     vec![
         f("status", true, true, true, ""), f("heart", true, true, true, ""), f("app", true, true, true, ""), f("music", true, true, true, ""),
         f("spotify", false, true, true, ""), f("pc", true, true, true, ""), f("time", true, true, false, ""), f("weather", false, true, true, ""),
@@ -229,7 +229,7 @@ mod tests {
     #[test] fn an_older_headset_stays_as_it_was() {
         let ids = ["music", "status", "heart", "battery", "fps", "time", "weather", "spotify", "date", "countdown", "uptime", "counter", "lastfm", "blank", "blank2", "blank3"]; let old: Vec<_> = ids.iter().map(|i| serde_json::json!({"id": i, "on": (*i == "music" || *i == "weather")})).collect();
         let mut s: Settings = serde_json::from_value(serde_json::json!({"version": 2, "features": old, "peak": {"on": false, "address": ""}})).unwrap(); s.normalize();
-        assert_eq!(s.features.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), [&ids[..], &["dabs"]].concat()); assert_eq!(s.features.iter().filter(|f| f.on).map(|f| f.id.as_str()).collect::<Vec<_>>(), ["music", "weather"]); assert!(!s.peak.on);
+        assert_eq!(s.features.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), [&ids[..], &["dabs", "world"]].concat()); assert_eq!(s.features.iter().filter(|f| f.on).map(|f| f.id.as_str()).collect::<Vec<_>>(), ["music", "weather"]); assert!(!s.peak.on);
     }
     #[test] fn set_up_is_for_new_people() {
         assert!(!Settings::default().x.shell.setup_done);

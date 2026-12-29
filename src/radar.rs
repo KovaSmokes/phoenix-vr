@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Radar { pub world: String, pub kind: String, pub region: String, pub people: HashSet<String>, pub worlds: u32, pub met: HashSet<String>, pub event: Option<(char, String, Instant)>, pub entered: i64, me: String, /// Which room this is, the same for everybody in it. It never leaves this PC as it is.
     pub room: String, /// The same as VRChat wrote it, for coming back to it, and the ids of the people here.
     pub place: String, pub ids: std::collections::HashMap<String, String>, pub joined: String, pub left: String }
@@ -105,7 +105,7 @@ impl Lobby {
     pub fn needs(&self) -> &'static str { if !self.allowed { "access" } else if !self.full { "full" } else if !self.fresh() || self.radar.room.is_empty() || self.radar.me().is_empty() { "world" } else { "" } }
     fn forget(&mut self) { *self = Lobby { allowed: self.allowed, ..Default::default() }; }
 }
-/// On a headset VRChat keeps its log in the shared Documents folder. It is only read while people in the lobby may find the party.
+/// On a headset VRChat keeps its log in the shared Documents folder. It is only read for what needs it: finding parties in the lobby, the radar in the chatbox, and the page about who is here.
 #[cfg(feature = "quest")]
 pub fn run(sh: Shared) {
     let sd = PathBuf::from(std::env::var_os("PHOENIX_SHARED").unwrap_or_else(|| "/sdcard".into())); let all = [sd.join("Documents").join("Logs"), sd.join("Logs")]; let mut w = Watch::default();
@@ -113,20 +113,20 @@ pub fn run(sh: Shared) {
 }
 #[cfg(feature = "quest")]
 #[derive(Default)]
-struct Watch { tail: Tail, look: u32, on: bool, said: &'static str }
+struct Watch { tail: Tail, look: u32, on: bool, shown: bool, said: &'static str }
 #[cfg(feature = "quest")]
 impl Watch {
     fn step(&mut self, sh: &Shared, all: &[PathBuf]) {
-        let on = { let p = &sh.settings.lock().unwrap().peak; p.on && p.adult && p.lobby } && sh.live.lock().unwrap().lobby.allowed;
-        if !on { if self.on { *self = Watch::default(); sh.live.lock().unwrap().lobby.forget(); } return; }
+        let (party, shown) = { let s = sh.settings.lock().unwrap(); (s.peak.on && s.peak.adult && s.peak.lobby, s.features.iter().any(|f| f.id == "world" && f.on)) }; let on = { let mut l = sh.live.lock().unwrap(); if !shown && self.shown { l.radar = Radar::default(); } self.shown = shown; (party || shown || crate::vrc::looks(&l.x.vrc)) && l.lobby.allowed };
+        if !on { if self.on { *self = Watch { shown, ..Default::default() }; let mut l = sh.live.lock().unwrap(); l.lobby.forget(); if shown { l.radar = Radar::default(); } } return; }
         self.on = true;
         if self.look % 5 == 0 && self.tail.turn(newest(all)) {
             // A file from before counts from when it was last written.
             let old = self.tail.file.as_ref().and_then(|p| p.metadata().ok()?.modified().ok()?.elapsed().ok()).unwrap_or_default(); let mut l = sh.live.lock().unwrap(); l.lobby.forget(); if self.tail.file.is_some() { l.lobby.at = Instant::now().checked_sub(old); }
         }
         self.look = self.look.wrapping_add(1); let first = self.tail.at == 0;
-        let grew = self.tail.read(|lines, _| { let mut l = sh.live.lock().unwrap(); for x in lines { l.lobby.full |= x.contains("[Behaviour] Joining wrld_") || x.contains("[Behaviour] Entering Room") || x.contains("[Behaviour] OnPlayerJoined"); l.lobby.radar.line(x, false); } });
-        let mut l = sh.live.lock().unwrap(); if grew && !first { l.lobby.at = Some(Instant::now()); } let n = l.lobby.needs(); drop(l);
+        let grew = self.tail.read(|lines, _| { let mut l = sh.live.lock().unwrap(); for x in lines { l.lobby.full |= x.contains("[Behaviour] Joining wrld_") || x.contains("[Behaviour] Entering Room") || x.contains("[Behaviour] OnPlayerJoined"); l.lobby.radar.line(x, !first); } });
+        let mut l = sh.live.lock().unwrap(); if grew && !first { l.lobby.at = Some(Instant::now()); } let n = l.lobby.needs(); if shown { l.radar = if n.is_empty() { l.lobby.radar.clone() } else { Radar::default() }; } drop(l);
         if n != self.said || self.look == 1 { self.said = n; crate::log::write(&format!("party: VRChat's log, {}", match n { "full" if self.tail.file.is_none() => "no file", "full" => "nothing about worlds in it", "world" => "not in a world", _ => "lobby known" })); }
     }
 }
