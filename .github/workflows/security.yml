@@ -1,0 +1,49 @@
+name: Security check
+# Looks for known holes in the libraries, attacks a copy of the party server and looks for keys that should not be here.
+# Runs with every change, every Monday, and whenever somebody presses Run workflow. It never touches the real server.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 14 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: security
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Known holes in the libraries
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable install cargo-audit --version 0.23.0 --locked
+          cargo +stable audit
+      - name: Attack a copy of the party server
+        if: success() || failure()
+        working-directory: tests/security
+        run: npm ci --no-audit --no-fund && npm test
+      - name: Keys and passwords in the files
+        if: success() || failure()
+        run: |
+          if git ls-files | grep -iE '\.(jks|keystore|p12|pfx|pem|key|env)$|(^|/)\.env'; then echo "::error::A file that can hold a key is in the repository"; exit 1; fi
+          if git grep -nIE 'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9_-]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'; then echo "::error::Something that looks like a key is in the repository"; exit 1; fi
+          echo "No keys found"
+  # One open issue at a time, without details, because everybody can read it.
+  tell:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          title='Security check needs a look'
+          if [ "$(gh issue list --state open --search "in:title \"$title\"" --json number --jq length)" = 0 ]; then
+            gh issue create --title "$title" --body "@$GITHUB_REPOSITORY_OWNER The automatic check did not pass: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

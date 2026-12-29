@@ -6,3 +6,4 @@ dist/
 phoenix-data/
 *.zip
 peak-pictures/
+node_modules/
