@@ -61,10 +61,12 @@ pub fn run(sh: Shared) {
             if let Some((k, b)) = crate::vrc::picture(r.uri().path()) { return wry::http::Response::builder().header("Content-Type", k).body(std::borrow::Cow::Owned(b)).unwrap(); }
             if let Some(b) = crate::trips::picture(r.uri().path()) { return wry::http::Response::builder().header("Content-Type", "image/png").header("Cache-Control", "no-store").body(std::borrow::Cow::Owned(b)).unwrap(); }
             let (code, kind, body) = match file(r.uri().path()) { Some((k, b)) => (200, k, b), None => (404, "text/plain", &b"not found"[..]) };
-            wry::http::Response::builder().status(code).header("Content-Type", kind).body(std::borrow::Cow::Borrowed(body)).unwrap()
+            wry::http::Response::builder().status(code).header("Content-Type", kind).header("Content-Security-Policy", crate::shell::RULES).header("X-Content-Type-Options", "nosniff").body(std::borrow::Cow::Borrowed(body)).unwrap()
         })
-        .with_ipc_handler(move |r| ipc.command(r.body()))
-        .with_navigation_handler(|u| u.starts_with("phoenix:") || u.starts_with("http://phoenix.localhost") || u.starts_with("https://phoenix.localhost"))
+        // Only the app's own pages may be shown, and only they are listened to.
+        .with_ipc_handler(move |r| if crate::shell::ours(&r.uri().to_string()) { ipc.command(r.body()) } else { crate::log::write("window: something else tried to give orders") })
+        .with_navigation_handler(|u| crate::shell::ours(&u))
+        .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         .with_background_color(sh.settings.lock().unwrap().theme.back())
         .with_url("phoenix://localhost/")
         .build(&win);

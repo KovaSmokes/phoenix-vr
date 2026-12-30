@@ -23,7 +23,10 @@ const party = async (...names) => { const { code } = await make(); const all = [
 
 const tests = {
   'one address cannot open parties without end': async () => { let n = 0; for (let i = 0; i < 100; i++) if ((await make('203.0.113.1')).status === 200) n++; return n < 100; },
-  'silent connections cannot fill a party': async () => { const { code } = await make(); for (let i = 0; i < 12; i++) await join(code, '203.0.113.2'); const f = await join(code); say(f, { t: 'me', name: 'Friend' }); await rest(300); return !!last(f); },
+  'silent connections cannot fill a party': async () => { const { code } = await make(); const all = []; for (let i = 0; i < 30; i++) all.push(await join(code, '203.0.113.2')); await rest(3200); const f = await join(code); say(f, { t: 'me', name: 'Friend' }); await rest(300); return !!last(f); },
+  'a party takes twelve people and no more': async () => { const { all } = await party(...Array.from({ length: 12 }, (_, i) => 'P' + i)); const x = await join(last(all[0]).code); say(x, { t: 'me', name: 'Late' }); await rest(300); return last(all[0]).people.length === 12 && !last(x); },
+  'people who never say a name are not shown or waited for': async () => { const { code, all: [h] } = await party('Host'); await join(code); await rest(200); return last(h).people.length === 1; },
+  'normal use is never slowed down': async () => { for (let i = 0; i < 5; i++) { const { code } = await make('203.0.113.9'); const s = await join(code, '203.0.113.9'); say(s, { t: 'me', name: 'Me' }); await rest(60); if (!last(s)) return false; } for (let i = 0; i < 12; i++) { const r = await fetch(web + '/near', { method: 'POST', body: JSON.stringify({ lobby: 'a'.repeat(32) }), ...from('203.0.113.9') }); if (r.status !== 200) return false; } return true; },
   'junk counts for the speed limit': async () => { const { all: [a] } = await party('A'); for (let i = 0; i < 300; i++) say(a, 'junk'); await rest(600); return a.shut === 4001; },
   'fast messages get cut off': async () => { const { all: [a] } = await party('A'); for (let i = 0; i < 60; i++) say(a, { t: 'x' }); await rest(400); return a.shut === 4001; },
   'huge messages get cut off': async () => { const { all: [a] } = await party('A'); say(a, 'x'.repeat(13000)); await rest(300); return a.shut === 4001; },

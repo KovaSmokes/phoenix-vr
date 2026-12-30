@@ -122,6 +122,13 @@ fn add_picture(p: &Path) -> Result<String, &'static str> {
     std::fs::write(crate::log::dir().join(&n), b).map_err(|_| "The picture could not be saved.")?;
     Ok(n)
 }
+// The window.
+/// What the app's page may load: its own files, pictures it made itself, and nothing from the internet.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+/// Whether an address is one of the app's own pages. The name has to end right there: phoenix.localhost.example.com is somebody else.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn ours(u: &str) -> bool { ["phoenix://localhost", "http://phoenix.localhost", "https://phoenix.localhost"].iter().any(|h| u.strip_prefix(h).is_some_and(|r| r.is_empty() || r.starts_with(['/', '?', '#']))) }
 // Backups.
 const BEFORE: &str = "settings-before-restore.json";
 const FILE: u64 = 5 * 1024 * 1024;
@@ -273,6 +280,10 @@ pub mod pick {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn only_our_own_pages() {
+        for u in ["phoenix://localhost/", "phoenix://localhost", "http://phoenix.localhost/", "https://phoenix.localhost/index.html?x#y"] { assert!(ours(u), "{u}"); }
+        for u in ["", "phoenix:", "phoenix://evil.example/", "phoenix://localhost.evil.example/", "https://phoenix.localhost.evil.example/", "http://phoenix.localhost@evil.example/", "http://phoenix.localhost:80@evil.example/", "http://phoenix.localhost:8080/", "http://phoenix.localhosts/", "https://evil.example/#http://phoenix.localhost/", "file:///C:/x.html", "javascript:alert(1)", "data:text/html,x", "about:blank"] { assert!(!ours(u), "{u}"); }
+    }
     #[test] fn fixes() {
         let mut c = Cfg { ports: vec![0, 9001, 9001, 9002, 9003, 9004, 9005], gap: 3, picture: "../settings.json".into(), dim: 200, solid: 1, scene: "x".into(), ..Default::default() }; c.fix();
         assert_eq!(c.ports, [9001, 9002, 9003, 9004]); assert_eq!((c.gap, c.dim, c.solid, c.scene.as_str(), c.picture.as_str()), (1600, 90, 40, "none", ""));

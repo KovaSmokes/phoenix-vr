@@ -11,6 +11,9 @@ const OLD = 12 * 60 * 60 * 1000; // No party lasts longer than this.
 
 const HEX = /^[0-9a-f]{32}$/; // Lobbies, mailboxes and keys are all scrambled numbers of this shape.
 const PALS = 20; // Party friends who hear about one party.
+const QUIET = 12; // Connections in one party that have not said who they are yet.
+const SHY = 3000; // How long such a connection is left alone when others want in.
+const PACE = { new: 10, ws: 40, knock: 20, near: 60, page: 40 }; // What one address may ask for in a minute.
 
 const key32 = () => [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
 const scramble = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -19,10 +22,21 @@ const words = (v, n) => (typeof v === 'string' ? [...v.replace(/[\p{C}\p{Zl}\p{Z
 const safe = (t) => t.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
+// One home connection counts as one address. With IPv6 that is the first half. The address itself is never written down.
+const home = (ip) => (ip.includes(':') ? ip.split('::')[0].split(':').slice(0, 4).join(':') : ip);
+const slow = async (req, env, what) => {
+  const spot = env.SPOT.get(env.SPOT.idFromName('pace:' + (await scramble('pace:' + home(req.headers.get('cf-connecting-ip') || '')))));
+  return (await spot.pace(what, PACE[what])) ? null : json({ error: 'slow down' }, 429);
+};
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const [, a, b, c] = url.pathname.split('/');
+    // The app's own pages of this address have six letters, so everything else is a no without any work.
+    const what = a === 'new' || a === 'near' ? req.method === 'POST' && a : a === 'ws' || a === 'knock' ? a : CODE.test((a || '').toUpperCase()) && 'page';
+    const wait = what && (await slow(req, env, what));
+    if (wait) return wait;
     if (a === 'new' && req.method === 'POST') {
       for (let i = 0; i < 5; i++) {
         const code = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => LETTERS[x % LETTERS.length]).join('');
@@ -74,6 +88,13 @@ export class Spot extends DurableObject {
     const dead = all.filter((_, i) => !now[i]).map((e) => e.code);
     if (dead.length) await this.ctx.storage.put('all', (await this.all()).filter((x) => !dead.includes(x.code)));
     return all.map((e, i) => now[i] && { ...e, ...now[i] }).filter(Boolean);
+  }
+  // Counts what one address asks for. Only in memory: nothing about it is kept.
+  async pace(what, most) {
+    const now = Date.now();
+    this.seen = this.seen || {};
+    const e = this.seen[what] && now - this.seen[what].at < 60000 ? this.seen[what] : (this.seen[what] = { at: now, n: 0 });
+    return ++e.n <= most;
   }
   async behind(door) { return ((await this.all()).find((e) => e.door === door) || {}).code || null; }
   async alarm() { await this.ctx.storage.deleteAll(); }
@@ -128,8 +149,13 @@ export class Party extends DurableObject {
     const wait = new URL(req.url).pathname.startsWith('/knock/');
     const [mine, theirs] = Object.values(new WebSocketPair());
     // People at the door do not take up a place, and only a few can stand there.
-    const same = this.ctx.getWebSockets().filter((w) => !!(w.deserializeAttachment() || {}).wait === wait).length;
-    const no = !room || (wait && !this.people().length) ? 'gone' : same >= (wait ? 8 : MOST) || (wait && this.people().length >= MOST) ? 'full' : '';
+    const all = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).map((w) => [w, w.deserializeAttachment() || {}]).filter(([, p]) => !!p.wait === wait);
+    const same = all.filter(([, p]) => p.id).length;
+    // Somebody who never says who they are has no place to keep. The one that was silent the longest makes room.
+    const quiet = all.filter(([, p]) => !p.id).sort((x, y) => x[1].since - y[1].since);
+    const crowd = quiet.length >= QUIET;
+    if (crowd && Date.now() - quiet[0][1].since > SHY) { try { quiet[0][0].close(4002, 'silent'); } catch { /* It is already gone. */ } quiet.length = 0; }
+    const no = !room || (wait && !this.people().length) ? 'gone' : same >= (wait ? 8 : MOST) || (wait && this.people().length >= MOST) || (crowd && quiet.length) ? 'full' : '';
     if (no) { theirs.accept(); theirs.send(JSON.stringify({ t: 'no', why: no })); theirs.close(4000, no); return new Response(null, { status: 101, webSocket: mine }); }
     this.ctx.acceptWebSocket(theirs);
     theirs.serializeAttachment({ id: '', since: Date.now(), wait });
@@ -143,6 +169,7 @@ export class Party extends DurableObject {
     // Nobody needs more than a few messages a second.
     if (now - (me.tick || 0) > 1000) { me.tick = now; me.n = 0; }
     if (++me.n > 12) return ws.close(4001, 'too fast');
+    ws.serializeAttachment(me); // Counted before it is read, so nonsense counts as well.
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
@@ -152,12 +179,14 @@ export class Party extends DurableObject {
     if (me.wait) {
       // At the door nothing counts but a name, until the host says yes.
       if (m.t === 'me') {
+        if (!me.id && this.waiting().length >= 8) return this.refuse(ws, 'full');
         me.id = me.id || crypto.randomUUID().slice(0, 8); me.name = words(m.name, 24) || 'Someone'; me.who = HEX.test(m.who) ? m.who : '';
         ws.serializeAttachment(me); this.send(ws, { t: 'wait' }); return this.show(room, this.people());
       }
       return ws.serializeAttachment(me);
     }
     if (m.t === 'me') {
+      if (!me.id && this.people(ws).length >= MOST) return this.refuse(ws, 'full');
       if (!me.id) { me.id = crypto.randomUUID().slice(0, 8); me.host = !this.people(ws).some((p) => p.host); if (this.people(ws).length === 0) await this.ctx.storage.setAlarm(room.made + OLD); }
       me.name = words(m.name, 24) || 'Someone';
       me.preset = words(m.preset, 24);

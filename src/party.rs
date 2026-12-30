@@ -66,7 +66,9 @@ impl Party {
     }
 }
 fn with<T>(sh: &Shared, f: impl FnOnce(&mut Party) -> T) -> T { f(&mut sh.live.lock().unwrap().party) }
-fn set(sh: &Shared, s: &str, m: &str) { crate::log::write(&format!("party: {s} {m}")); with(sh, |p| { p.state = s.into(); p.msg = m.into(); if s != "in" { p.ready = false; p.start = None; p.zero = None; p.room = Value::Null; } p.near.clear(); p.again = true; if s == "off" || s == "error" { p.code.clear(); } }); }
+/// What the log says about it. While joining, the words can have somebody's name in them, and people send their log around.
+fn said(s: &str, m: &str) -> String { if s == "joining" { format!("party: {s}") } else { format!("party: {s} {m}") } }
+fn set(sh: &Shared, s: &str, m: &str) { crate::log::write(&said(s, m)); with(sh, |p| { p.state = s.into(); p.msg = m.into(); if s != "in" { p.ready = false; p.start = None; p.zero = None; p.room = Value::Null; } p.near.clear(); p.again = true; if s == "off" || s == "error" { p.code.clear(); } }); }
 /// What this Peak is up to, in the words the others get.
 fn mine(sh: &Shared) -> (&'static str, Option<f64>) { let l = sh.live.lock().unwrap(); match (&l.peak.now, l.peak.state.as_str()) { // While everything is being read again a heat would have to wait its turn, so it does not count as here.
         (Some(n), "on" | "reading") if l.peak.state == "on" || (7..=9).contains(&n.state) => (match n.state { 7 => "heat", 8 => "ready", 9 => "cool", _ => "idle" }, n.temp.map(|t| (t * 1.8 + 32.0).round())), _ => ("away", None) } }
@@ -79,7 +81,7 @@ fn link(sh: &Shared) {
     // Nothing leaves a code there on a headset, where people type it.
     if cfg!(feature = "quest") { return; }
     let Ok(t) = std::fs::read_to_string(file()) else { return }; let _ = std::fs::remove_file(file());
-    if let Some(c) = code(&t) { crate::log::write("party: opened from a link"); { let mut s = sh.settings.lock().unwrap(); if !s.peak.on { s.peak.on = true; *sh.refresh_ui.lock().unwrap() = true; } } with(sh, |p| if p.code != c { p.asked = c; }); }
+    if let Some(c) = code(&t) { crate::log::write("party: opened from a link"); if !sh.settings.lock().unwrap().peak.on { crate::log::write("party: My Puffco is off, so the link was ignored"); return; } with(sh, |p| if p.code != c { p.asked = c; }); }
 }
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 fn dial(path: &str) -> Result<Socket, String> {
@@ -209,6 +211,7 @@ pub fn run(sh: Shared, rx: Receiver<Ask>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn no_names_in_the_log() { assert_eq!(said("joining", "Asking Robin to let you in"), "party: joining"); assert_eq!(said("error", "The party is over."), "party: error The party is over."); }
     /// The locked connection has to be built in, and a server that hangs up is an error, not a crash.
     #[test] fn locked_line() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); std::env::set_var("PHOENIX_PARTY", format!("https://localhost:{}", l.local_addr().unwrap().port()));

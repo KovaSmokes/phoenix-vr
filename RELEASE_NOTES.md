@@ -1,17 +1,28 @@
-# Phoenix VR v1.10.9
-The Quest version now has the same VRChat pages as Windows, with pictures and the list of who is in your world, and opens in a bigger window. Everything from 1.10.8, 1.10.7, 1.10.6, 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
+# Phoenix VR v1.10.10
+Security fixes for the app window, party links and the party server. Everything from 1.10.9, 1.10.8, 1.10.7, 1.10.6, 1.10.5, 1.10.4, 1.10.3, 1.10.2, 1.10.1, 1.10.0, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5 and 1.9.1 is listed here too.
 
-### Added
+### Fixed
+- The app window could be led to a website with a name that looks like its own. It now shows only its own pages, takes orders only from them, and loads nothing from the internet.
+- The log could hold the name of somebody you asked to let you into a party.
+- A party link could turn on the My Puffco page by itself. A link is now ignored while that page is off.
+- Parties: connections that never say who they are could fill a party, so friends could not get in.
+- Parties: messages that make no sense did not count for the speed limit.
+- Parties: there was no limit on how many parties one connection could open, or how many codes it could try.
+
+### Changed
+- Every change to Phoenix VR now goes through an automatic security check, and so does the current version every week.
+
+### Added in 1.10.9
 - Quest: pictures of people, worlds, avatars, emoji, stickers and prints on the VRChat pages (beta).
 - Quest: Here now, under Friends (beta), shows who is in your world. The page says what it still needs: access to files, and VRChat's logging set to Full.
 - Quest: VRChat radar for your chatbox, with the world, the room size and who came or left. It is off until you turn it on.
 - Quest: make an avatar pack, open one from a file, and export your avatars as a spreadsheet.
 - Quest: delete your own emoji, stickers and prints.
 
-### Changed
+### Changed in 1.10.9
 - Quest: the window opens wider, so the menu and Settings show their full names right away. You can still resize it.
 
-### Good to know
+### Good to know about 1.10.9
 - These Quest parts are brand new and were only tested on a PC so far, so tell us if something is off on your headset. If the window still opens at its old size, resize it once.
 - On Quest, Join sends you an invite that you accept in VRChat, so VRChat has to be running.
 - If your headset has no window for files, you can paste a list of avatars instead.
